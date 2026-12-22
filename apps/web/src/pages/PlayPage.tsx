@@ -1,4 +1,4 @@
-import { DEFAULT_CHARACTERS, type PlayerProfile } from '@buzz/shared';
+import { DEFAULT_CHARACTERS, formatFrenchTypography, type PlayerProfile } from '@buzz/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { LobbyConfigurator } from '../components/LobbyConfigurator';
@@ -231,7 +231,7 @@ export function PlayPage() {
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-0.5">
             <div>
               <label className="block text-[11px] font-bold uppercase text-white/70">
-                Ton prénom (sans mot de passe)
+                Ton prénom
               </label>
               <input
                 type="text"
@@ -305,7 +305,7 @@ export function PlayPage() {
             disabled={!nameInput.trim() || connection.status !== 'connected'}
             className="w-full shrink-0 rounded-2xl border-4 border-buzz-navy bg-buzz-green py-2.5 text-base font-black text-buzz-navy shadow-cartoon transition active:translate-y-0.5 disabled:opacity-45 sm:text-lg"
           >
-            Entrer sur le plateau !
+            {formatFrenchTypography('Entrer sur le plateau !')}
           </button>
         </form>
       )}
@@ -369,7 +369,9 @@ export function PlayPage() {
             </section>
           ) : (
             <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
-              <p className="text-lg font-black text-buzz-cyan">Tu es prêt !</p>
+              <p className="text-lg font-black text-buzz-cyan">
+                {formatFrenchTypography('Tu es prêt !')}
+              </p>
               <p className="mt-1 text-sm text-white/75">
                 Regarde la TV en attendant que l&apos;hôte lance la partie…
               </p>
@@ -387,10 +389,10 @@ export function PlayPage() {
             <CharacterAvatar avatarId={me?.avatarId ?? 'char-1'} pose="thinking" size={92} />
             <h2 className="mt-3 text-[clamp(1.2rem,5vw,1.6rem)] font-black leading-tight text-buzz-yellow">
               {snapshot.phase === 'ROUND_INTRO'
-                ? snapshot.currentRound?.name ?? 'Nouvelle manche'
+                ? formatFrenchTypography(snapshot.currentRound?.name ?? 'Nouvelle manche')
                 : snapshot.phase === 'QUESTION_READING'
                   ? 'Écoute la question…'
-                  : 'Regarde le classement !'}
+                  : formatFrenchTypography('Regarde le classement !')}
             </h2>
             <p className="mt-1.5 text-sm text-white/75">
               {snapshot.phase === 'QUESTION_READING'
@@ -409,7 +411,7 @@ export function PlayPage() {
                 ✓
               </div>
               <h2 className="mt-3 text-[clamp(1.25rem,5vw,1.6rem)] font-black text-buzz-yellow">
-                Réponse verrouillée !
+                {formatFrenchTypography('Réponse verrouillée !')}
               </h2>
               <p className="mt-1 text-sm text-white/75">
                 {localChoiceIndex !== null
@@ -430,8 +432,8 @@ export function PlayPage() {
                   <span className="text-[clamp(2rem,9vw,3.25rem)] font-black leading-none">
                     {btn.key}
                   </span>
-                  <span className="mt-1.5 line-clamp-3 text-center text-[clamp(0.75rem,3.4vw,0.95rem)] font-extrabold leading-tight opacity-95">
-                    {snapshot.currentQuestion?.choices[btn.idx] ?? ''}
+                  <span className="mt-1.5 line-clamp-3 text-balance text-center text-[clamp(0.75rem,3.4vw,0.95rem)] font-extrabold leading-tight opacity-95">
+                    {formatFrenchTypography(snapshot.currentQuestion?.choices[btn.idx] ?? '')}
                   </span>
                 </button>
               ))}
@@ -453,12 +455,14 @@ export function PlayPage() {
             size={92}
           />
           <h2 className="mt-3 text-[clamp(1.5rem,6vw,2rem)] font-black">
-            {myRevealResult?.isCorrect ? 'Bravo !' : 'Raté !'}
+            {formatFrenchTypography(myRevealResult?.isCorrect ? 'Bravo !' : 'Raté !')}
           </h2>
           <p className="mt-1.5 text-xl font-black">
-            {myRevealResult && myRevealResult.pointsEarned > 0
-              ? `+${myRevealResult.pointsEarned} pts`
-              : '+0 pt'}
+            {formatFrenchTypography(
+              myRevealResult && myRevealResult.pointsEarned > 0
+                ? `+${myRevealResult.pointsEarned} pts`
+                : '+0 pt',
+            )}
           </p>
           {myRevealResult && myRevealResult.streakBonus > 0 && (
             <span className="mt-2 rounded-full bg-buzz-navy px-3 py-1 text-xs font-black text-buzz-yellow">
@@ -478,9 +482,13 @@ export function PlayPage() {
             size={92}
           />
           <h2 className="text-[clamp(1.4rem,6vw,1.9rem)] font-black text-buzz-yellow">
-            {me?.rank === 1 ? '🏆 Victoire !' : `#${me?.rank ?? '?'} au classement`}
+            {formatFrenchTypography(
+              me?.rank === 1 ? '🏆 Victoire !' : `#${me?.rank ?? '?'} au classement`,
+            )}
           </h2>
-          <p className="text-2xl font-black text-buzz-cyan">{me?.score ?? 0} pts</p>
+          <p className="text-2xl font-black text-buzz-cyan">
+            {formatFrenchTypography(`${me?.score ?? 0} pts`)}
+          </p>
           {isHost && (
             <button
               type="button"

@@ -1,4 +1,4 @@
-import { DEFAULT_CHARACTERS, type NetworkInfo } from '@buzz/shared';
+import { DEFAULT_CHARACTERS, formatFrenchTypography, type NetworkInfo } from '@buzz/shared';
 import confetti from 'canvas-confetti';
 import gsap from 'gsap';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -118,6 +118,10 @@ export function TvPage() {
 
   const snapshot = connection.gameState;
   const phase = snapshot?.phase ?? 'LOBBY';
+  const phaseGroup =
+    phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL'
+      ? 'QUESTION_STAGE'
+      : phase;
   const players = useMemo(() => snapshot?.players ?? [], [snapshot?.players]);
   const rankedPlayers = useMemo(() => [...players].sort((a, b) => a.rank - b.rank), [players]);
 
@@ -158,7 +162,7 @@ export function TvPage() {
       });
     }, stageRef);
     return () => ctx.revert();
-  }, [phase, snapshot?.currentQuestion?.id]);
+  }, [phaseGroup, snapshot?.currentQuestion?.id]);
 
   // Phase SFX & Confetti
   useEffect(() => {
@@ -441,10 +445,10 @@ export function TvPage() {
 
             <div className="space-y-4">
               <h1 className="cartoon-outline text-4xl font-black text-white">
-                Prêts à <span className="text-buzz-yellow">buzzer</span> ?
+                Prêts à <span className="text-buzz-yellow">buzzer</span>{'\u00A0'}?
               </h1>
               <p className="text-sm text-white/80">
-                Choisissez votre prénom sans mot de passe et un personnage cartoon.{' '}
+                Choisissez votre prénom et un personnage cartoon.{' '}
                 {players.length}/8 joueurs connectés.
               </p>
 
@@ -482,7 +486,9 @@ export function TvPage() {
                 disabled={!canStartFromTv}
                 className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3.5 text-xl font-black uppercase text-buzz-navy shadow-cartoon transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {canStartFromTv ? '🚀 Démarrer le show !' : 'En attente des joueurs…'}
+                {canStartFromTv
+                  ? formatFrenchTypography('🚀 Démarrer le show !')
+                  : 'En attente des joueurs…'}
               </button>
             </div>
           </div>
@@ -493,11 +499,11 @@ export function TvPage() {
             <span className="rounded-full bg-buzz-yellow px-4 py-1 text-sm font-black uppercase text-buzz-navy">
               Manche {snapshot.roundIndex + 1} / {snapshot.totalRounds}
             </span>
-            <h1 className="cartoon-outline mt-4 text-6xl font-black text-white">
-              {snapshot.currentRound.name}
+            <h1 className="cartoon-outline mt-4 text-balance text-6xl font-black text-white">
+              {formatFrenchTypography(snapshot.currentRound.name)}
             </h1>
-            <p className="mt-3 max-w-xl text-lg font-semibold text-white/90">
-              {snapshot.currentRound.shortDescription}
+            <p className="mt-3 max-w-xl text-balance text-lg font-semibold text-white/90">
+              {formatFrenchTypography(snapshot.currentRound.shortDescription)}
             </p>
           </div>
         )}
@@ -505,11 +511,11 @@ export function TvPage() {
         {(phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL') &&
           snapshot?.currentQuestion && (
             <div className="tv-phase-card flex w-full max-w-5xl flex-col gap-4">
-              <div className="flex items-center justify-between gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 px-6 py-5 shadow-cartoon">
-                <div className="min-w-0 flex-1">
+              <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 px-6 py-5 shadow-cartoon">
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2 text-xs font-black uppercase">
                     <span className="rounded-lg bg-buzz-cyan px-2.5 py-1 text-buzz-navy">
-                      {snapshot.currentQuestion.category}
+                      {formatFrenchTypography(snapshot.currentQuestion.category)}
                     </span>
                     <span className="rounded-lg bg-white/15 px-2.5 py-1 text-white">
                       Question {snapshot.currentQuestion.questionNumber} /{' '}
@@ -521,12 +527,20 @@ export function TvPage() {
                       </span>
                     )}
                   </div>
-                  <h2 className="mt-2.5 text-2xl font-black leading-snug md:text-3xl lg:text-4xl">
-                    {snapshot.currentQuestion.textScreen}
+                  <h2 className="mt-2.5 text-balance text-2xl font-black leading-snug md:text-3xl lg:text-4xl">
+                    {formatFrenchTypography(snapshot.currentQuestion.textScreen)}
                   </h2>
                 </div>
 
-                {phase !== 'REVEAL' && (
+                {/* Emplacement permanent du chrono (zéro layout shift entre QUESTION_READING, ANSWERING et REVEAL) */}
+                <div
+                  className={`h-24 w-24 shrink-0 transition-opacity duration-300 ${
+                    phase !== 'REVEAL'
+                      ? 'visible opacity-100'
+                      : 'pointer-events-none invisible opacity-0'
+                  }`}
+                  aria-hidden={phase === 'REVEAL'}
+                >
                   <CircularTimer
                     phaseEndsAt={snapshot.phaseEndsAt}
                     phaseStartedAt={snapshot.phaseStartedAt}
@@ -534,7 +548,7 @@ export function TvPage() {
                     remainingMsWhenPaused={snapshot.remainingMsWhenPaused}
                     playTicks={phase === 'ANSWERING'}
                   />
-                )}
+                </div>
               </div>
 
               {/* 4 choix de réponse A/B/C/D */}
@@ -562,8 +576,8 @@ export function TvPage() {
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-buzz-navy bg-black/20 text-2xl font-black">
                         {style.key}
                       </span>
-                      <span className="flex-1 text-lg font-black leading-tight md:text-2xl">
-                        {phase === 'QUESTION_READING' ? '• • •' : choice}
+                      <span className="flex-1 text-balance text-lg font-black leading-tight md:text-2xl">
+                        {phase === 'QUESTION_READING' ? '• • •' : formatFrenchTypography(choice)}
                       </span>
                       {isReveal && (
                         <span className="rounded-xl bg-buzz-navy px-3 py-1 text-sm font-black text-white">
