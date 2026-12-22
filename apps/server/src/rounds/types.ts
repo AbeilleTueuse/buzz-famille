@@ -1,0 +1,38 @@
+import type { PlayerInGame, Question, RoundDefinition } from '@buzz/shared';
+
+export interface RoundRuntimeContext {
+  gameId: string;
+  roundIndex: number;
+  questionIndex: number;
+  players: readonly PlayerInGame[];
+  currentQuestion: Question | null;
+}
+
+export interface RoundAnswerInput {
+  playerId: string;
+  choiceIndex: number;
+  responseTimeMs: number;
+  isCorrect: boolean;
+}
+
+export interface RoundAnswerOutcome {
+  pointsDelta: number;
+  triggersActionPhase: boolean;
+  metadata?: Record<string, unknown>;
+}
+
+export interface RoundActionInput {
+  actorPlayerId: string;
+  targetPlayerId: string;
+  actionType: string;
+}
+
+export interface RoundPlugin {
+  readonly definition: RoundDefinition;
+  onRoundStart?(context: RoundRuntimeContext): void;
+  onQuestionStart?(context: RoundRuntimeContext): void;
+  onAnswer(context: RoundRuntimeContext, input: RoundAnswerInput): RoundAnswerOutcome;
+  onReveal?(context: RoundRuntimeContext): void;
+  onAction?(context: RoundRuntimeContext, input: RoundActionInput): void;
+  onRoundEnd?(context: RoundRuntimeContext): void;
+}

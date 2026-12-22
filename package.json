@@ -1,0 +1,37 @@
+{
+  "name": "buzz-famille",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @buzz/shared && concurrently -n shared,server,web -c cyan,green,magenta \"npm run dev -w @buzz/shared\" \"npm run dev -w @buzz/server\" \"npm run dev -w @buzz/web\"",
+    "build": "npm run build -w @buzz/shared && npm run build -w @buzz/server && npm run build -w @buzz/web",
+    "typecheck": "npm run build -w @buzz/shared && npm run typecheck -w @buzz/shared && npm run typecheck -w @buzz/server && npm run typecheck -w @buzz/web",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run build -w @buzz/shared && vitest run",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build",
+    "db:migrate": "npm run db:migrate -w @buzz/server",
+    "db:seed": "npm run db:seed -w @buzz/server"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.19.0",
+    "@types/node": "^22.10.10",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.19.0",
+    "eslint-config-prettier": "^10.0.1",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "eslint-plugin-react-refresh": "^0.4.18",
+    "globals": "^15.14.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.22.0",
+    "vite": "^6.0.11",
+    "vitest": "^3.0.5"
+  }
+}

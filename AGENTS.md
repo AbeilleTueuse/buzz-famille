@@ -1,0 +1,50 @@
+# AGENTS.md — Règles d'ingénierie pour Buzz Famille
+
+Ce fichier définit les règles **strictes** à respecter par tout agent IA (et contributeur humain) intervenant sur le dépôt `buzz-famille`.
+
+## 1. Architecture autoritaire serveur
+
+- **Le serveur (`apps/server`) est la seule source de vérité** pour l'état de la partie, les timers, la sélection des questions, la validation des réponses, le calcul des scores et les transitions de phases (`LOBBY`, `ROUND_INTRO`, `QUESTION_READING`, `ANSWERING`, `REVEAL`, `ACTION_PHASE`, `SCOREBOARD`, `PODIUM_FINAL`).
+- Les clients (`apps/web` : `/tv`, `/play`, `/admin`) **n'envoient que des intentions** (rejoindre, buzzer, répondre, pause/skip/relire) et rendent uniquement le `GameStateSnapshot` transmis par le serveur.
+- Ne jamais faire confiance à un score, un chrono, un `correctIndex` ou une transition de manche envoyés par un client.
+- Les bonnes réponses (`correctIndex`) ne doivent jamais être exposées aux clients tant que la phase n'est pas `REVEAL`.
+
+## 2. Contrats partagés obligatoires (`packages/shared`)
+
+- Tout type partagé, constante, schéma Zod, `RoundDefinition` et contrat Socket.IO (`SOCKET_EVENTS`, `ClientToServerEvents`, `ServerToClientEvents`, `SocketData`) doit être défini **exclusivement** dans `packages/shared` (`@buzz/shared`).
+- Interdiction de dupliquer des interfaces métier ou d'écrire des noms d'événements Socket.IO en dur (`'game:state'`, `'system:ping'`, etc.) dans `apps/server` ou `apps/web`.
+- Toute entrée HTTP ou Socket.IO doit être validée avec Zod côté serveur avant traitement.
+- Après modification de `packages/shared`, recompiler le package (`npm run build -w @buzz/shared` ou `npm run check`).
+
+## 3. Manches modulaires (`RoundPlugin` & `RoundRegistry`)
+
+- Chaque type de manche (Classique, Bataille de tartes, Passe la bombe, etc.) est un plugin autonome respectant l'interface `RoundPlugin` et enregistré dans le `RoundRegistry`.
+- Interdiction d'ajouter des blocs `if (roundType === '...')` ou `switch (roundType)` dans la machine à états principale du serveur pour gérer la logique propre à une manche.
+
+## 4. Hygiène Git & données locales
+
+- Ne **jamais** commiter :
+  - `storage/` (bases SQLite `*.db`, fichiers audio MP3 TTS générés localement)
+  - `.env` ou tout fichier contenant un secret/clé API
+  - `node_modules/`, `dist/`, `coverage/`, logs et fichiers temporaires
+- Le fichier `.env.example` doit rester propre et sans valeur sensible.
+- Les questions de démonstration versionnées vivent dans `data/seed_questions.json` ; la base complète (~50 000 questions) vit localement dans `storage/`.
+
+## 5. Qualité & porte de vérification obligatoire
+
+- Avant **chaque** commit, la commande suivante doit passer à 100 % au vert :
+  ```bash
+  npm run check
+  ```
+  (`typecheck` + `lint` + `test` + `build`).
+- TypeScript strict activé (`strict: true`, `noUncheckedIndexedAccess: true`). **Zéro `any`** (bloqué par ESLint).
+- Toute nouvelle logique métier critique (schéma, DB, plugin de manche, endpoint HTTP) doit être accompagnée d'un test Vitest.
+
+## 6. Conventions de nommage
+
+- Variables, fonctions et propriétés TypeScript/JSON API : `camelCase`.
+- Types, interfaces, classes, schémas Zod (`*Schema`) et composants React : `PascalCase`.
+- Constantes globales : `UPPER_SNAKE_CASE`.
+- Colonnes SQLite et clés de données brutes (`data/seed_questions.json`, ex. `text_screen`, `text_tts`, `correct_index`) : `snake_case`.
+- Identifiants de manches (`RoundTypeId`), dossiers d'assets et routes : `kebab-case` (ex. `pie-fight`, `pass-the-bomb`).
+- Messages de commit : **Conventional Commits** (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`).

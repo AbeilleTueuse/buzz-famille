@@ -1,0 +1,177 @@
+[
+  {
+    "id": "q-fr-001",
+    "category": "Géographie",
+    "difficulty": "easy",
+    "text_screen": "Quelle est la capitale de l'Australie ?",
+    "text_tts": "Quelle est la capitale de l'Australie ?",
+    "choices": ["Sydney", "Melbourne", "Canberra", "Perth"],
+    "correct_index": 2,
+    "tts_filename": null,
+    "tags": ["capitales", "océanie"]
+  },
+  {
+    "id": "q-fr-002",
+    "category": "Cinéma",
+    "difficulty": "easy",
+    "text_screen": "Quel studio a produit le film d'animation « Ratatouille » ?",
+    "text_tts": "Quel studio a produit le film d'animation Ratatouille ?",
+    "choices": ["DreamWorks", "Pixar", "Ghibli", "Illumination"],
+    "correct_index": 1,
+    "tts_filename": null,
+    "tags": ["animation", "famille"]
+  },
+  {
+    "id": "q-fr-003",
+    "category": "Sciences",
+    "difficulty": "easy",
+    "text_screen": "Quelle planète surnomme-t-on la « planète rouge » ?",
+    "text_tts": "Quelle planète surnomme-t-on la planète rouge ?",
+    "choices": ["Vénus", "Jupiter", "Mars", "Saturne"],
+    "correct_index": 2,
+    "tts_filename": null,
+    "tags": ["espace", "astronomie"]
+  },
+  {
+    "id": "q-fr-004",
+    "category": "Histoire",
+    "difficulty": "medium",
+    "text_screen": "En quelle année a eu lieu la chute du mur de Berlin ?",
+    "text_tts": "En quelle année a eu lieu la chute du mur de Berlin ?",
+    "choices": ["1985", "1989", "1991", "1993"],
+    "correct_index": 1,
+    "tts_filename": null,
+    "tags": ["xxe-siècle", "europe"]
+  },
+  {
+    "id": "q-fr-005",
+    "category": "Gastronomie",
+    "difficulty": "easy",
+    "text_screen": "Quel est l'ingrédient principal du guacamole ?",
+    "text_tts": "Quel est l'ingrédient principal du guacamole ?",
+    "choices": ["La courgette", "L'avocat", "Le poivron vert", "Le concombre"],
+    "correct_index": 1,
+    "tts_filename": null,
+    "tags": ["cuisine", "mexique"]
+  },
+  {
+    "id": "q-fr-006",
+    "category": "Musique",
+    "difficulty": "medium",
+    "text_screen": "Combien de cordes possède une guitare classique standard ?",
+    "text_tts": "Combien de cordes possède une guitare classique standard ?",
+    "choices": ["4", "5", "6", "8"],
+    "correct_index": 2,
+    "tts_filename": null,
+    "tags": ["instruments"]
+  },
+  {
+    "id": "q-fr-007",
+    "category": "Sport",
+    "difficulty": "easy",
+    "text_screen": "Combien de joueurs d'une même équipe sont sur le terrain au football ?",
+    "text_tts": "Combien de joueurs d'une même équipe sont sur le terrain au football ?",
+    "choices": ["9", "10", "11", "12"],
+    "correct_index": 2,
+    "tts_filename": null,
+    "tags": ["football", "règles"]
+  },
+  {
+    "id": "q-fr-008",
+    "category": "Nature",
+    "difficulty": "medium",
+    "text_screen": "Quel est le plus grand mammifère vivant sur Terre ?",
+    "text_tts": "Quel est le plus grand mammifère vivant sur Terre ?",
+    "choices": ["L'éléphant d'Afrique", "La baleine bleue", "Le requin-baleine", "La girafe"],
+    "correct_index": 1,
+    "tts_filename": null,
+    "tags": ["animaux", "océan"]
+  },
+  {
+    "id": "q-fr-009",
+    "category": "Littérature",
+    "difficulty": "easy",
+    "text_screen": "Qui a écrit « Le Petit Prince » ?",
+    "text_tts": "Qui a écrit Le Petit Prince ?",
+    "choices": [
+      "Jules Verne",
+      "Antoine de Saint-Exupéry",
+      "Marcel Pagnol",
+      "Victor Hugo"
+    ],
+    "correct_index": 1,
+    "tts_filename": null,
+    "tags": ["classiques", "france"]
+  },
+  {
+    "id": "q-fr-010",
+    "category": "Culture Générale",
+    "difficulty": "medium",
+    "text_screen": "Combien de côtés possède un heptagone ?",
+    "text_tts": "Combien de côtés possède un heptagone ?",
+    "choices": ["6", "7", "8", "9"],
+    "correct_index": 1,
+    "tts_filename": null,
+    "tags": ["géométrie"]
+  },
+  {
+    "id": "q-fr-011",
+    "category": "Géographie",
+    "difficulty": "medium",
+    "text_screen": "Quel fleuve traverse la ville de Budapest ?",
+    "text_tts": "Quel fleuve traverse la ville de Budapest ?",
+    "choices": ["Le Rhin", "Le Danube", "La Volga", "L'Elbe"],
+    "correct_index": 1,
+    "tts_filename": null,
+    "tags": ["fleuves", "europe"]
+  },
+  {
+    "id": "q-fr-012",
+    "category": "Sciences",
+    "difficulty": "hard",
+    "text_screen": "Quel symbole chimique correspond à l'or ?",
+    "text_tts": "Quel symbole chimique correspond à l'or ?",
+    "choices": ["Ag", "Or", "Au", "Gd"],
+    "correct_index": 2,
+    "tts_filename": null,
+    "tags": ["chimie", "tableau-périodique"]
+  },
+  {
+    "id": "q-fr-013",
+    "category": "Cinéma",
+    "difficulty": "medium",
+    "text_screen": "Dans « Le Seigneur des Anneaux », comment s'appelle le magicien gris ?",
+    "text_tts": "Dans Le Seigneur des Anneaux, comment s'appelle le magicien gris ?",
+    "choices": ["Saroumane", "Gandalf", "Radagast", "Dumbledore"],
+    "correct_index": 1,
+    "tts_filename": null,
+    "tags": ["fantasy", "films"]
+  },
+  {
+    "id": "q-fr-014",
+    "category": "Histoire",
+    "difficulty": "hard",
+    "text_screen": "Quel navigateur a atteint l'Inde par la mer en contournant l'Afrique en 1498 ?",
+    "text_tts": "Quel navigateur a atteint l'Inde par la mer en contournant l'Afrique en quatorze cent quatre-vingt-dix-huit ?",
+    "choices": [
+      "Christophe Colomb",
+      "Fernand de Magellan",
+      "Vasco de Gama",
+      "Jacques Cartier"
+    ],
+    "correct_index": 2,
+    "tts_filename": null,
+    "tags": ["grandes-découvertes"]
+  },
+  {
+    "id": "q-fr-015",
+    "category": "Gastronomie",
+    "difficulty": "medium",
+    "text_screen": "De quelle région française est originaire la galette des rois à la frangipane ?",
+    "text_tts": "De quelle région française est originaire la galette des rois à la frangipane ?",
+    "choices": ["La Provence", "L'Île-de-France", "La Bretagne", "L'Alsace"],
+    "correct_index": 1,
+    "tts_filename": null,
+    "tags": ["france", "traditions"]
+  }
+]

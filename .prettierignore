@@ -1,0 +1,7 @@
+node_modules
+dist
+build
+storage
+coverage
+apps/server/drizzle
+package-lock.json

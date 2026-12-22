@@ -1,0 +1,37 @@
+import type { RoundDefinition, RoundTypeId } from '@buzz/shared';
+import { classicRoundPlugin } from './plugins/classic.js';
+import type { RoundPlugin } from './types.js';
+
+export class RoundRegistry {
+  private readonly plugins = new Map<RoundTypeId, RoundPlugin>();
+
+  register(plugin: RoundPlugin): void {
+    const id = plugin.definition.id;
+    if (this.plugins.has(id)) {
+      throw new Error(`La manche "${id}" est déjà enregistrée dans le RoundRegistry.`);
+    }
+    this.plugins.set(id, plugin);
+  }
+
+  get(id: RoundTypeId): RoundPlugin | undefined {
+    return this.plugins.get(id);
+  }
+
+  has(id: RoundTypeId): boolean {
+    return this.plugins.has(id);
+  }
+
+  listDefinitions(): RoundDefinition[] {
+    return Array.from(this.plugins.values(), (plugin) => plugin.definition);
+  }
+
+  listIds(): RoundTypeId[] {
+    return Array.from(this.plugins.keys());
+  }
+}
+
+export function createDefaultRoundRegistry(): RoundRegistry {
+  const registry = new RoundRegistry();
+  registry.register(classicRoundPlugin);
+  return registry;
+}
