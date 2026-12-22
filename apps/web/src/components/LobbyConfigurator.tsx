@@ -7,6 +7,7 @@ interface LobbyConfiguratorProps {
   onUpdateConfig: (config: GameConfig) => void;
   onStartGame: () => void;
   compact?: boolean;
+  lockedFooter?: boolean;
 }
 
 export function LobbyConfigurator({
@@ -16,6 +17,7 @@ export function LobbyConfigurator({
   onUpdateConfig,
   onStartGame,
   compact = false,
+  lockedFooter = false,
 }: LobbyConfiguratorProps) {
   const minPlayers = config.soloTestMode ? 1 : 2;
   const canStart = playerCount >= minPlayers && availableRounds.length > 0;
@@ -57,22 +59,20 @@ export function LobbyConfigurator({
     });
   };
 
-  return (
-    <div className="space-y-4">
+  const body = (
+    <div className={compact ? 'space-y-2.5' : 'space-y-4'}>
       <div className="space-y-2">
         {config.rounds.map((roundCfg, idx) => {
           const def = availableRounds.find((r) => r.id === roundCfg.roundTypeId);
           return (
             <div
               key={`${roundCfg.roundTypeId}-${idx}`}
-              className="rounded-2xl border-2 border-white/15 bg-black/25 p-3"
+              className={`rounded-2xl border-2 border-white/15 bg-black/25 ${compact ? 'p-2.5' : 'p-3'}`}
             >
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <span className="font-black text-buzz-yellow">
-                    Manche {idx + 1} : {def?.name ?? roundCfg.roundTypeId}
-                  </span>
-                </div>
+                <span className={`font-black text-buzz-yellow ${compact ? 'text-xs' : 'text-sm'}`}>
+                  Manche {idx + 1} : {def?.name ?? roundCfg.roundTypeId}
+                </span>
                 {config.rounds.length > 1 && (
                   <button
                     type="button"
@@ -84,7 +84,7 @@ export function LobbyConfigurator({
                 )}
               </div>
 
-              <div className={`mt-3 grid gap-3 ${compact ? 'grid-cols-2' : 'sm:grid-cols-2'}`}>
+              <div className={`grid gap-2.5 ${compact ? 'mt-2 grid-cols-2' : 'mt-3 sm:grid-cols-2'}`}>
                 <label className="block text-xs font-bold text-white/80">
                   Questions : <span className="text-buzz-cyan">{roundCfg.questionCount}</span>
                   <input
@@ -120,20 +120,20 @@ export function LobbyConfigurator({
       </div>
 
       {/* Ajout dynamique de manches depuis le RoundRegistry */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         {availableRounds.map((round) => (
           <button
             key={round.id}
             type="button"
             onClick={() => addRound(round)}
-            className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/20"
+            className="rounded-xl border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-bold hover:bg-white/20"
           >
             + {round.name}
           </button>
         ))}
       </div>
 
-      <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-white/15 bg-black/20 px-3 py-2.5 text-xs font-bold">
+      <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-white/15 bg-black/20 px-3 py-2 text-xs font-bold">
         <input
           type="checkbox"
           checked={config.soloTestMode}
@@ -142,17 +142,35 @@ export function LobbyConfigurator({
         />
         <span>Mode solo / test 1 joueur</span>
       </label>
+    </div>
+  );
 
-      <button
-        type="button"
-        onClick={onStartGame}
-        disabled={!canStart}
-        className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-green px-6 py-3.5 text-lg font-black uppercase tracking-wide text-buzz-navy shadow-cartoon transition hover:brightness-110 active:translate-y-1 disabled:cursor-not-allowed disabled:opacity-45"
-      >
-        {canStart
-          ? 'Lancer la partie !'
-          : `En attente de joueurs (${playerCount}/${minPlayers})`}
-      </button>
+  const startButton = (
+    <button
+      type="button"
+      onClick={onStartGame}
+      disabled={!canStart}
+      className={`w-full shrink-0 rounded-2xl border-4 border-buzz-navy bg-buzz-green px-4 font-black uppercase tracking-wide text-buzz-navy shadow-cartoon transition hover:brightness-110 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-45 ${
+        compact ? 'py-2.5 text-base' : 'py-3.5 text-lg'
+      }`}
+    >
+      {canStart ? 'Lancer la partie !' : `En attente de joueurs (${playerCount}/${minPlayers})`}
+    </button>
+  );
+
+  if (lockedFooter) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5">{body}</div>
+        {startButton}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {body}
+      {startButton}
     </div>
   );
 }

@@ -41,6 +41,16 @@ export function PlayPage() {
     [snapshot?.players, session?.playerId],
   );
 
+  // Verrouille le scroll global, le pull-to-refresh et le double-tap zoom uniquement sur /play
+  useEffect(() => {
+    document.documentElement.classList.add('play-viewport-locked');
+    document.body.classList.add('play-viewport-locked');
+    return () => {
+      document.documentElement.classList.remove('play-viewport-locked');
+      document.body.classList.remove('play-viewport-locked');
+    };
+  }, []);
+
   // Charge les profils familiaux existants
   useEffect(() => {
     let active = true;
@@ -118,36 +128,36 @@ export function PlayPage() {
       : null;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 px-4 py-4">
-      {/* Header compact mobile */}
-      <header className="flex items-center justify-between gap-2 rounded-2xl border-2 border-white/15 bg-buzz-surface/90 px-3 py-2 shadow-cartoon">
-        <div className="flex items-center gap-2.5 min-w-0">
+    <main className="play-safe-area fixed inset-0 mx-auto flex h-dvh w-full max-w-md flex-col gap-2.5 overflow-hidden overscroll-none">
+      {/* En-tête compacte mobile */}
+      <header className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border-2 border-white/15 bg-buzz-surface/90 px-3 py-1.5 shadow-cartoon">
+        <div className="flex min-w-0 items-center gap-2">
           {me ? (
             <>
               <CharacterAvatar
                 avatarId={me.avatarId}
                 pose={me.pose}
-                size={40}
+                size={34}
                 animated={false}
               />
-              <div className="min-w-0">
+              <div className="min-w-0 leading-tight">
                 <div className="truncate text-sm font-black">
                   {isHost ? '★ ' : ''}
                   {me.name}
                 </div>
-                <div className="text-xs font-bold text-buzz-yellow">
+                <div className="text-[11px] font-bold text-buzz-yellow">
                   {me.score} pts · #{me.rank}
                 </div>
               </div>
             </>
           ) : (
-            <div className="text-lg font-black">
+            <div className="text-base font-black">
               Buzz <span className="text-buzz-yellow">Play</span>
             </div>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {isHost && snapshot && snapshot.phase !== 'LOBBY' && snapshot.phase !== 'PODIUM_FINAL' && (
             <button
               type="button"
@@ -167,12 +177,12 @@ export function PlayPage() {
 
       {/* Message d'erreur serveur */}
       {connection.lastError && (
-        <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-buzz-coral bg-buzz-coral/25 px-3 py-2 text-xs font-bold text-white">
-          <span>{connection.lastError.message}</span>
+        <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border-2 border-buzz-coral bg-buzz-coral/25 px-3 py-1.5 text-xs font-bold text-white">
+          <span className="min-w-0 flex-1 truncate">{connection.lastError.message}</span>
           <button
             type="button"
             onClick={connection.clearError}
-            className="rounded bg-black/25 px-2 py-0.5"
+            className="shrink-0 rounded bg-black/25 px-2 py-0.5"
           >
             OK
           </button>
@@ -181,20 +191,20 @@ export function PlayPage() {
 
       {/* Tiroir discret contrôles hôte */}
       {isHost && showHostDrawer && snapshot && (
-        <div className="flex flex-wrap gap-2 rounded-2xl border-2 border-buzz-yellow/40 bg-black/40 p-2.5">
+        <div className="flex shrink-0 flex-wrap gap-1.5 rounded-2xl border-2 border-buzz-yellow/40 bg-black/40 p-2">
           <button
             type="button"
             onClick={() =>
               connection.sendHostControl(snapshot.hostControls.paused ? 'resume' : 'pause')
             }
-            className="flex-1 rounded-xl bg-buzz-yellow px-3 py-2 text-xs font-black text-buzz-navy"
+            className="flex-1 rounded-xl bg-buzz-yellow px-2.5 py-1.5 text-xs font-black text-buzz-navy"
           >
             {snapshot.hostControls.paused ? '▶ Reprendre' : '⏸ Pause'}
           </button>
           <button
             type="button"
             onClick={() => connection.sendHostControl('skip')}
-            className="flex-1 rounded-xl bg-buzz-cyan px-3 py-2 text-xs font-black text-buzz-navy"
+            className="flex-1 rounded-xl bg-buzz-cyan px-2.5 py-1.5 text-xs font-black text-buzz-navy"
           >
             ⏭ Passer
           </button>
@@ -202,7 +212,7 @@ export function PlayPage() {
             <button
               type="button"
               onClick={() => connection.sendHostControl('replay_audio')}
-              className="flex-1 rounded-xl bg-buzz-violet px-3 py-2 text-xs font-black text-white"
+              className="flex-1 rounded-xl bg-buzz-violet px-2.5 py-1.5 text-xs font-black text-white"
             >
               🔊 Relire
             </button>
@@ -210,17 +220,17 @@ export function PlayPage() {
         </div>
       )}
 
-      {/* ÉCRAN 1 : Connexion profil sans mot de passe */}
+      {/* ÉCRAN 1 : Connexion profil sans mot de passe (bouton Rejoindre toujours visible) */}
       {!session && (
-        <div className="space-y-4">
-          <form
-            onSubmit={handleCreateAndJoin}
-            className="space-y-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 shadow-cartoon"
-          >
-            <h1 className="text-xl font-black text-buzz-yellow">Rejoindre la partie</h1>
+        <form
+          onSubmit={handleCreateAndJoin}
+          className="flex min-h-0 flex-1 flex-col gap-2.5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-3.5 shadow-cartoon"
+        >
+          <h1 className="shrink-0 text-lg font-black text-buzz-yellow">Rejoindre la partie</h1>
 
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-0.5">
             <div>
-              <label className="block text-xs font-bold uppercase text-white/70">
+              <label className="block text-[11px] font-bold uppercase text-white/70">
                 Ton prénom (sans mot de passe)
               </label>
               <input
@@ -229,15 +239,15 @@ export function PlayPage() {
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
                 placeholder="Ex. Léa, Lucas, Papa…"
-                className="mt-1.5 w-full rounded-2xl border-2 border-buzz-navy bg-black/35 px-4 py-3 text-base font-bold text-white outline-none focus:border-buzz-yellow"
+                className="mt-1 w-full rounded-2xl border-2 border-buzz-navy bg-black/35 px-3.5 py-2.5 text-sm font-bold text-white outline-none focus:border-buzz-yellow sm:text-base"
               />
             </div>
 
             <div>
-              <div className="mb-2 text-xs font-bold uppercase text-white/70">
+              <div className="mb-1.5 text-[11px] font-bold uppercase text-white/70">
                 Choisis ton personnage
               </div>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-4 gap-1.5">
                 {DEFAULT_CHARACTERS.map((char) => {
                   const isTaken = takenAvatars.has(char.id);
                   const isSelected = selectedAvatarDraft === char.id;
@@ -247,74 +257,74 @@ export function PlayPage() {
                       type="button"
                       disabled={isTaken}
                       onClick={() => setSelectedAvatarDraft(char.id)}
-                      className={`flex flex-col items-center rounded-2xl border-2 p-1.5 transition ${
+                      className={`flex flex-col items-center rounded-2xl border-2 p-1 transition ${
                         isTaken
                           ? 'cursor-not-allowed border-white/5 bg-black/30 opacity-30 grayscale'
                           : isSelected
-                            ? 'border-buzz-yellow bg-buzz-yellow/20 scale-105'
+                            ? 'scale-[1.03] border-buzz-yellow bg-buzz-yellow/20'
                             : 'border-white/10 bg-black/20 hover:bg-white/10'
                       }`}
                     >
-                      <CharacterAvatar avatarId={char.id} size={46} animated={false} />
-                      <span className="mt-0.5 truncate text-[10px] font-bold">{char.name}</span>
+                      <CharacterAvatar avatarId={char.id} size={36} animated={false} />
+                      <span className="mt-0.5 w-full truncate text-center text-[10px] font-bold">
+                        {char.name}
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={!nameInput.trim() || connection.status !== 'connected'}
-              className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3 text-lg font-black text-buzz-navy shadow-cartoon disabled:opacity-45"
-            >
-              Entrer sur le plateau !
-            </button>
-          </form>
-
-          {existingProfiles.length > 0 && (
-            <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-4 shadow-cartoon">
-              <h2 className="mb-2 text-xs font-black uppercase text-buzz-cyan">
-                Ou choisis un profil existant
-              </h2>
-              <div className="grid grid-cols-2 gap-2">
-                {existingProfiles.map((profile) => (
-                  <button
-                    key={profile.id}
-                    type="button"
-                    onClick={() => handlePickExistingProfile(profile)}
-                    className="flex items-center gap-2 rounded-2xl border-2 border-white/10 bg-black/25 p-2 text-left hover:border-buzz-cyan"
-                  >
-                    <CharacterAvatar avatarId={profile.avatarId} size={36} animated={false} />
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-black">{profile.name}</div>
-                      <div className="text-[10px] text-white/60">
-                        {profile.stats.wins} vict.
+            {existingProfiles.length > 0 && (
+              <div>
+                <h2 className="mb-1.5 text-[11px] font-black uppercase text-buzz-cyan">
+                  Ou choisis un profil existant
+                </h2>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {existingProfiles.map((profile) => (
+                    <button
+                      key={profile.id}
+                      type="button"
+                      onClick={() => handlePickExistingProfile(profile)}
+                      className="flex items-center gap-2 rounded-2xl border-2 border-white/10 bg-black/25 p-1.5 text-left hover:border-buzz-cyan"
+                    >
+                      <CharacterAvatar avatarId={profile.avatarId} size={30} animated={false} />
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-black">{profile.name}</div>
+                        <div className="text-[10px] text-white/60">{profile.stats.wins} vict.</div>
                       </div>
-                    </div>
-                  </button>
-                ))}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </section>
-          )}
-        </div>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={!nameInput.trim() || connection.status !== 'connected'}
+            className="w-full shrink-0 rounded-2xl border-4 border-buzz-navy bg-buzz-green py-2.5 text-base font-black text-buzz-navy shadow-cartoon transition active:translate-y-0.5 disabled:opacity-45 sm:text-lg"
+          >
+            Entrer sur le plateau !
+          </button>
+        </form>
       )}
 
-      {/* ÉCRAN 2 : Lobby joueur (+ configurateur si hôte) */}
+      {/* ÉCRAN 2 : Lobby joueur (+ configurateur si hôte, bouton Lancer toujours visible) */}
       {session && snapshot?.phase === 'LOBBY' && (
-        <div className="space-y-4">
-          <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-4 shadow-cartoon">
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+          <section className="shrink-0 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-3 shadow-cartoon">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-black uppercase text-buzz-yellow">Ton personnage</h2>
+              <h2 className="text-xs font-black uppercase text-buzz-yellow">Ton personnage</h2>
               <button
                 type="button"
                 onClick={connection.leavePlayer}
-                className="rounded-lg bg-white/10 px-2 py-1 text-xs font-bold text-white/75"
+                className="rounded-lg bg-white/10 px-2 py-0.5 text-[11px] font-bold text-white/75"
               >
                 Quitter
               </button>
             </div>
-            <div className="mt-3 grid grid-cols-4 gap-2">
+            <div className="mt-2 grid grid-cols-4 gap-1.5">
               {DEFAULT_CHARACTERS.map((char) => {
                 const isMine = me?.avatarId === char.id;
                 const isTaken = takenAvatars.has(char.id);
@@ -324,16 +334,18 @@ export function PlayPage() {
                     type="button"
                     disabled={isTaken}
                     onClick={() => connection.selectAvatar(char.id)}
-                    className={`flex flex-col items-center rounded-2xl border-2 p-1.5 transition ${
+                    className={`flex flex-col items-center rounded-2xl border-2 p-1 transition ${
                       isMine
-                        ? 'border-buzz-yellow bg-buzz-yellow/25 scale-105'
+                        ? 'scale-[1.03] border-buzz-yellow bg-buzz-yellow/25'
                         : isTaken
                           ? 'cursor-not-allowed border-white/5 bg-black/30 opacity-30 grayscale'
                           : 'border-white/10 bg-black/20'
                     }`}
                   >
-                    <CharacterAvatar avatarId={char.id} size={44} animated={false} />
-                    <span className="mt-0.5 truncate text-[10px] font-bold">{char.name}</span>
+                    <CharacterAvatar avatarId={char.id} size={34} animated={false} />
+                    <span className="mt-0.5 w-full truncate text-center text-[10px] font-bold">
+                      {char.name}
+                    </span>
                   </button>
                 );
               })}
@@ -341,8 +353,8 @@ export function PlayPage() {
           </section>
 
           {isHost ? (
-            <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-4 shadow-cartoon">
-              <h2 className="mb-3 text-base font-black text-buzz-green">
+            <section className="flex min-h-0 flex-1 flex-col rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-3 shadow-cartoon">
+              <h2 className="mb-2 shrink-0 text-sm font-black text-buzz-green">
                 Configuration de la partie (Hôte)
               </h2>
               <LobbyConfigurator
@@ -352,10 +364,11 @@ export function PlayPage() {
                 onUpdateConfig={connection.updateConfig}
                 onStartGame={connection.startGame}
                 compact
+                lockedFooter
               />
             </section>
           ) : (
-            <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 text-center shadow-cartoon">
+            <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
               <p className="text-lg font-black text-buzz-cyan">Tu es prêt !</p>
               <p className="mt-1 text-sm text-white/75">
                 Regarde la TV en attendant que l&apos;hôte lance la partie…
@@ -370,16 +383,16 @@ export function PlayPage() {
         (snapshot?.phase === 'ROUND_INTRO' ||
           snapshot?.phase === 'QUESTION_READING' ||
           snapshot?.phase === 'SCOREBOARD') && (
-          <section className="flex flex-1 flex-col items-center justify-center rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-8 text-center shadow-cartoon">
-            <CharacterAvatar avatarId={me?.avatarId ?? 'char-1'} pose="thinking" size={110} />
-            <h2 className="mt-4 text-2xl font-black text-buzz-yellow">
+          <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
+            <CharacterAvatar avatarId={me?.avatarId ?? 'char-1'} pose="thinking" size={92} />
+            <h2 className="mt-3 text-[clamp(1.2rem,5vw,1.6rem)] font-black leading-tight text-buzz-yellow">
               {snapshot.phase === 'ROUND_INTRO'
                 ? snapshot.currentRound?.name ?? 'Nouvelle manche'
                 : snapshot.phase === 'QUESTION_READING'
                   ? 'Écoute la question…'
                   : 'Regarde le classement !'}
             </h2>
-            <p className="mt-2 text-sm text-white/75">
+            <p className="mt-1.5 text-sm text-white/75">
               {snapshot.phase === 'QUESTION_READING'
                 ? 'Les boutons arrivent dans un instant.'
                 : 'Ton écran TV affiche la suite.'}
@@ -389,13 +402,15 @@ export function PlayPage() {
 
       {/* ÉCRAN 4 : Buzzers tactiles A / B / C / D */}
       {session && snapshot?.phase === 'ANSWERING' && (
-        <section className="flex flex-1 flex-col gap-3">
+        <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {localChoiceIndex !== null || me?.hasAnswered ? (
-            <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-8 text-center shadow-cartoon">
-              <div className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-buzz-navy bg-buzz-cyan text-4xl font-black text-buzz-navy shadow-cartoon">
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-buzz-navy bg-buzz-cyan text-3xl font-black text-buzz-navy shadow-cartoon">
                 ✓
               </div>
-              <h2 className="mt-4 text-2xl font-black text-buzz-yellow">Réponse verrouillée !</h2>
+              <h2 className="mt-3 text-[clamp(1.25rem,5vw,1.6rem)] font-black text-buzz-yellow">
+                Réponse verrouillée !
+              </h2>
               <p className="mt-1 text-sm text-white/75">
                 {localChoiceIndex !== null
                   ? `Tu as choisi ${BUZZER_BUTTONS[localChoiceIndex]?.key ?? '?'}.`
@@ -403,17 +418,19 @@ export function PlayPage() {
               </p>
             </div>
           ) : (
-            <div className="grid flex-1 grid-cols-2 gap-3">
+            <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-2.5">
               {BUZZER_BUTTONS.map((btn) => (
                 <button
                   key={btn.key}
                   type="button"
                   onClick={() => handleAnswer(btn.idx)}
                   disabled={snapshot.hostControls.paused}
-                  className={`flex flex-col items-center justify-center rounded-3xl border-4 border-buzz-navy p-4 shadow-cartoon transition active:translate-y-1 active:brightness-95 disabled:opacity-45 ${btn.bg} ${btn.text}`}
+                  className={`flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy p-2.5 shadow-cartoon transition active:translate-y-0.5 active:brightness-95 disabled:opacity-45 sm:p-4 ${btn.bg} ${btn.text}`}
                 >
-                  <span className="text-5xl font-black">{btn.key}</span>
-                  <span className="mt-2 line-clamp-2 text-center text-xs font-extrabold opacity-90">
+                  <span className="text-[clamp(2rem,9vw,3.25rem)] font-black leading-none">
+                    {btn.key}
+                  </span>
+                  <span className="mt-1.5 line-clamp-3 text-center text-[clamp(0.75rem,3.4vw,0.95rem)] font-extrabold leading-tight opacity-95">
                     {snapshot.currentQuestion?.choices[btn.idx] ?? ''}
                   </span>
                 </button>
@@ -426,19 +443,19 @@ export function PlayPage() {
       {/* ÉCRAN 5 : Révélation */}
       {session && snapshot?.phase === 'REVEAL' && (
         <section
-          className={`flex flex-1 flex-col items-center justify-center rounded-3xl border-4 border-buzz-navy p-8 text-center shadow-cartoon ${
+          className={`flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy p-5 text-center shadow-cartoon ${
             myRevealResult?.isCorrect ? 'bg-buzz-green text-buzz-navy' : 'bg-buzz-coral text-white'
           }`}
         >
           <CharacterAvatar
             avatarId={me?.avatarId ?? 'char-1'}
             pose={myRevealResult?.isCorrect ? 'happy' : 'shocked'}
-            size={110}
+            size={92}
           />
-          <h2 className="mt-4 text-3xl font-black">
+          <h2 className="mt-3 text-[clamp(1.5rem,6vw,2rem)] font-black">
             {myRevealResult?.isCorrect ? 'Bravo !' : 'Raté !'}
           </h2>
-          <p className="mt-2 text-xl font-black">
+          <p className="mt-1.5 text-xl font-black">
             {myRevealResult && myRevealResult.pointsEarned > 0
               ? `+${myRevealResult.pointsEarned} pts`
               : '+0 pt'}
@@ -453,14 +470,14 @@ export function PlayPage() {
 
       {/* ÉCRAN 6 : Podium final */}
       {session && snapshot?.phase === 'PODIUM_FINAL' && (
-        <section className="flex flex-1 flex-col items-center justify-center gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 text-center shadow-cartoon">
+        <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
           <CharacterAvatar
             avatarId={me?.avatarId ?? 'char-1'}
             pose={me?.rank === 1 ? 'happy' : 'idle'}
             effects={me?.rank === 1 ? ['crown'] : []}
-            size={110}
+            size={92}
           />
-          <h2 className="text-3xl font-black text-buzz-yellow">
+          <h2 className="text-[clamp(1.4rem,6vw,1.9rem)] font-black text-buzz-yellow">
             {me?.rank === 1 ? '🏆 Victoire !' : `#${me?.rank ?? '?'} au classement`}
           </h2>
           <p className="text-2xl font-black text-buzz-cyan">{me?.score ?? 0} pts</p>
@@ -468,7 +485,7 @@ export function PlayPage() {
             <button
               type="button"
               onClick={connection.resetGame}
-              className="mt-2 w-full rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3 text-lg font-black text-buzz-navy shadow-cartoon"
+              className="mt-1 w-full shrink-0 rounded-2xl border-4 border-buzz-navy bg-buzz-green py-2.5 text-base font-black text-buzz-navy shadow-cartoon sm:text-lg"
             >
               Nouvelle partie
             </button>
