@@ -3,6 +3,81 @@
 @tailwind utilities;
 
 body {
-  background: radial-gradient(circle at top, #1c2541 0%, #0b132b 65%);
+  background: radial-gradient(circle at 50% 10%, #24335c 0%, #101936 55%, #070c1e 100%);
   min-height: 100vh;
+  overflow-x: hidden;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@keyframes spotlight-left {
+  0%,
+  100% {
+    transform: rotate(-18deg);
+    opacity: 0.28;
+  }
+  50% {
+    transform: rotate(8deg);
+    opacity: 0.45;
+  }
+}
+
+@keyframes spotlight-right {
+  0%,
+  100% {
+    transform: rotate(18deg);
+    opacity: 0.28;
+  }
+  50% {
+    transform: rotate(-8deg);
+    opacity: 0.45;
+  }
+}
+
+@keyframes buzz-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+.tv-spotlight-left {
+  animation: spotlight-left 7s ease-in-out infinite;
+  transform-origin: top left;
+}
+
+.tv-spotlight-right {
+  animation: spotlight-right 8s ease-in-out infinite;
+  transform-origin: top right;
+}
+
+.tv-curtain-left {
+  background: repeating-linear-gradient(
+    90deg,
+    #8b1234 0px,
+    #b61b46 18px,
+    #6b0a26 36px
+  );
+  box-shadow: inset -12px 0 24px rgba(0, 0, 0, 0.45);
+}
+
+.tv-curtain-right {
+  background: repeating-linear-gradient(
+    90deg,
+    #6b0a26 0px,
+    #b61b46 18px,
+    #8b1234 36px
+  );
+  box-shadow: inset 12px 0 24px rgba(0, 0, 0, 0.45);
+}
+
+.cartoon-outline {
+  text-shadow:
+    0 3px 0 rgba(7, 12, 30, 0.9),
+    0 -1px 0 rgba(7, 12, 30, 0.7),
+    2px 0 0 rgba(7, 12, 30, 0.7),
+    -2px 0 0 rgba(7, 12, 30, 0.7);
 }

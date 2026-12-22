@@ -3,7 +3,7 @@ import { createDefaultRoundRegistry, RoundRegistry } from '../rounds/registry.js
 import type { RoundPlugin } from '../rounds/types.js';
 
 describe('RoundRegistry', () => {
-  it('registers the classic stub round by default and computes answer points', () => {
+  it('registers the classic round by default and computes 500..1000 speed + streak scoring', () => {
     const registry = createDefaultRoundRegistry();
 
     expect(registry.has('classic')).toBe(true);
@@ -12,42 +12,49 @@ describe('RoundRegistry', () => {
     const classic = registry.get('classic');
     expect(classic).toBeDefined();
 
-    const correctOutcome = classic?.onAnswer(
-      {
-        gameId: 'g-1',
-        roundIndex: 0,
-        questionIndex: 0,
-        players: [],
-        currentQuestion: null,
-      },
-      {
-        playerId: 'p-1',
-        choiceIndex: 2,
-        responseTimeMs: 0,
-        isCorrect: true,
-      },
-    );
+    const context = {
+      gameId: 'g-1',
+      roundIndex: 0,
+      questionIndex: 0,
+      players: [],
+      currentQuestion: null,
+    };
 
-    expect(correctOutcome?.pointsDelta).toBe(350);
-    expect(correctOutcome?.triggersActionPhase).toBe(false);
+    const instantCorrect = classic?.onAnswer(context, {
+      playerId: 'p-1',
+      choiceIndex: 2,
+      responseTimeMs: 0,
+      timeLimitMs: 10000,
+      currentStreak: 0,
+      isCorrect: true,
+    });
+    expect(instantCorrect?.pointsDelta).toBe(1000);
+    expect(instantCorrect?.streakBonus).toBe(0);
+    expect(instantCorrect?.newStreak).toBe(1);
 
-    const wrongOutcome = classic?.onAnswer(
-      {
-        gameId: 'g-1',
-        roundIndex: 0,
-        questionIndex: 0,
-        players: [],
-        currentQuestion: null,
-      },
-      {
-        playerId: 'p-1',
-        choiceIndex: 0,
-        responseTimeMs: 1200,
-        isCorrect: false,
-      },
-    );
+    const slowStreakCorrect = classic?.onAnswer(context, {
+      playerId: 'p-1',
+      choiceIndex: 2,
+      responseTimeMs: 10000,
+      timeLimitMs: 10000,
+      currentStreak: 2,
+      isCorrect: true,
+    });
+    expect(slowStreakCorrect?.newStreak).toBe(3);
+    expect(slowStreakCorrect?.streakBonus).toBe(100);
+    expect(slowStreakCorrect?.pointsDelta).toBe(600);
 
+    const wrongOutcome = classic?.onAnswer(context, {
+      playerId: 'p-1',
+      choiceIndex: 0,
+      responseTimeMs: 1200,
+      timeLimitMs: 10000,
+      currentStreak: 3,
+      isCorrect: false,
+    });
     expect(wrongOutcome?.pointsDelta).toBe(0);
+    expect(wrongOutcome?.newStreak).toBe(0);
+    expect(wrongOutcome?.streakBonus).toBe(0);
   });
 
   it('registers custom round plugins and rejects duplicate IDs', () => {
@@ -66,7 +73,9 @@ describe('RoundRegistry', () => {
       },
       onAnswer(_context, input) {
         return {
-          pointsDelta: input.isCorrect ? 200 : 0,
+          pointsDelta: input.isCorrect ? 500 : 0,
+          streakBonus: 0,
+          newStreak: input.isCorrect ? input.currentStreak + 1 : 0,
           triggersActionPhase: input.isCorrect,
         };
       },

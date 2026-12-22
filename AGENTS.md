@@ -48,3 +48,9 @@ Ce fichier définit les règles **strictes** à respecter par tout agent IA (et 
 - Colonnes SQLite et clés de données brutes (`data/seed_questions.json`, ex. `text_screen`, `text_tts`, `correct_index`) : `snake_case`.
 - Identifiants de manches (`RoundTypeId`), dossiers d'assets et routes : `kebab-case` (ex. `pie-fight`, `pass-the-bomb`).
 - Messages de commit : **Conventional Commits** (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`).
+
+## 7. Flux de travail Git obligatoire (branches dédiées)
+
+- **Toute nouvelle fonctionnalité ou correction doit être développée sur une branche dédiée** (`feat/...` ou `fix/...`), jamais directement sur `main`.
+- Ne jamais fusionner dans `main` sans test réel et feu vert explicite de l'utilisateur.
+- Pousser la branche dédiée sur `origin` une fois `npm run check` au vert et les vérifications manuelles ou simulées passées.

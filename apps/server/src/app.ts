@@ -1,12 +1,19 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import {
+  AudioFinishedPayloadSchema,
   ClientRegisterPayloadSchema,
+  CreatePlayerInputSchema,
   HostControlPayloadSchema,
+  LobbyUpdateConfigPayloadSchema,
   PingPayloadSchema,
+  PlayerAnswerPayloadSchema,
+  PlayerJoinPayloadSchema,
+  PlayerReconnectPayloadSchema,
+  PlayerSelectAvatarPayloadSchema,
   SOCKET_EVENTS,
   type ClientToServerEvents,
   type ConnectedClientsCount,
-  type GameStateSnapshot,
   type HealthResponse,
   type InterServerEvents,
   type ServerToClientEvents,
@@ -17,10 +24,16 @@ import fastifyStatic from '@fastify/static';
 import { sql } from 'drizzle-orm';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { Server as SocketIOServer } from 'socket.io';
-import { loadConfig, type ServerConfig } from './config.js';
+import { loadConfig, MONOREPO_ROOT, type ServerConfig } from './config.js';
 import { createDatabase, runMigrations, type AppDatabase } from './db/index.js';
-import { listPlayers } from './db/players.js';
+import {
+  createOrGetPlayer,
+  getLeaderboard,
+  getPlayerStatsDetail,
+  listPlayers,
+} from './db/players.js';
 import { questions } from './db/schema.js';
+import { GameEngine, GameEngineError, type GameEngineTimings } from './engine/game-engine.js';
 import { buildNetworkInfo } from './network.js';
 import { createDefaultRoundRegistry, type RoundRegistry } from './rounds/registry.js';
 
@@ -36,15 +49,20 @@ export interface ServerAppContext {
   io: TypedIOServer;
   db: AppDatabase;
   roundRegistry: RoundRegistry;
+  gameEngine: GameEngine;
   config: ServerConfig;
   close: () => Promise<void>;
 }
 
 export async function createServerApp(
-  overrides: Partial<ServerConfig> = {},
+  overrides: Partial<ServerConfig> & { timings?: Partial<GameEngineTimings> } = {},
 ): Promise<ServerAppContext> {
-  const config = loadConfig(overrides);
+  const { timings, ...configOverrides } = overrides;
+  const config = loadConfig(configOverrides);
+  const assetsDir = path.resolve(MONOREPO_ROOT, 'assets');
   fs.mkdirSync(config.ttsStorageDir, { recursive: true });
+  fs.mkdirSync(path.join(assetsDir, 'characters'), { recursive: true });
+  fs.mkdirSync(path.join(assetsDir, 'sfx'), { recursive: true });
 
   const dbConnection = createDatabase(config.databasePath);
   runMigrations(dbConnection.db);
@@ -67,6 +85,12 @@ export async function createServerApp(
     decorateReply: false,
   });
 
+  await app.register(fastifyStatic, {
+    root: assetsDir,
+    prefix: '/assets/',
+    decorateReply: false,
+  });
+
   const io: TypedIOServer = new SocketIOServer(app.server, {
     cors: {
       origin: true,
@@ -74,40 +98,59 @@ export async function createServerApp(
     },
   });
 
-  let hostPaused = false;
-
   const getConnectedClientsCount = (): ConnectedClientsCount => {
     const counts: ConnectedClientsCount = { tv: 0, player: 0, admin: 0 };
     for (const socket of io.sockets.sockets.values()) {
-      const role = socket.data.role;
-      counts[role] += 1;
+      counts[socket.data.role] += 1;
     }
     return counts;
   };
 
-  const buildSnapshot = (): GameStateSnapshot => ({
-    gameId: null,
-    phase: 'LOBBY',
-    roundIndex: 0,
-    totalRounds: 0,
-    currentRound: null,
-    players: [],
-    hostControls: {
-      paused: hostPaused,
-      canSkip: false,
-      canReplayAudio: false,
+  const gameEngine: GameEngine = new GameEngine({
+    db: dbConnection.db,
+    sqlite: dbConnection.sqlite,
+    roundRegistry,
+    onStateChange: () => {
+      io.emit(SOCKET_EVENTS.GAME_STATE, gameEngine.getSnapshot(getConnectedClientsCount()));
     },
-    connectedClients: getConnectedClientsCount(),
-    serverTimestamp: Date.now(),
+    onAudioReplay: (payload) => {
+      io.emit(SOCKET_EVENTS.AUDIO_REPLAY, payload);
+    },
+    timings,
   });
 
   const broadcastState = (): void => {
-    io.emit(SOCKET_EVENTS.GAME_STATE, buildSnapshot());
+    io.emit(SOCKET_EVENTS.GAME_STATE, gameEngine.getSnapshot(getConnectedClientsCount()));
+  };
+
+  const emitSocketError = (
+    socket: { emit: (event: typeof SOCKET_EVENTS.SYSTEM_ERROR, payload: { code: string; message: string }) => void },
+    error: unknown,
+    fallbackCode: string,
+  ): void => {
+    if (error instanceof GameEngineError) {
+      socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+        code: error.code,
+        message: error.message,
+      });
+      return;
+    }
+    socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+      code: fallbackCode,
+      message: error instanceof Error ? error.message : 'Erreur inattendue.',
+    });
   };
 
   io.on('connection', (socket) => {
     socket.data.role = 'player';
-    socket.emit(SOCKET_EVENTS.GAME_STATE, buildSnapshot());
+    socket.emit(SOCKET_EVENTS.GAME_STATE, gameEngine.getSnapshot(getConnectedClientsCount()));
+
+    const isSocketAuthorizedAsHost = (): boolean => {
+      if (socket.data.role === 'admin' || socket.data.role === 'tv') {
+        return true;
+      }
+      return gameEngine.isPlayerHost(socket.data.playerId);
+    };
 
     socket.on(SOCKET_EVENTS.CLIENT_REGISTER, (rawPayload) => {
       const parsed = ClientRegisterPayloadSchema.safeParse(rawPayload);
@@ -142,6 +185,129 @@ export async function createServerApp(
       });
     });
 
+    socket.on(SOCKET_EVENTS.PLAYER_JOIN, (rawPayload) => {
+      const parsed = PlayerJoinPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_PLAYER_JOIN',
+          message: 'Veuillez saisir un prénom valide (1 à 24 caractères).',
+        });
+        return;
+      }
+
+      try {
+        const session = gameEngine.joinPlayer(socket.id, parsed.data);
+        socket.data.role = 'player';
+        socket.data.playerId = session.playerId;
+        socket.data.sessionToken = session.sessionToken;
+        socket.emit(SOCKET_EVENTS.PLAYER_SESSION, session);
+      } catch (error) {
+        emitSocketError(socket, error, 'PLAYER_JOIN_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.PLAYER_RECONNECT, (rawPayload) => {
+      const parsed = PlayerReconnectPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_RECONNECT',
+          message: 'Jeton de session invalide.',
+        });
+        return;
+      }
+
+      try {
+        const session = gameEngine.reconnectPlayer(socket.id, parsed.data.sessionToken);
+        socket.data.role = 'player';
+        socket.data.playerId = session.playerId;
+        socket.data.sessionToken = session.sessionToken;
+        socket.emit(SOCKET_EVENTS.PLAYER_SESSION, session);
+      } catch (error) {
+        emitSocketError(socket, error, 'RECONNECT_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.PLAYER_LEAVE, () => {
+      gameEngine.leavePlayer(socket.id);
+      socket.data.playerId = undefined;
+      socket.data.sessionToken = undefined;
+    });
+
+    socket.on(SOCKET_EVENTS.PLAYER_SELECT_AVATAR, (rawPayload) => {
+      const parsed = PlayerSelectAvatarPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_AVATAR',
+          message: 'Personnage invalide.',
+        });
+        return;
+      }
+
+      try {
+        gameEngine.selectAvatar(socket.id, parsed.data.avatarId);
+      } catch (error) {
+        emitSocketError(socket, error, 'SELECT_AVATAR_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.LOBBY_UPDATE_CONFIG, (rawPayload) => {
+      const parsed = LobbyUpdateConfigPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_CONFIG',
+          message: 'Configuration de partie invalide.',
+        });
+        return;
+      }
+
+      try {
+        gameEngine.updateConfig(parsed.data.config, isSocketAuthorizedAsHost());
+      } catch (error) {
+        emitSocketError(socket, error, 'CONFIG_UPDATE_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.GAME_START, () => {
+      try {
+        gameEngine.startGame(isSocketAuthorizedAsHost());
+      } catch (error) {
+        emitSocketError(socket, error, 'GAME_START_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.GAME_RESET, () => {
+      try {
+        gameEngine.resetToLobby(isSocketAuthorizedAsHost());
+      } catch (error) {
+        emitSocketError(socket, error, 'GAME_RESET_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.PLAYER_ANSWER, (rawPayload) => {
+      const parsed = PlayerAnswerPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_ANSWER',
+          message: 'Réponse invalide.',
+        });
+        return;
+      }
+
+      try {
+        gameEngine.submitAnswer(socket.id, parsed.data.choiceIndex);
+      } catch (error) {
+        emitSocketError(socket, error, 'ANSWER_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.AUDIO_FINISHED, (rawPayload) => {
+      const parsed = AudioFinishedPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        return;
+      }
+      gameEngine.handleAudioFinished(parsed.data.questionId);
+    });
+
     socket.on(SOCKET_EVENTS.HOST_CONTROL, (rawPayload) => {
       const parsed = HostControlPayloadSchema.safeParse(rawPayload);
       if (!parsed.success) {
@@ -152,15 +318,15 @@ export async function createServerApp(
         return;
       }
 
-      if (parsed.data.action === 'pause') {
-        hostPaused = true;
-      } else if (parsed.data.action === 'resume') {
-        hostPaused = false;
+      try {
+        gameEngine.handleHostControl(parsed.data.action, isSocketAuthorizedAsHost());
+      } catch (error) {
+        emitSocketError(socket, error, 'HOST_CONTROL_FAILED');
       }
-      broadcastState();
     });
 
     socket.on('disconnect', () => {
+      gameEngine.handleDisconnect(socket.id);
       broadcastState();
     });
   });
@@ -198,7 +364,39 @@ export async function createServerApp(
     };
   });
 
+  app.post('/api/players', async (request, reply) => {
+    const parsed = CreatePlayerInputSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'INVALID_PLAYER_INPUT',
+        message: 'Le prénom doit contenir entre 1 et 24 caractères.',
+      });
+    }
+    const player = createOrGetPlayer(dbConnection.db, parsed.data);
+    return reply.status(201).send({ player });
+  });
+
+  app.get('/api/players/:id/stats', async (request, reply) => {
+    const params = request.params as { id?: string };
+    const playerId = params.id?.trim();
+    if (!playerId) {
+      return reply.status(400).send({ error: 'INVALID_ID', message: 'ID joueur manquant.' });
+    }
+    const detail = getPlayerStatsDetail(dbConnection.db, playerId);
+    if (!detail) {
+      return reply.status(404).send({ error: 'NOT_FOUND', message: 'Joueur introuvable.' });
+    }
+    return detail;
+  });
+
+  app.get('/api/stats/leaderboard', async () => {
+    return {
+      players: getLeaderboard(dbConnection.db),
+    };
+  });
+
   const close = async (): Promise<void> => {
+    gameEngine.dispose();
     await new Promise<void>((resolve) => {
       io.close(() => resolve());
     });
@@ -211,6 +409,7 @@ export async function createServerApp(
     io,
     db: dbConnection.db,
     roundRegistry,
+    gameEngine,
     config,
     close,
   };

@@ -1,19 +1,27 @@
 import { Link } from 'react-router-dom';
+import { CharacterAvatar } from '../components/CharacterAvatar';
+import { DEFAULT_CHARACTERS } from '@buzz/shared';
 
 export function HomePage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col items-center justify-center gap-8 px-6 py-12 text-center">
       <div className="space-y-3">
         <span className="inline-block rounded-full border-2 border-buzz-navy bg-buzz-yellow px-4 py-1 text-sm font-black uppercase tracking-wider text-buzz-navy shadow-cartoon">
-          Socle Technique v0.1
+          V1 Jouable
         </span>
-        <h1 className="text-5xl font-black tracking-tight sm:text-6xl">
+        <h1 className="cartoon-outline text-5xl font-black tracking-tight sm:text-6xl">
           Buzz <span className="text-buzz-yellow">Famille</span>
         </h1>
         <p className="mx-auto max-w-xl text-white/75">
-          Quiz familial local 2D Cartoon. Choisissez un écran pour vérifier la chaîne temps réel
-          Socket.IO, la base SQLite et le QR Code LAN.
+          Quiz familial local 2D Cartoon (2 à 8 joueurs). Ouvrez la TV en plein écran et rejoignez
+          avec vos téléphones !
         </p>
+      </div>
+
+      <div className="flex flex-wrap justify-center gap-2">
+        {DEFAULT_CHARACTERS.map((char) => (
+          <CharacterAvatar key={char.id} avatarId={char.id} size={58} animated={false} />
+        ))}
       </div>
 
       <div className="grid w-full gap-4 sm:grid-cols-3">
@@ -23,7 +31,7 @@ export function HomePage() {
         >
           <div className="text-2xl font-black">/tv</div>
           <p className="mt-2 text-sm font-semibold opacity-85">
-            Écran principal TV + QR Code Wi-Fi local
+            Plateau TV 2D Cartoon + QR Code LAN
           </p>
         </Link>
 
@@ -33,7 +41,7 @@ export function HomePage() {
         >
           <div className="text-2xl font-black">/play</div>
           <p className="mt-2 text-sm font-semibold opacity-90">
-            Manette / buzzer smartphone (mobile-first)
+            Manette / buzzer smartphone + profils
           </p>
         </Link>
 
@@ -43,7 +51,7 @@ export function HomePage() {
         >
           <div className="text-2xl font-black">/admin</div>
           <p className="mt-2 text-sm font-semibold opacity-85">
-            Santé serveur, manches & contrôles hôte
+            Panneau hôte, santé serveur & stats famille
           </p>
         </Link>
       </div>

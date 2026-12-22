@@ -86,6 +86,20 @@ export const QuestionSchema = z.object({
 });
 export type Question = z.infer<typeof QuestionSchema>;
 
+/** Version publique d'une question envoyée aux clients (sans correctIndex). */
+export const PublicQuestionSchema = z.object({
+  id: z.string().min(1),
+  category: z.string().min(1),
+  difficulty: DifficultySchema,
+  textScreen: z.string().min(1),
+  textTts: z.string().min(1),
+  choices: QuestionChoicesSchema,
+  ttsFilename: z.string().min(1).nullable(),
+  questionNumber: z.number().int().min(1),
+  totalQuestionsInRound: z.number().int().min(1),
+});
+export type PublicQuestion = z.infer<typeof PublicQuestionSchema>;
+
 export const SeedQuestionSchema = z.object({
   id: z.string().min(1),
   category: z.string().min(1),
@@ -114,6 +128,55 @@ export const RoundDefinitionSchema = z.object({
 });
 export type RoundDefinition = z.infer<typeof RoundDefinitionSchema>;
 
+export const LobbyRoundConfigSchema = z.object({
+  roundTypeId: RoundTypeIdSchema,
+  questionCount: z.number().int().min(1).max(20),
+  timeLimitSec: z.number().int().min(5).max(60),
+});
+export type LobbyRoundConfig = z.infer<typeof LobbyRoundConfigSchema>;
+
+export const GameConfigSchema = z.object({
+  rounds: z.array(LobbyRoundConfigSchema).min(1).max(10),
+  soloTestMode: z.boolean(),
+  selectedCategories: z.array(z.string()),
+});
+export type GameConfig = z.infer<typeof GameConfigSchema>;
+
+export const PlayerAnswerSummarySchema = z.object({
+  playerId: z.string().min(1),
+  choiceIndex: z.number().int().min(0).max(3).nullable(),
+  isCorrect: z.boolean(),
+  responseTimeMs: z.number().int().min(0).nullable(),
+  pointsEarned: z.number().int(),
+  streakBonus: z.number().int().min(0),
+  newStreak: z.number().int().min(0),
+});
+export type PlayerAnswerSummary = z.infer<typeof PlayerAnswerSummarySchema>;
+
+export const QuestionRevealSchema = z.object({
+  questionId: z.string().min(1),
+  correctIndex: z.number().int().min(0).max(3),
+  choiceCounts: z.tuple([
+    z.number().int().min(0),
+    z.number().int().min(0),
+    z.number().int().min(0),
+    z.number().int().min(0),
+  ]),
+  playerResults: z.array(PlayerAnswerSummarySchema),
+});
+export type QuestionReveal = z.infer<typeof QuestionRevealSchema>;
+
+export const GameAwardSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  subtitle: z.string().min(1),
+  playerId: z.string().min(1),
+  playerName: z.string().min(1),
+  avatarId: z.string().min(1),
+  valueLabel: z.string().min(1),
+});
+export type GameAward = z.infer<typeof GameAwardSchema>;
+
 export const PlayerInGameSchema = z.object({
   playerId: z.string().min(1),
   name: z.string().min(1).max(24),
@@ -121,6 +184,15 @@ export const PlayerInGameSchema = z.object({
   seatIndex: z.number().int().min(0).max(MAX_PLAYERS - 1),
   score: z.number().int(),
   connected: z.boolean(),
+  isHost: z.boolean(),
+  streak: z.number().int().min(0),
+  maxStreak: z.number().int().min(0),
+  hasAnswered: z.boolean(),
+  lastPointsDelta: z.number().int(),
+  correctCount: z.number().int().min(0),
+  totalAnswered: z.number().int().min(0),
+  avgResponseTimeMs: z.number().int().min(0),
+  rank: z.number().int().min(1),
   pose: CharacterPoseSchema,
   activeEffects: z.array(EffectOverlaySchema),
 });
@@ -143,9 +215,20 @@ export type ConnectedClientsCount = z.infer<typeof ConnectedClientsCountSchema>;
 export const GameStateSnapshotSchema = z.object({
   gameId: z.string().min(1).nullable(),
   phase: GamePhaseSchema,
+  config: GameConfigSchema,
+  availableRounds: z.array(RoundDefinitionSchema),
   roundIndex: z.number().int().min(0),
   totalRounds: z.number().int().min(0),
   currentRound: RoundDefinitionSchema.nullable(),
+  questionIndex: z.number().int().min(0),
+  currentQuestion: PublicQuestionSchema.nullable(),
+  reveal: QuestionRevealSchema.nullable(),
+  phaseStartedAt: z.number().int().positive(),
+  phaseEndsAt: z.number().int().positive().nullable(),
+  remainingMsWhenPaused: z.number().int().min(0).nullable(),
+  awards: z.array(GameAwardSchema),
+  hostPlayerId: z.string().min(1).nullable(),
+  audioReplayCounter: z.number().int().min(0),
   players: z.array(PlayerInGameSchema),
   hostControls: HostControlsStateSchema,
   connectedClients: ConnectedClientsCountSchema,
@@ -176,6 +259,24 @@ export const HealthResponseSchema = z.object({
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 
+export const PlayerRecentGameSchema = z.object({
+  gameId: z.string().min(1),
+  code: z.string().min(1),
+  score: z.number().int(),
+  rank: z.number().int().min(1).nullable(),
+  correctAnswers: z.number().int().min(0),
+  totalAnswers: z.number().int().min(0),
+  avgResponseTimeMs: z.number().int().min(0),
+  playedAt: z.string().min(1),
+});
+export type PlayerRecentGame = z.infer<typeof PlayerRecentGameSchema>;
+
+export const PlayerStatsDetailSchema = z.object({
+  player: PlayerProfileSchema,
+  recentGames: z.array(PlayerRecentGameSchema),
+});
+export type PlayerStatsDetail = z.infer<typeof PlayerStatsDetailSchema>;
+
 export const ClientRegisterPayloadSchema = z.object({
   role: ClientRoleSchema,
   playerId: z.string().min(1).optional(),
@@ -203,3 +304,56 @@ export const SystemErrorPayloadSchema = z.object({
   message: z.string().min(1),
 });
 export type SystemErrorPayload = z.infer<typeof SystemErrorPayloadSchema>;
+
+export const PlayerJoinPayloadSchema = z
+  .object({
+    playerId: z.string().min(1).optional(),
+    name: z.string().trim().min(1).max(24).optional(),
+    avatarId: z.string().min(1).optional(),
+  })
+  .refine((data) => Boolean(data.playerId || data.name), {
+    message: 'Un playerId ou un prénom est requis.',
+  });
+export type PlayerJoinPayload = z.infer<typeof PlayerJoinPayloadSchema>;
+
+export const PlayerReconnectPayloadSchema = z.object({
+  sessionToken: z.string().min(1),
+});
+export type PlayerReconnectPayload = z.infer<typeof PlayerReconnectPayloadSchema>;
+
+export const PlayerSelectAvatarPayloadSchema = z.object({
+  avatarId: z.string().min(1),
+});
+export type PlayerSelectAvatarPayload = z.infer<typeof PlayerSelectAvatarPayloadSchema>;
+
+export const PlayerSessionPayloadSchema = z.object({
+  sessionToken: z.string().min(1),
+  playerId: z.string().min(1),
+  name: z.string().min(1).max(24),
+  avatarId: z.string().min(1),
+  isHost: z.boolean(),
+});
+export type PlayerSessionPayload = z.infer<typeof PlayerSessionPayloadSchema>;
+
+export const LobbyUpdateConfigPayloadSchema = z.object({
+  config: GameConfigSchema,
+});
+export type LobbyUpdateConfigPayload = z.infer<typeof LobbyUpdateConfigPayloadSchema>;
+
+export const PlayerAnswerPayloadSchema = z.object({
+  choiceIndex: z.number().int().min(0).max(3),
+});
+export type PlayerAnswerPayload = z.infer<typeof PlayerAnswerPayloadSchema>;
+
+export const AudioFinishedPayloadSchema = z.object({
+  questionId: z.string().min(1),
+});
+export type AudioFinishedPayload = z.infer<typeof AudioFinishedPayloadSchema>;
+
+export const AudioReplayPayloadSchema = z.object({
+  questionId: z.string().min(1),
+  ttsFilename: z.string().min(1).nullable(),
+  textTts: z.string().min(1),
+  replayCounter: z.number().int().min(1),
+});
+export type AudioReplayPayload = z.infer<typeof AudioReplayPayloadSchema>;

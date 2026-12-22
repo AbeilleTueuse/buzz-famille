@@ -17,6 +17,10 @@ export default defineConfig({
         target: serverTarget,
         changeOrigin: true,
       },
+      '/assets': {
+        target: serverTarget,
+        changeOrigin: true,
+      },
       '/socket.io': {
         target: serverTarget,
         ws: true,

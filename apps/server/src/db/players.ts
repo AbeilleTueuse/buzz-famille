@@ -3,18 +3,32 @@ import {
   CategoryStatSchema,
   CreatePlayerInputSchema,
   DEFAULT_CHARACTERS,
+  QuestionChoicesSchema,
   type CategoryStat,
   type CreatePlayerInput,
+  type Difficulty,
   type PlayerProfile,
+  type PlayerRecentGame,
+  type PlayerStatsDetail,
+  type Question,
 } from '@buzz/shared';
-import { asc, eq, notExists } from 'drizzle-orm';
+import { asc, desc, eq, inArray, notExists } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AppDatabase } from './index.js';
-import { playedQuestions, players, questions, type PlayerRow, type QuestionRow } from './schema.js';
+import {
+  gamePlayers,
+  games,
+  playedQuestions,
+  players,
+  questions,
+  type PlayerRow,
+  type QuestionRow,
+} from './schema.js';
 
 const CategoryStatsRecordSchema = z.record(z.string(), CategoryStatSchema);
+const StringArraySchema = z.array(z.string());
 
-function parseCategoryStats(rawJson: string): Record<string, CategoryStat> {
+export function parseCategoryStats(rawJson: string): Record<string, CategoryStat> {
   try {
     const parsed: unknown = JSON.parse(rawJson);
     const result = CategoryStatsRecordSchema.safeParse(parsed);
@@ -22,6 +36,34 @@ function parseCategoryStats(rawJson: string): Record<string, CategoryStat> {
   } catch {
     return {};
   }
+}
+
+export function mapQuestionRowToQuestion(row: QuestionRow): Question {
+  const parsedChoices: unknown = JSON.parse(row.choicesJson);
+  const choices = QuestionChoicesSchema.parse(parsedChoices);
+
+  let tags: string[] = [];
+  try {
+    const parsedTags: unknown = JSON.parse(row.tagsJson);
+    const tagsResult = StringArraySchema.safeParse(parsedTags);
+    if (tagsResult.success) {
+      tags = tagsResult.data;
+    }
+  } catch {
+    tags = [];
+  }
+
+  return {
+    id: row.id,
+    category: row.category,
+    difficulty: row.difficulty as Difficulty,
+    textScreen: row.textScreen,
+    textTts: row.textTts,
+    choices,
+    correctIndex: row.correctIndex,
+    ttsFilename: row.ttsFilename,
+    tags,
+  };
 }
 
 export function mapPlayerRowToProfile(row: PlayerRow): PlayerProfile {
@@ -58,6 +100,62 @@ export function getPlayerById(db: AppDatabase, id: string): PlayerProfile | null
 
 export function listPlayers(db: AppDatabase): PlayerProfile[] {
   return db.select().from(players).orderBy(asc(players.name)).all().map(mapPlayerRowToProfile);
+}
+
+export function getLeaderboard(db: AppDatabase): PlayerProfile[] {
+  return db
+    .select()
+    .from(players)
+    .orderBy(
+      desc(players.wins),
+      desc(players.correctAnswers),
+      desc(players.gamesPlayed),
+      asc(players.name),
+    )
+    .all()
+    .map(mapPlayerRowToProfile);
+}
+
+export function getPlayerStatsDetail(db: AppDatabase, playerId: string): PlayerStatsDetail | null {
+  const player = getPlayerById(db, playerId);
+  if (!player) {
+    return null;
+  }
+
+  const rows = db
+    .select({
+      gameId: gamePlayers.gameId,
+      code: games.code,
+      score: gamePlayers.score,
+      rank: gamePlayers.rank,
+      correctAnswers: gamePlayers.correctAnswers,
+      totalAnswers: gamePlayers.totalAnswers,
+      avgResponseTimeMs: gamePlayers.avgResponseTimeMs,
+      playedAt: games.endedAt,
+      fallbackAt: games.createdAt,
+    })
+    .from(gamePlayers)
+    .innerJoin(games, eq(gamePlayers.gameId, games.id))
+    .where(eq(gamePlayers.playerId, playerId))
+    .orderBy(desc(games.createdAt))
+    .limit(15)
+    .all();
+
+  const recentGames: PlayerRecentGame[] = rows.map((row) => ({
+    gameId: row.gameId,
+    code: row.code,
+    score: row.score,
+    rank: row.rank,
+    correctAnswers: row.correctAnswers,
+    totalAnswers: row.totalAnswers,
+    avgResponseTimeMs: row.avgResponseTimeMs,
+    playedAt: row.playedAt ?? row.fallbackAt,
+  }));
+
+  return {
+    player,
+    recentGames,
+  };
 }
 
 export function createOrGetPlayer(db: AppDatabase, rawInput: CreatePlayerInput): PlayerProfile {
@@ -105,6 +203,19 @@ export function createOrGetPlayer(db: AppDatabase, rawInput: CreatePlayerInput):
   return mapPlayerRowToProfile(created);
 }
 
+export function updatePlayerAvatar(
+  db: AppDatabase,
+  playerId: string,
+  avatarId: string,
+): PlayerProfile | null {
+  const now = new Date().toISOString();
+  db.update(players)
+    .set({ avatarId, updatedAt: now })
+    .where(eq(players.id, playerId))
+    .run();
+  return getPlayerById(db, playerId);
+}
+
 export function getUnplayedQuestions(db: AppDatabase, limit = 20): QuestionRow[] {
   return db
     .select()
@@ -116,4 +227,75 @@ export function getUnplayedQuestions(db: AppDatabase, limit = 20): QuestionRow[]
     )
     .limit(limit)
     .all();
+}
+
+function shuffleArray<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const current = result[i];
+    const swap = result[j];
+    if (current !== undefined && swap !== undefined) {
+      result[i] = swap;
+      result[j] = current;
+    }
+  }
+  return result;
+}
+
+export function selectQuestionsForMatch(
+  db: AppDatabase,
+  count: number,
+  categories: readonly string[] = [],
+): Question[] {
+  if (count <= 0) {
+    return [];
+  }
+
+  const baseUnplayed =
+    categories.length > 0
+      ? db
+          .select()
+          .from(questions)
+          .where(inArray(questions.category, [...categories]))
+          .all()
+      : db.select().from(questions).all();
+
+  const playedRows = db
+    .select({
+      questionId: playedQuestions.questionId,
+      playedAt: playedQuestions.playedAt,
+    })
+    .from(playedQuestions)
+    .orderBy(asc(playedQuestions.playedAt))
+    .all();
+
+  const lastPlayedByQuestion = new Map<string, string>();
+  for (const row of playedRows) {
+    lastPlayedByQuestion.set(row.questionId, row.playedAt);
+  }
+
+  const unplayedRows = baseUnplayed.filter((row) => !lastPlayedByQuestion.has(row.id));
+  const shuffledUnplayed = shuffleArray(unplayedRows);
+
+  const selected: QuestionRow[] = shuffledUnplayed.slice(0, count);
+  if (selected.length < count) {
+    const usedIds = new Set(selected.map((row) => row.id));
+    const fallbackPlayed = baseUnplayed
+      .filter((row) => !usedIds.has(row.id))
+      .sort((a, b) => {
+        const playedA = lastPlayedByQuestion.get(a.id) ?? '';
+        const playedB = lastPlayedByQuestion.get(b.id) ?? '';
+        return playedA.localeCompare(playedB);
+      });
+
+    for (const row of fallbackPlayed) {
+      if (selected.length >= count) {
+        break;
+      }
+      selected.push(row);
+    }
+  }
+
+  return selected.map(mapQuestionRowToQuestion);
 }

@@ -51,10 +51,10 @@ describe('SQLite database, players, and question seeding', () => {
     const items = loadSeedQuestionsFromFile(seedPath);
 
     const firstPass = seedQuestions(connection.db, items);
-    expect(firstPass).toEqual({ inserted: 15, skipped: 0, total: 15 });
+    expect(firstPass).toEqual({ inserted: 40, skipped: 0, total: 40 });
 
     const secondPass = seedQuestions(connection.db, items);
-    expect(secondPass).toEqual({ inserted: 0, skipped: 15, total: 15 });
+    expect(secondPass).toEqual({ inserted: 0, skipped: 40, total: 40 });
 
     const firstQuestionId = items[0]?.id;
     expect(firstQuestionId).toBeDefined();
@@ -70,7 +70,7 @@ describe('SQLite database, players, and question seeding', () => {
       .run();
 
     const unplayed = getUnplayedQuestions(connection.db, 50);
-    expect(unplayed).toHaveLength(14);
+    expect(unplayed).toHaveLength(39);
     expect(unplayed.some((q) => q.id === firstQuestionId)).toBe(false);
   });
 });

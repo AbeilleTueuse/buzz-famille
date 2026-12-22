@@ -2,6 +2,8 @@ import type { HealthResponse, NetworkInfo } from '@buzz/shared';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ConnectionStatusBadge } from '../components/ConnectionStatusBadge';
+import { FamilyStatsPanel } from '../components/FamilyStatsPanel';
+import { LobbyConfigurator } from '../components/LobbyConfigurator';
 import { useSocketConnection } from '../lib/socket';
 
 export function AdminPage() {
@@ -9,6 +11,8 @@ export function AdminPage() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [network, setNetwork] = useState<NetworkInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const snapshot = connection.gameState;
 
   useEffect(() => {
     let active = true;
@@ -42,20 +46,30 @@ export function AdminPage() {
   }, []);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-6">
+    <main className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 p-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-black">
             Buzz <span className="text-buzz-green">Admin</span>
           </h1>
-          <p className="text-sm text-white/70">Diagnostic technique & futur panneau hôte</p>
+          <p className="text-sm text-white/70">
+            Panneau hôte, santé serveur & statistiques familiales
+          </p>
         </div>
-        <Link
-          to="/"
-          className="rounded-xl border-2 border-white/20 bg-white/10 px-4 py-2 text-sm font-bold hover:bg-white/20"
-        >
-          Accueil
-        </Link>
+        <div className="flex gap-2">
+          <Link
+            to="/tv"
+            className="rounded-xl border-2 border-buzz-navy bg-buzz-cyan px-4 py-2 text-sm font-black text-buzz-navy shadow-cartoon"
+          >
+            Ouvrir /tv
+          </Link>
+          <Link
+            to="/"
+            className="rounded-xl border-2 border-white/20 bg-white/10 px-4 py-2 text-sm font-bold hover:bg-white/20"
+          >
+            Accueil
+          </Link>
+        </div>
       </header>
 
       <ConnectionStatusBadge connection={connection} />
@@ -90,8 +104,8 @@ export function AdminPage() {
                 </dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-white/70">Uptime</dt>
-                <dd className="font-bold">{health.uptimeSec}s</dd>
+                <dt className="text-white/70">Joueurs dans la partie</dt>
+                <dd className="font-bold text-buzz-yellow">{snapshot?.players.length ?? 0} / 8</dd>
               </div>
             </dl>
           ) : (
@@ -122,34 +136,60 @@ export function AdminPage() {
         </div>
       </section>
 
+      {snapshot && (
+        <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 shadow-cartoon">
+          <h2 className="mb-3 text-xl font-black text-buzz-coral">Contrôle de partie (Hôte)</h2>
+          {snapshot.phase === 'LOBBY' ? (
+            <LobbyConfigurator
+              config={snapshot.config}
+              availableRounds={snapshot.availableRounds}
+              playerCount={snapshot.players.length}
+              onUpdateConfig={connection.updateConfig}
+              onStartGame={connection.startGame}
+            />
+          ) : (
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                disabled={snapshot.phase === 'PODIUM_FINAL'}
+                onClick={() =>
+                  connection.sendHostControl(snapshot.hostControls.paused ? 'resume' : 'pause')
+                }
+                className="rounded-xl border-2 border-buzz-navy bg-buzz-yellow px-4 py-2 text-sm font-black text-buzz-navy disabled:opacity-40"
+              >
+                {snapshot.hostControls.paused ? '▶ Reprendre' : '⏸ Pause'}
+              </button>
+              <button
+                type="button"
+                disabled={!snapshot.hostControls.canSkip}
+                onClick={() => connection.sendHostControl('skip')}
+                className="rounded-xl border-2 border-buzz-navy bg-buzz-cyan px-4 py-2 text-sm font-black text-buzz-navy disabled:opacity-40"
+              >
+                ⏭ Passer l&apos;étape
+              </button>
+              <button
+                type="button"
+                disabled={!snapshot.hostControls.canReplayAudio}
+                onClick={() => connection.sendHostControl('replay_audio')}
+                className="rounded-xl border-2 border-buzz-navy bg-buzz-violet px-4 py-2 text-sm font-black text-white disabled:opacity-40"
+              >
+                🔊 Relire l&apos;audio TTS
+              </button>
+              <button
+                type="button"
+                onClick={connection.resetGame}
+                className="ml-auto rounded-xl border-2 border-buzz-navy bg-buzz-coral px-4 py-2 text-sm font-black text-white"
+              >
+                ↺ Retour au lobby
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
       <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 shadow-cartoon">
-        <h2 className="text-xl font-black text-buzz-coral">Contrôles hôte (bientôt actifs)</h2>
-        <p className="mt-1 text-sm text-white/70">
-          Ces contrôles piloteront la partie automatique dès la V1.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <button
-            type="button"
-            disabled
-            className="rounded-xl bg-buzz-yellow/30 px-4 py-2 text-sm font-bold text-white/60"
-          >
-            Pause / Reprendre
-          </button>
-          <button
-            type="button"
-            disabled
-            className="rounded-xl bg-buzz-cyan/30 px-4 py-2 text-sm font-bold text-white/60"
-          >
-            Passer l&apos;étape
-          </button>
-          <button
-            type="button"
-            disabled
-            className="rounded-xl bg-buzz-violet/30 px-4 py-2 text-sm font-bold text-white/60"
-          >
-            Relire l&apos;audio TTS
-          </button>
-        </div>
+        <h2 className="mb-4 text-xl font-black text-buzz-yellow">🏆 Classement & Stats famille</h2>
+        <FamilyStatsPanel />
       </section>
     </main>
   );

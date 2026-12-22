@@ -1,51 +1,480 @@
-import { Link } from 'react-router-dom';
-import { ConnectionStatusBadge } from '../components/ConnectionStatusBadge';
+import { DEFAULT_CHARACTERS, type PlayerProfile } from '@buzz/shared';
+import { useEffect, useMemo, useState } from 'react';
+import { CharacterAvatar } from '../components/CharacterAvatar';
+import { LobbyConfigurator } from '../components/LobbyConfigurator';
 import { useSocketConnection } from '../lib/socket';
+import { useWakeLock } from '../lib/useWakeLock';
+
+const BUZZER_BUTTONS = [
+  { key: 'A', idx: 0, bg: 'bg-buzz-coral', text: 'text-white' },
+  { key: 'B', idx: 1, bg: 'bg-buzz-cyan', text: 'text-buzz-navy' },
+  { key: 'C', idx: 2, bg: 'bg-buzz-yellow', text: 'text-buzz-navy' },
+  { key: 'D', idx: 3, bg: 'bg-buzz-green', text: 'text-buzz-navy' },
+] as const;
 
 export function PlayPage() {
+  useWakeLock(true);
   const connection = useSocketConnection('player');
 
+  const [existingProfiles, setExistingProfiles] = useState<PlayerProfile[]>([]);
+  const [nameInput, setNameInput] = useState('');
+  const [selectedAvatarDraft, setSelectedAvatarDraft] = useState<string>(
+    DEFAULT_CHARACTERS[0]?.id ?? 'char-1',
+  );
+  const [localChoiceIndex, setLocalChoiceIndex] = useState<number | null>(null);
+  const [showHostDrawer, setShowHostDrawer] = useState(false);
+
+  const snapshot = connection.gameState;
+  const session = connection.session;
+  const me = session
+    ? snapshot?.players.find((p) => p.playerId === session.playerId) ?? null
+    : null;
+  const isHost = Boolean(me?.isHost || (session && snapshot?.hostPlayerId === session.playerId));
+
+  const takenAvatars = useMemo(
+    () =>
+      new Set(
+        (snapshot?.players ?? [])
+          .filter((p) => p.playerId !== session?.playerId)
+          .map((p) => p.avatarId),
+      ),
+    [snapshot?.players, session?.playerId],
+  );
+
+  // Charge les profils familiaux existants
+  useEffect(() => {
+    let active = true;
+    const loadProfiles = async (): Promise<void> => {
+      try {
+        const res = await fetch('/api/players');
+        if (!res.ok) {
+          return;
+        }
+        const data = (await res.json()) as { players: PlayerProfile[] };
+        if (active) {
+          setExistingProfiles(data.players);
+        }
+      } catch {
+        // silent
+      }
+    };
+    void loadProfiles();
+    return () => {
+      active = false;
+    };
+  }, [session]);
+
+  // Reset du choix verrouillé à chaque nouvelle question
+  useEffect(() => {
+    setLocalChoiceIndex(null);
+  }, [snapshot?.currentQuestion?.id]);
+
+  // Auto-sélectionne le premier avatar libre si celui choisi est pris
+  useEffect(() => {
+    if (!session && takenAvatars.has(selectedAvatarDraft)) {
+      const firstFree = DEFAULT_CHARACTERS.find((c) => !takenAvatars.has(c.id));
+      if (firstFree) {
+        setSelectedAvatarDraft(firstFree.id);
+      }
+    }
+  }, [session, takenAvatars, selectedAvatarDraft]);
+
+  const handleCreateAndJoin = (e: React.FormEvent): void => {
+    e.preventDefault();
+    const trimmed = nameInput.trim();
+    if (!trimmed) {
+      return;
+    }
+    navigator.vibrate?.(25);
+    connection.joinPlayer({
+      name: trimmed,
+      avatarId: selectedAvatarDraft,
+    });
+  };
+
+  const handlePickExistingProfile = (profile: PlayerProfile): void => {
+    navigator.vibrate?.(25);
+    const preferredAvatar = !takenAvatars.has(profile.avatarId)
+      ? profile.avatarId
+      : selectedAvatarDraft;
+    connection.joinPlayer({
+      playerId: profile.id,
+      avatarId: preferredAvatar,
+    });
+  };
+
+  const handleAnswer = (choiceIndex: number): void => {
+    if (localChoiceIndex !== null || me?.hasAnswered || snapshot?.phase !== 'ANSWERING') {
+      return;
+    }
+    navigator.vibrate?.(35);
+    setLocalChoiceIndex(choiceIndex);
+    connection.submitAnswer(choiceIndex);
+  };
+
+  const myRevealResult =
+    snapshot?.phase === 'REVEAL' && me
+      ? snapshot.reveal?.playerResults.find((r) => r.playerId === me.playerId) ?? null
+      : null;
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-5 px-4 py-6">
-      <header className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-black">
-            Buzz <span className="text-buzz-yellow">Play</span>
-          </h1>
-          <p className="text-xs text-white/70">Manette / buzzer smartphone</p>
+    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 px-4 py-4">
+      {/* Header compact mobile */}
+      <header className="flex items-center justify-between gap-2 rounded-2xl border-2 border-white/15 bg-buzz-surface/90 px-3 py-2 shadow-cartoon">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {me ? (
+            <>
+              <CharacterAvatar
+                avatarId={me.avatarId}
+                pose={me.pose}
+                size={40}
+                animated={false}
+              />
+              <div className="min-w-0">
+                <div className="truncate text-sm font-black">
+                  {isHost ? '★ ' : ''}
+                  {me.name}
+                </div>
+                <div className="text-xs font-bold text-buzz-yellow">
+                  {me.score} pts · #{me.rank}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="text-lg font-black">
+              Buzz <span className="text-buzz-yellow">Play</span>
+            </div>
+          )}
         </div>
-        <Link
-          to="/"
-          className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold"
-        >
-          Accueil
-        </Link>
+
+        <div className="flex items-center gap-2">
+          {isHost && snapshot && snapshot.phase !== 'LOBBY' && snapshot.phase !== 'PODIUM_FINAL' && (
+            <button
+              type="button"
+              onClick={() => setShowHostDrawer((v) => !v)}
+              className="rounded-xl border border-buzz-yellow/50 bg-buzz-yellow/20 px-2.5 py-1 text-xs font-black text-buzz-yellow"
+            >
+              Hôte
+            </button>
+          )}
+          <span
+            className={`h-2.5 w-2.5 rounded-full ${
+              connection.status === 'connected' ? 'bg-buzz-green' : 'bg-buzz-coral'
+            }`}
+          />
+        </div>
       </header>
 
-      <ConnectionStatusBadge connection={connection} />
+      {/* Message d'erreur serveur */}
+      {connection.lastError && (
+        <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-buzz-coral bg-buzz-coral/25 px-3 py-2 text-xs font-bold text-white">
+          <span>{connection.lastError.message}</span>
+          <button
+            type="button"
+            onClick={connection.clearError}
+            className="rounded bg-black/25 px-2 py-0.5"
+          >
+            OK
+          </button>
+        </div>
+      )}
 
-      <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 shadow-cartoon">
-        <h2 className="text-lg font-black text-buzz-yellow">Profil joueur (bientôt)</h2>
-        <p className="mt-1 text-sm text-white/75">
-          À la prochaine étape : choix d&apos;un profil existant ou saisie du prénom sans mot de
-          passe, et sélection d&apos;un avatar cartoon.
-        </p>
-      </section>
+      {/* Tiroir discret contrôles hôte */}
+      {isHost && showHostDrawer && snapshot && (
+        <div className="flex flex-wrap gap-2 rounded-2xl border-2 border-buzz-yellow/40 bg-black/40 p-2.5">
+          <button
+            type="button"
+            onClick={() =>
+              connection.sendHostControl(snapshot.hostControls.paused ? 'resume' : 'pause')
+            }
+            className="flex-1 rounded-xl bg-buzz-yellow px-3 py-2 text-xs font-black text-buzz-navy"
+          >
+            {snapshot.hostControls.paused ? '▶ Reprendre' : '⏸ Pause'}
+          </button>
+          <button
+            type="button"
+            onClick={() => connection.sendHostControl('skip')}
+            className="flex-1 rounded-xl bg-buzz-cyan px-3 py-2 text-xs font-black text-buzz-navy"
+          >
+            ⏭ Passer
+          </button>
+          {snapshot.hostControls.canReplayAudio && (
+            <button
+              type="button"
+              onClick={() => connection.sendHostControl('replay_audio')}
+              className="flex-1 rounded-xl bg-buzz-violet px-3 py-2 text-xs font-black text-white"
+            >
+              🔊 Relire
+            </button>
+          )}
+        </div>
+      )}
 
-      <section className="grid grid-cols-2 gap-3 opacity-60">
-        <div className="rounded-2xl border-4 border-buzz-navy bg-buzz-coral p-6 text-center text-lg font-black shadow-cartoon">
-          A
+      {/* ÉCRAN 1 : Connexion profil sans mot de passe */}
+      {!session && (
+        <div className="space-y-4">
+          <form
+            onSubmit={handleCreateAndJoin}
+            className="space-y-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 shadow-cartoon"
+          >
+            <h1 className="text-xl font-black text-buzz-yellow">Rejoindre la partie</h1>
+
+            <div>
+              <label className="block text-xs font-bold uppercase text-white/70">
+                Ton prénom (sans mot de passe)
+              </label>
+              <input
+                type="text"
+                maxLength={24}
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder="Ex. Léa, Lucas, Papa…"
+                className="mt-1.5 w-full rounded-2xl border-2 border-buzz-navy bg-black/35 px-4 py-3 text-base font-bold text-white outline-none focus:border-buzz-yellow"
+              />
+            </div>
+
+            <div>
+              <div className="mb-2 text-xs font-bold uppercase text-white/70">
+                Choisis ton personnage
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {DEFAULT_CHARACTERS.map((char) => {
+                  const isTaken = takenAvatars.has(char.id);
+                  const isSelected = selectedAvatarDraft === char.id;
+                  return (
+                    <button
+                      key={char.id}
+                      type="button"
+                      disabled={isTaken}
+                      onClick={() => setSelectedAvatarDraft(char.id)}
+                      className={`flex flex-col items-center rounded-2xl border-2 p-1.5 transition ${
+                        isTaken
+                          ? 'cursor-not-allowed border-white/5 bg-black/30 opacity-30 grayscale'
+                          : isSelected
+                            ? 'border-buzz-yellow bg-buzz-yellow/20 scale-105'
+                            : 'border-white/10 bg-black/20 hover:bg-white/10'
+                      }`}
+                    >
+                      <CharacterAvatar avatarId={char.id} size={46} animated={false} />
+                      <span className="mt-0.5 truncate text-[10px] font-bold">{char.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={!nameInput.trim() || connection.status !== 'connected'}
+              className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3 text-lg font-black text-buzz-navy shadow-cartoon disabled:opacity-45"
+            >
+              Entrer sur le plateau !
+            </button>
+          </form>
+
+          {existingProfiles.length > 0 && (
+            <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-4 shadow-cartoon">
+              <h2 className="mb-2 text-xs font-black uppercase text-buzz-cyan">
+                Ou choisis un profil existant
+              </h2>
+              <div className="grid grid-cols-2 gap-2">
+                {existingProfiles.map((profile) => (
+                  <button
+                    key={profile.id}
+                    type="button"
+                    onClick={() => handlePickExistingProfile(profile)}
+                    className="flex items-center gap-2 rounded-2xl border-2 border-white/10 bg-black/25 p-2 text-left hover:border-buzz-cyan"
+                  >
+                    <CharacterAvatar avatarId={profile.avatarId} size={36} animated={false} />
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-black">{profile.name}</div>
+                      <div className="text-[10px] text-white/60">
+                        {profile.stats.wins} vict.
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
-        <div className="rounded-2xl border-4 border-buzz-navy bg-buzz-cyan p-6 text-center text-lg font-black text-buzz-navy shadow-cartoon">
-          B
+      )}
+
+      {/* ÉCRAN 2 : Lobby joueur (+ configurateur si hôte) */}
+      {session && snapshot?.phase === 'LOBBY' && (
+        <div className="space-y-4">
+          <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-4 shadow-cartoon">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-black uppercase text-buzz-yellow">Ton personnage</h2>
+              <button
+                type="button"
+                onClick={connection.leavePlayer}
+                className="rounded-lg bg-white/10 px-2 py-1 text-xs font-bold text-white/75"
+              >
+                Quitter
+              </button>
+            </div>
+            <div className="mt-3 grid grid-cols-4 gap-2">
+              {DEFAULT_CHARACTERS.map((char) => {
+                const isMine = me?.avatarId === char.id;
+                const isTaken = takenAvatars.has(char.id);
+                return (
+                  <button
+                    key={char.id}
+                    type="button"
+                    disabled={isTaken}
+                    onClick={() => connection.selectAvatar(char.id)}
+                    className={`flex flex-col items-center rounded-2xl border-2 p-1.5 transition ${
+                      isMine
+                        ? 'border-buzz-yellow bg-buzz-yellow/25 scale-105'
+                        : isTaken
+                          ? 'cursor-not-allowed border-white/5 bg-black/30 opacity-30 grayscale'
+                          : 'border-white/10 bg-black/20'
+                    }`}
+                  >
+                    <CharacterAvatar avatarId={char.id} size={44} animated={false} />
+                    <span className="mt-0.5 truncate text-[10px] font-bold">{char.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {isHost ? (
+            <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-4 shadow-cartoon">
+              <h2 className="mb-3 text-base font-black text-buzz-green">
+                Configuration de la partie (Hôte)
+              </h2>
+              <LobbyConfigurator
+                config={snapshot.config}
+                availableRounds={snapshot.availableRounds}
+                playerCount={snapshot.players.length}
+                onUpdateConfig={connection.updateConfig}
+                onStartGame={connection.startGame}
+                compact
+              />
+            </section>
+          ) : (
+            <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 text-center shadow-cartoon">
+              <p className="text-lg font-black text-buzz-cyan">Tu es prêt !</p>
+              <p className="mt-1 text-sm text-white/75">
+                Regarde la TV en attendant que l&apos;hôte lance la partie…
+              </p>
+            </section>
+          )}
         </div>
-        <div className="rounded-2xl border-4 border-buzz-navy bg-buzz-yellow p-6 text-center text-lg font-black text-buzz-navy shadow-cartoon">
-          C
-        </div>
-        <div className="rounded-2xl border-4 border-buzz-navy bg-buzz-green p-6 text-center text-lg font-black text-buzz-navy shadow-cartoon">
-          D
-        </div>
-      </section>
+      )}
+
+      {/* ÉCRAN 3 : Lecture / Intro / Scoreboard */}
+      {session &&
+        (snapshot?.phase === 'ROUND_INTRO' ||
+          snapshot?.phase === 'QUESTION_READING' ||
+          snapshot?.phase === 'SCOREBOARD') && (
+          <section className="flex flex-1 flex-col items-center justify-center rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-8 text-center shadow-cartoon">
+            <CharacterAvatar avatarId={me?.avatarId ?? 'char-1'} pose="thinking" size={110} />
+            <h2 className="mt-4 text-2xl font-black text-buzz-yellow">
+              {snapshot.phase === 'ROUND_INTRO'
+                ? snapshot.currentRound?.name ?? 'Nouvelle manche'
+                : snapshot.phase === 'QUESTION_READING'
+                  ? 'Écoute la question…'
+                  : 'Regarde le classement !'}
+            </h2>
+            <p className="mt-2 text-sm text-white/75">
+              {snapshot.phase === 'QUESTION_READING'
+                ? 'Les boutons arrivent dans un instant.'
+                : 'Ton écran TV affiche la suite.'}
+            </p>
+          </section>
+        )}
+
+      {/* ÉCRAN 4 : Buzzers tactiles A / B / C / D */}
+      {session && snapshot?.phase === 'ANSWERING' && (
+        <section className="flex flex-1 flex-col gap-3">
+          {localChoiceIndex !== null || me?.hasAnswered ? (
+            <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-8 text-center shadow-cartoon">
+              <div className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-buzz-navy bg-buzz-cyan text-4xl font-black text-buzz-navy shadow-cartoon">
+                ✓
+              </div>
+              <h2 className="mt-4 text-2xl font-black text-buzz-yellow">Réponse verrouillée !</h2>
+              <p className="mt-1 text-sm text-white/75">
+                {localChoiceIndex !== null
+                  ? `Tu as choisi ${BUZZER_BUTTONS[localChoiceIndex]?.key ?? '?'}.`
+                  : 'En attente des autres joueurs…'}
+              </p>
+            </div>
+          ) : (
+            <div className="grid flex-1 grid-cols-2 gap-3">
+              {BUZZER_BUTTONS.map((btn) => (
+                <button
+                  key={btn.key}
+                  type="button"
+                  onClick={() => handleAnswer(btn.idx)}
+                  disabled={snapshot.hostControls.paused}
+                  className={`flex flex-col items-center justify-center rounded-3xl border-4 border-buzz-navy p-4 shadow-cartoon transition active:translate-y-1 active:brightness-95 disabled:opacity-45 ${btn.bg} ${btn.text}`}
+                >
+                  <span className="text-5xl font-black">{btn.key}</span>
+                  <span className="mt-2 line-clamp-2 text-center text-xs font-extrabold opacity-90">
+                    {snapshot.currentQuestion?.choices[btn.idx] ?? ''}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* ÉCRAN 5 : Révélation */}
+      {session && snapshot?.phase === 'REVEAL' && (
+        <section
+          className={`flex flex-1 flex-col items-center justify-center rounded-3xl border-4 border-buzz-navy p-8 text-center shadow-cartoon ${
+            myRevealResult?.isCorrect ? 'bg-buzz-green text-buzz-navy' : 'bg-buzz-coral text-white'
+          }`}
+        >
+          <CharacterAvatar
+            avatarId={me?.avatarId ?? 'char-1'}
+            pose={myRevealResult?.isCorrect ? 'happy' : 'shocked'}
+            size={110}
+          />
+          <h2 className="mt-4 text-3xl font-black">
+            {myRevealResult?.isCorrect ? 'Bravo !' : 'Raté !'}
+          </h2>
+          <p className="mt-2 text-xl font-black">
+            {myRevealResult && myRevealResult.pointsEarned > 0
+              ? `+${myRevealResult.pointsEarned} pts`
+              : '+0 pt'}
+          </p>
+          {myRevealResult && myRevealResult.streakBonus > 0 && (
+            <span className="mt-2 rounded-full bg-buzz-navy px-3 py-1 text-xs font-black text-buzz-yellow">
+              🔥 Bonus série +{myRevealResult.streakBonus}
+            </span>
+          )}
+        </section>
+      )}
+
+      {/* ÉCRAN 6 : Podium final */}
+      {session && snapshot?.phase === 'PODIUM_FINAL' && (
+        <section className="flex flex-1 flex-col items-center justify-center gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 text-center shadow-cartoon">
+          <CharacterAvatar
+            avatarId={me?.avatarId ?? 'char-1'}
+            pose={me?.rank === 1 ? 'happy' : 'idle'}
+            effects={me?.rank === 1 ? ['crown'] : []}
+            size={110}
+          />
+          <h2 className="text-3xl font-black text-buzz-yellow">
+            {me?.rank === 1 ? '🏆 Victoire !' : `#${me?.rank ?? '?'} au classement`}
+          </h2>
+          <p className="text-2xl font-black text-buzz-cyan">{me?.score ?? 0} pts</p>
+          {isHost && (
+            <button
+              type="button"
+              onClick={connection.resetGame}
+              className="mt-2 w-full rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3 text-lg font-black text-buzz-navy shadow-cartoon"
+            >
+              Nouvelle partie
+            </button>
+          )}
+        </section>
+      )}
     </main>
   );
 }

@@ -12,11 +12,15 @@ export interface RoundAnswerInput {
   playerId: string;
   choiceIndex: number;
   responseTimeMs: number;
+  timeLimitMs: number;
+  currentStreak: number;
   isCorrect: boolean;
 }
 
 export interface RoundAnswerOutcome {
   pointsDelta: number;
+  streakBonus: number;
+  newStreak: number;
   triggersActionPhase: boolean;
   metadata?: Record<string, unknown>;
 }

@@ -44,14 +44,14 @@ export interface CharacterDescriptor {
 }
 
 export const DEFAULT_CHARACTERS: readonly CharacterDescriptor[] = [
-  { id: 'char-1', name: 'Milo', accentColor: '#FF5A5F', tagline: 'Le sprinter du buzzer' },
-  { id: 'char-2', name: 'Zoé', accentColor: '#00C2FF', tagline: 'Cerveau turbo' },
-  { id: 'char-3', name: 'Léon', accentColor: '#FFD166', tagline: 'Roi de la tarte' },
-  { id: 'char-4', name: 'Nora', accentColor: '#06D6A0', tagline: 'Toujours zen' },
-  { id: 'char-5', name: 'Paco', accentColor: '#9B5DE5', tagline: 'As du bluff' },
-  { id: 'char-6', name: 'Iris', accentColor: '#F15BB5', tagline: 'Reine des séries' },
-  { id: 'char-7', name: 'Téo', accentColor: '#FF9F1C', tagline: 'Fan de cinéma' },
-  { id: 'char-8', name: 'Lina', accentColor: '#4CC9F0', tagline: 'Chasseuse de records' },
+  { id: 'char-1', name: 'Mamie Punk', accentColor: '#F15BB5', tagline: 'Crête fluo & réflexes éclair' },
+  { id: 'char-2', name: 'Rockeur', accentColor: '#FF5A5F', tagline: 'Solo de buzzer garanti' },
+  { id: 'char-3', name: 'Astronaute', accentColor: '#00C2FF', tagline: 'La tête dans les étoiles' },
+  { id: 'char-4', name: 'Pirate', accentColor: '#FF9F1C', tagline: 'Prêt à piller le score' },
+  { id: 'char-5', name: 'Savant Fou', accentColor: '#06D6A0', tagline: 'Calculs à haute tension' },
+  { id: 'char-6', name: 'Catcheur', accentColor: '#9B5DE5', tagline: 'Entrée fracassante' },
+  { id: 'char-7', name: 'Détective', accentColor: '#FFD166', tagline: 'Démasque les pièges' },
+  { id: 'char-8', name: 'Chef Cuisto', accentColor: '#4CC9F0', tagline: 'As des tartes à la crème' },
 ];
 
 export const SOCKET_EVENTS = {
@@ -61,4 +61,15 @@ export const SOCKET_EVENTS = {
   SYSTEM_ERROR: 'system:error',
   GAME_STATE: 'game:state',
   HOST_CONTROL: 'host:control',
+  PLAYER_JOIN: 'player:join',
+  PLAYER_RECONNECT: 'player:reconnect',
+  PLAYER_LEAVE: 'player:leave',
+  PLAYER_SELECT_AVATAR: 'player:select_avatar',
+  PLAYER_SESSION: 'player:session',
+  LOBBY_UPDATE_CONFIG: 'lobby:update_config',
+  GAME_START: 'game:start',
+  GAME_RESET: 'game:reset',
+  PLAYER_ANSWER: 'player:answer',
+  AUDIO_REPLAY: 'audio:replay',
+  AUDIO_FINISHED: 'audio:finished',
 } as const;

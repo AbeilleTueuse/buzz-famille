@@ -5,7 +5,8 @@ export const classicRoundPlugin: RoundPlugin = {
   definition: {
     id: 'classic',
     name: 'Classique',
-    shortDescription: 'QCM à 4 réponses : points fixes pour une bonne réponse avec bonus rapidité.',
+    shortDescription:
+      'QCM à 4 réponses : 500 à 1 000 pts selon la vitesse + bonus de série (streak).',
     minPlayers: MIN_PLAYERS,
     maxPlayers: MAX_PLAYERS,
     defaultQuestionCount: 5,
@@ -17,21 +18,29 @@ export const classicRoundPlugin: RoundPlugin = {
     if (!input.isCorrect) {
       return {
         pointsDelta: 0,
+        streakBonus: 0,
+        newStreak: 0,
         triggersActionPhase: false,
       };
     }
 
-    const basePoints = 250;
-    const maxTimeMs = classicRoundPlugin.definition.defaultTimeLimitSec * 1000;
-    const clampedTimeMs = Math.max(0, Math.min(input.responseTimeMs, maxTimeMs));
-    const speedBonus = Math.round(((maxTimeMs - clampedTimeMs) / maxTimeMs) * 100);
+    const safeTimeLimitMs = Math.max(1000, input.timeLimitMs);
+    const clampedTimeMs = Math.max(0, Math.min(input.responseTimeMs, safeTimeLimitMs));
+    const speedRatio = (safeTimeLimitMs - clampedTimeMs) / safeTimeLimitMs;
+    const speedPoints = Math.round(500 + speedRatio * 500);
+
+    const newStreak = input.currentStreak + 1;
+    const streakBonus = newStreak >= 2 ? Math.min((newStreak - 1) * 50, 250) : 0;
 
     return {
-      pointsDelta: basePoints + speedBonus,
+      pointsDelta: speedPoints + streakBonus,
+      streakBonus,
+      newStreak,
       triggersActionPhase: false,
       metadata: {
         questionIndex: context.questionIndex,
-        speedBonus,
+        speedPoints,
+        streakBonus,
       },
     };
   },
