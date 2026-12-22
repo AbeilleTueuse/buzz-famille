@@ -1,0 +1,1 @@
+ALTER TABLE `questions` ADD `tts_duration_ms` integer;

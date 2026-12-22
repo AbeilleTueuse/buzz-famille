@@ -2,14 +2,28 @@ import { Howl, Howler } from 'howler';
 
 const MUTE_STORAGE_KEY = 'buzz_famille_muted';
 
+export interface PlayTtsCallbacks {
+  onStart?: () => void;
+  onEnd?: () => void;
+  onUnavailable?: () => void;
+  onAutoplayBlocked?: () => void;
+}
+
 class AudioEngine {
   private currentTts: Howl | null = null;
+  private preloadedCache = new Map<string, Howl>();
   private audioContext: AudioContext | null = null;
+  private bgMusic: Howl | null = null;
+  private bgNormalVolume = 0.25;
+  private bgDuckedVolume = 0.06;
   private muted: boolean;
+  private unlocked = false;
+  private listeners = new Set<() => void>();
 
   constructor() {
     this.muted = this.readInitialMuted();
     Howler.mute(this.muted);
+    this.unlocked = this.checkInitialUnlocked();
   }
 
   private readInitialMuted(): boolean {
@@ -20,8 +34,59 @@ class AudioEngine {
     }
   }
 
-  private getAudioContext(): AudioContext | null {
-    if (this.muted || typeof window === 'undefined') {
+  private checkInitialUnlocked(): boolean {
+    if (typeof window === 'undefined') {
+      return false;
+    }
+    const howlerCtx = Howler.ctx;
+    if (howlerCtx && howlerCtx.state === 'running') {
+      return true;
+    }
+    return false;
+  }
+
+  private notifyListeners(): void {
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  isAudioUnlocked(): boolean {
+    return this.unlocked;
+  }
+
+  unlockAudio(): void {
+    try {
+      const ctx = this.getOrCreateAudioContext();
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+      if (Howler.ctx && Howler.ctx.state === 'suspended') {
+        void Howler.ctx.resume().catch(() => {});
+      }
+      this.unlocked = true;
+      this.notifyListeners();
+    } catch {
+      // ignore unlock errors
+    }
+  }
+
+  private markBlocked(): void {
+    if (this.unlocked) {
+      this.unlocked = false;
+      this.notifyListeners();
+    }
+  }
+
+  private getOrCreateAudioContext(): AudioContext | null {
+    if (typeof window === 'undefined') {
       return null;
     }
     const Ctor =
@@ -37,10 +102,21 @@ class AudioEngine {
         return null;
       }
     }
-    if (this.audioContext.state === 'suspended') {
-      void this.audioContext.resume().catch(() => {});
-    }
     return this.audioContext;
+  }
+
+  private getActiveAudioContext(): AudioContext | null {
+    if (this.muted) {
+      return null;
+    }
+    const ctx = this.getOrCreateAudioContext();
+    if (!ctx) {
+      return null;
+    }
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+    return ctx;
   }
 
   private playTone(
@@ -51,7 +127,7 @@ class AudioEngine {
     startOffsetSec = 0,
     slideToFreq?: number,
   ): void {
-    const ctx = this.getAudioContext();
+    const ctx = this.getActiveAudioContext();
     if (!ctx) {
       return;
     }
@@ -89,12 +165,47 @@ class AudioEngine {
     } catch {
       // ignore
     }
+    this.notifyListeners();
   }
 
-  playTts(filename: string | null, onEnd?: () => void, onUnavailable?: () => void): void {
+  duckBackground(active: boolean): void {
+    if (!this.bgMusic) {
+      return;
+    }
+    const target = active ? this.bgDuckedVolume : this.bgNormalVolume;
+    this.bgMusic.fade(this.bgMusic.volume(), target, active ? 180 : 380);
+  }
+
+  preloadTts(filename: string | null): void {
+    if (!filename || this.preloadedCache.has(filename)) {
+      return;
+    }
+    const safeName = encodeURIComponent(filename);
+    const howl = new Howl({
+      src: [`/audio/tts/${safeName}`],
+      preload: true,
+      html5: false,
+      onloaderror: () => {
+        this.preloadedCache.delete(filename);
+      },
+    });
+    this.preloadedCache.set(filename, howl);
+
+    // Garde un cache léger des 5 derniers fichiers préchargés
+    if (this.preloadedCache.size > 5) {
+      const oldestKey = this.preloadedCache.keys().next().value;
+      if (oldestKey && oldestKey !== filename) {
+        const oldHowl = this.preloadedCache.get(oldestKey);
+        oldHowl?.unload();
+        this.preloadedCache.delete(oldestKey);
+      }
+    }
+  }
+
+  playTts(filename: string | null, callbacks: PlayTtsCallbacks = {}): void {
     this.stopTts();
     if (!filename) {
-      onUnavailable?.();
+      callbacks.onUnavailable?.();
       return;
     }
 
@@ -105,17 +216,44 @@ class AudioEngine {
         return;
       }
       settled = true;
+      this.duckBackground(false);
       cb?.();
     };
 
-    this.currentTts = new Howl({
-      src: [`/audio/tts/${safeName}`],
-      html5: true,
-      onend: () => finishOnce(onEnd),
-      onloaderror: () => finishOnce(onUnavailable ?? onEnd),
-      onplayerror: () => finishOnce(onUnavailable ?? onEnd),
+    const cached = this.preloadedCache.get(filename);
+    if (cached) {
+      this.preloadedCache.delete(filename);
+    }
+
+    const howl =
+      cached ??
+      new Howl({
+        src: [`/audio/tts/${safeName}`],
+        preload: true,
+        html5: false,
+      });
+
+    howl.off('play');
+    howl.off('end');
+    howl.off('loaderror');
+    howl.off('playerror');
+
+    howl.once('play', () => {
+      this.unlocked = true;
+      this.notifyListeners();
+      this.duckBackground(true);
+      callbacks.onStart?.();
     });
-    this.currentTts.play();
+    howl.once('end', () => finishOnce(callbacks.onEnd));
+    howl.once('loaderror', () => finishOnce(callbacks.onUnavailable));
+    howl.once('playerror', () => {
+      this.markBlocked();
+      finishOnce(callbacks.onAutoplayBlocked ?? callbacks.onUnavailable);
+    });
+
+    this.currentTts = howl;
+    howl.stop();
+    howl.play();
   }
 
   stopTts(): void {
@@ -124,6 +262,7 @@ class AudioEngine {
       this.currentTts.unload();
       this.currentTts = null;
     }
+    this.duckBackground(false);
   }
 
   playClick(): void {

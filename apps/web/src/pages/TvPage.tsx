@@ -108,6 +108,8 @@ export function TvPage() {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [networkInfo, setNetworkInfo] = useState<NetworkInfo | null>(null);
   const [muted, setMuted] = useState(() => audioEngine.isMuted());
+  const [audioUnlocked, setAudioUnlocked] = useState(() => audioEngine.isAudioUnlocked());
+  const [isHostSpeaking, setIsHostSpeaking] = useState(false);
   const [showStatsModal, setShowStatsModal] = useState(false);
 
   const lastPhaseRef = useRef<string | null>(null);
@@ -186,10 +188,27 @@ export function TvPage() {
     return undefined;
   }, [snapshot]);
 
+  // Synchronisation de l'état audio (déblocage autoplay & mute)
+  useEffect(() => {
+    return audioEngine.subscribe(() => {
+      setAudioUnlocked(audioEngine.isAudioUnlocked());
+      setMuted(audioEngine.isMuted());
+    });
+  }, []);
+
+  // Préchargement du MP3 TTS de la question suivante
+  useEffect(() => {
+    if (snapshot?.nextTtsFilename) {
+      audioEngine.preloadTts(snapshot.nextTtsFilename);
+    }
+  }, [snapshot?.nextTtsFilename]);
+
   // Automatic TTS playback during QUESTION_READING
   useEffect(() => {
     if (!snapshot || snapshot.phase !== 'QUESTION_READING' || !snapshot.currentQuestion) {
-      lastReadQuestionIdRef.current = null;
+      if (snapshot?.phase !== 'QUESTION_READING') {
+        lastReadQuestionIdRef.current = null;
+      }
       return;
     }
     const q = snapshot.currentQuestion;
@@ -198,16 +217,22 @@ export function TvPage() {
     }
     lastReadQuestionIdRef.current = q.id;
 
-    if (q.ttsFilename) {
-      audioEngine.playTts(
-        q.ttsFilename,
-        () => connection.notifyAudioFinished(q.id),
-        () => {
-          // MP3 absent: laisse le serveur gérer le timer de lecture calculé
+    if (q.ttsFilename && !muted) {
+      audioEngine.playTts(q.ttsFilename, {
+        onStart: () => setIsHostSpeaking(true),
+        onEnd: () => {
+          setIsHostSpeaking(false);
+          connection.notifyQuestionAudioEnded(q.id);
         },
-      );
+        onUnavailable: () => {
+          setIsHostSpeaking(false);
+        },
+        onAutoplayBlocked: () => {
+          setIsHostSpeaking(false);
+        },
+      });
     }
-  }, [snapshot, connection]);
+  }, [snapshot, muted, connection]);
 
   // Replay audio triggered by host
   useEffect(() => {
@@ -216,12 +241,27 @@ export function TvPage() {
       return;
     }
     lastReplayCounterRef.current = replay.replayCounter;
-    if (replay.ttsFilename) {
-      audioEngine.playTts(replay.ttsFilename);
-    } else {
+    if (replay.ttsFilename && !muted) {
+      audioEngine.playTts(replay.ttsFilename, {
+        onStart: () => setIsHostSpeaking(true),
+        onEnd: () => {
+          setIsHostSpeaking(false);
+          if (snapshot?.phase === 'QUESTION_READING') {
+            connection.notifyQuestionAudioEnded(replay.questionId);
+          }
+        },
+        onUnavailable: () => setIsHostSpeaking(false),
+        onAutoplayBlocked: () => setIsHostSpeaking(false),
+      });
+    } else if (!muted) {
       audioEngine.playRoundIntro();
     }
-  }, [connection.audioReplay]);
+  }, [connection.audioReplay, muted, snapshot?.phase, connection]);
+
+  const handleUnlockAudio = (): void => {
+    audioEngine.unlockAudio();
+    audioEngine.playClick();
+  };
 
   const toggleMute = (): void => {
     const next = !muted;
@@ -277,6 +317,23 @@ export function TvPage() {
           {snapshot?.hostControls.paused && (
             <span className="animate-pulse rounded-xl border-2 border-buzz-navy bg-buzz-coral px-3 py-1 text-xs font-black uppercase shadow-cartoon">
               PAUSE
+            </span>
+          )}
+          {isHostSpeaking && (
+            <span className="flex items-center gap-1.5 rounded-xl border-2 border-buzz-navy bg-buzz-cyan px-3 py-1 text-xs font-black uppercase text-buzz-navy shadow-cartoon">
+              <span>🎙️</span>
+              <span className="hidden sm:inline">Animateur</span>
+              <span className="flex h-3 items-end gap-0.5">
+                <span className="eq-bar h-full w-0.5 rounded-full bg-buzz-navy" />
+                <span
+                  className="eq-bar h-full w-0.5 rounded-full bg-buzz-navy"
+                  style={{ animationDelay: '0.15s' }}
+                />
+                <span
+                  className="eq-bar h-full w-0.5 rounded-full bg-buzz-navy"
+                  style={{ animationDelay: '0.3s' }}
+                />
+              </span>
             </span>
           )}
         </div>
@@ -342,6 +399,19 @@ export function TvPage() {
           />
         </div>
       </header>
+
+      {/* Bandeau de déblocage Autoplay navigateur */}
+      {!audioUnlocked && !muted && (
+        <div className="relative z-20 flex justify-center px-4 pb-1">
+          <button
+            type="button"
+            onClick={handleUnlockAudio}
+            className="animate-bounce rounded-2xl border-4 border-buzz-navy bg-buzz-yellow px-6 py-2 text-sm font-black text-buzz-navy shadow-cartoon transition hover:brightness-110"
+          >
+            Activer le son du plateau 🔊
+          </button>
+        </div>
+      )}
 
       {/* Zone centrale de plateau TV */}
       <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-4 md:px-16 xl:px-24">

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  AudioFinishedPayloadSchema,
+  TvQuestionAudioEndedPayloadSchema,
   ClientRegisterPayloadSchema,
   CreatePlayerInputSchema,
   HostControlPayloadSchema,
@@ -300,12 +300,12 @@ export async function createServerApp(
       }
     });
 
-    socket.on(SOCKET_EVENTS.AUDIO_FINISHED, (rawPayload) => {
-      const parsed = AudioFinishedPayloadSchema.safeParse(rawPayload);
+    socket.on(SOCKET_EVENTS.TV_QUESTION_AUDIO_ENDED, (rawPayload) => {
+      const parsed = TvQuestionAudioEndedPayloadSchema.safeParse(rawPayload);
       if (!parsed.success) {
         return;
       }
-      gameEngine.handleAudioFinished(parsed.data.questionId);
+      gameEngine.handleQuestionAudioEnded(parsed.data.questionId);
     });
 
     socket.on(SOCKET_EVENTS.HOST_CONTROL, (rawPayload) => {

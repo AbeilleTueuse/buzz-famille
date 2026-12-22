@@ -38,6 +38,8 @@ export interface GameEngineTimings {
   questionReadingMinMs: number;
   questionReadingMaxMs: number;
   readingMsPerChar: number;
+  audioEndMicroPauseMs: number;
+  ttsSafetyBufferMs: number;
   revealMs: number;
   scoreboardMs: number;
   allAnsweredDelayMs: number;
@@ -48,6 +50,8 @@ const DEFAULT_TIMINGS: GameEngineTimings = {
   questionReadingMinMs: 2500,
   questionReadingMaxMs: 7500,
   readingMsPerChar: 42,
+  audioEndMicroPauseMs: 400,
+  ttsSafetyBufferMs: 3000,
   revealMs: 4200,
   scoreboardMs: 4800,
   allAnsweredDelayMs: 450,
@@ -140,6 +144,7 @@ export class GameEngine {
   private phaseEndsAt: number | null = null;
   private remainingMsWhenPaused: number | null = null;
   private audioReplayCounter = 0;
+  private audioEndedQuestionId: string | null = null;
 
   private activeTimer: NodeJS.Timeout | null = null;
   private earlyAdvanceTimer: NodeJS.Timeout | null = null;
@@ -572,6 +577,29 @@ export class GameEngine {
     this.onStateChange();
   }
 
+  private getReadingFallbackMs(question: Question): number {
+    if (question.ttsFilename && question.ttsDurationMs) {
+      return question.ttsDurationMs + this.timings.ttsSafetyBufferMs;
+    }
+    return Math.min(
+      this.timings.questionReadingMaxMs,
+      Math.max(
+        this.timings.questionReadingMinMs,
+        question.textTts.length * this.timings.readingMsPerChar,
+      ),
+    );
+  }
+
+  private getNextTtsFilename(): string | null {
+    const currentRoundQuestions = this.roundQuestions[this.roundIndex] ?? [];
+    const nextInRound = currentRoundQuestions[this.questionIndex + 1];
+    if (nextInRound?.ttsFilename) {
+      return nextInRound.ttsFilename;
+    }
+    const nextRoundFirst = this.roundQuestions[this.roundIndex + 1]?.[0];
+    return nextRoundFirst?.ttsFilename ?? null;
+  }
+
   private enterQuestionReading(): void {
     const question = this.getCurrentQuestionInternal();
     const roundConfig = this.getCurrentRoundConfig();
@@ -584,6 +612,7 @@ export class GameEngine {
     plugin?.onQuestionStart?.(this.buildRuntimeContext());
 
     this.phase = 'QUESTION_READING';
+    this.audioEndedQuestionId = null;
     this.pendingAnswers.clear();
     this.currentReveal = null;
     for (const player of this.playersById.values()) {
@@ -595,16 +624,10 @@ export class GameEngine {
       this.askedQuestionIds.push(question.id);
     }
 
-    const estimatedReadingMs = Math.min(
-      this.timings.questionReadingMaxMs,
-      Math.max(
-        this.timings.questionReadingMinMs,
-        question.textTts.length * this.timings.readingMsPerChar,
-      ),
-    );
+    const fallbackReadingMs = this.getReadingFallbackMs(question);
 
     this.phaseStartedAt = Date.now();
-    this.schedulePhaseAdvance(estimatedReadingMs, () => this.enterAnswering());
+    this.schedulePhaseAdvance(fallbackReadingMs, () => this.enterAnswering());
     this.onStateChange();
   }
 
@@ -621,15 +644,17 @@ export class GameEngine {
     this.onStateChange();
   }
 
-  handleAudioFinished(questionId: string): void {
+  handleQuestionAudioEnded(questionId: string): void {
     if (this.phase !== 'QUESTION_READING' || this.paused) {
       return;
     }
     const current = this.getCurrentQuestionInternal();
-    if (!current || current.id !== questionId) {
+    if (!current || current.id !== questionId || this.audioEndedQuestionId === questionId) {
       return;
     }
-    this.enterAnswering();
+    this.audioEndedQuestionId = questionId;
+    this.schedulePhaseAdvance(this.timings.audioEndMicroPauseMs, () => this.enterAnswering());
+    this.onStateChange();
   }
 
   submitAnswer(socketId: string, choiceIndex: number): void {
@@ -957,6 +982,12 @@ export class GameEngine {
         return;
       }
       this.audioReplayCounter += 1;
+      if (this.phase === 'QUESTION_READING' && !this.paused) {
+        this.audioEndedQuestionId = null;
+        this.schedulePhaseAdvance(this.getReadingFallbackMs(question), () =>
+          this.enterAnswering(),
+        );
+      }
       this.onAudioReplay?.({
         questionId: question.id,
         ttsFilename: question.ttsFilename,
@@ -1120,6 +1151,7 @@ export class GameEngine {
       textTts: question.textTts,
       choices: question.choices,
       ttsFilename: question.ttsFilename,
+      ttsDurationMs: question.ttsDurationMs ?? null,
       questionNumber: this.questionIndex + 1,
       totalQuestionsInRound: totalInRound,
     };
@@ -1158,6 +1190,7 @@ export class GameEngine {
       awards: this.phase === 'PODIUM_FINAL' ? this.awards : [],
       hostPlayerId: this.hostPlayerId,
       audioReplayCounter: this.audioReplayCounter,
+      nextTtsFilename: this.getNextTtsFilename(),
       players: this.buildPlayerSnapshots(),
       hostControls: {
         paused: this.paused,

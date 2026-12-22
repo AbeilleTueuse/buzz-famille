@@ -58,7 +58,7 @@ export interface SocketConnectionState {
   resetGame: () => void;
   submitAnswer: (choiceIndex: number) => void;
   sendHostControl: (action: HostAction) => void;
-  notifyAudioFinished: (questionId: string) => void;
+  notifyQuestionAudioEnded: (questionId: string) => void;
 }
 
 export function useSocketConnection(role: ClientRole): SocketConnectionState {
@@ -115,8 +115,8 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     socketRef.current?.emit(SOCKET_EVENTS.HOST_CONTROL, { action });
   }, []);
 
-  const notifyAudioFinished = useCallback((questionId: string) => {
-    socketRef.current?.emit(SOCKET_EVENTS.AUDIO_FINISHED, { questionId });
+  const notifyQuestionAudioEnded = useCallback((questionId: string) => {
+    socketRef.current?.emit(SOCKET_EVENTS.TV_QUESTION_AUDIO_ENDED, { questionId });
   }, []);
 
   useEffect(() => {
@@ -229,6 +229,6 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     resetGame,
     submitAnswer,
     sendHostControl,
-    notifyAudioFinished,
+    notifyQuestionAudioEnded,
   };
 }

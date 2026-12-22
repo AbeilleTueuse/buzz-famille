@@ -67,6 +67,7 @@ export const questions = sqliteTable(
     choicesJson: text('choices_json').notNull(),
     correctIndex: integer('correct_index').notNull(),
     ttsFilename: text('tts_filename'),
+    ttsDurationMs: integer('tts_duration_ms'),
     tagsJson: text('tags_json').notNull().default('[]'),
     createdAt: text('created_at').notNull(),
   },

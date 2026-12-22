@@ -62,6 +62,7 @@ export function mapQuestionRowToQuestion(row: QuestionRow): Question {
     choices,
     correctIndex: row.correctIndex,
     ttsFilename: row.ttsFilename,
+    ttsDurationMs: row.ttsDurationMs ?? null,
     tags,
   };
 }

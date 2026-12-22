@@ -83,6 +83,7 @@ describe('@buzz/shared schemas', () => {
       awards: [],
       hostPlayerId: null,
       audioReplayCounter: 0,
+      nextTtsFilename: null,
       players: [],
       hostControls: {
         paused: false,

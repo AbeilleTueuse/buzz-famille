@@ -71,5 +71,5 @@ export const SOCKET_EVENTS = {
   GAME_RESET: 'game:reset',
   PLAYER_ANSWER: 'player:answer',
   AUDIO_REPLAY: 'audio:replay',
-  AUDIO_FINISHED: 'audio:finished',
+  TV_QUESTION_AUDIO_ENDED: 'tv:question_audio_ended',
 } as const;

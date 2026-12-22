@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MONOREPO_ROOT } from '../config.js';
 import { createDatabase, runMigrations, type DatabaseConnection } from '../db/index.js';
 import { getPlayerStatsDetail } from '../db/players.js';
@@ -79,9 +79,10 @@ describe('GameEngine authoritative state machine', () => {
     engine.handleHostControl('replay_audio', true);
     expect(replayEvents).toBe(1);
 
-    // Advance to ANSWERING via audio finish
+    // Advance to ANSWERING via audio end (micro-pause 400ms -> skip/advance)
     const q1Id = snap.currentQuestion?.id as string;
-    engine.handleAudioFinished(q1Id);
+    engine.handleQuestionAudioEnded(q1Id);
+    engine.handleHostControl('skip', true);
     snap = engine.getSnapshot(EMPTY_CLIENTS);
     expect(snap.phase).toBe('ANSWERING');
 
@@ -128,7 +129,8 @@ describe('GameEngine authoritative state machine', () => {
     engine.handleHostControl('skip', true); // Q2 QUESTION_READING
     const q2Id = engine.getSnapshot(EMPTY_CLIENTS).currentQuestion?.id as string;
     expect(q2Id).not.toBe(q1Id);
-    engine.handleAudioFinished(q2Id); // Q2 ANSWERING
+    engine.handleQuestionAudioEnded(q2Id);
+    engine.handleHostControl('skip', true); // Q2 ANSWERING
     const q2Row = connection.db.select().from(questions).where(eq(questions.id, q2Id)).get();
     engine.submitAnswer('sock-1-new', q2Row?.correctIndex ?? 0);
     engine.handleHostControl('skip', true); // Q2 REVEAL
@@ -164,5 +166,67 @@ describe('GameEngine authoritative state machine', () => {
     engine.handleHostControl('skip', true); // Game 2 Q1 reading
     const g2q1 = engine.getSnapshot(EMPTY_CLIENTS).currentQuestion?.id as string;
     expect(playedIds.has(g2q1)).toBe(false);
+  });
+
+  it('transitions QUESTION_READING -> ANSWERING on tv:question_audio_ended after micro-pause and via safety fallback timer', () => {
+    vi.useFakeTimers();
+    try {
+      const localEngine = new GameEngine({
+        db: connection.db,
+        sqlite: connection.sqlite,
+        roundRegistry: createDefaultRoundRegistry(),
+        onStateChange: () => {},
+        onAudioReplay: () => {
+          replayEvents += 1;
+        },
+        timings: {
+          roundIntroMs: 500,
+          questionReadingMinMs: 2000,
+          questionReadingMaxMs: 4000,
+          readingMsPerChar: 50,
+          audioEndMicroPauseMs: 400,
+          ttsSafetyBufferMs: 3000,
+          revealMs: 5000,
+          scoreboardMs: 5000,
+          allAnsweredDelayMs: 500,
+        },
+      });
+
+      localEngine.joinPlayer('s-1', { name: 'Claire', avatarId: 'char-1' });
+      localEngine.updateConfig(
+        {
+          rounds: [{ roundTypeId: 'classic', questionCount: 2, timeLimitSec: 10 }],
+          soloTestMode: true,
+          selectedCategories: [],
+        },
+        true,
+      );
+      localEngine.startGame(true);
+      vi.advanceTimersByTime(500);
+      expect(localEngine.getPhase()).toBe('QUESTION_READING');
+
+      const q1Id = localEngine.getSnapshot(EMPTY_CLIENTS).currentQuestion?.id as string;
+      localEngine.handleQuestionAudioEnded(q1Id);
+      // Still reading during the 400ms micro-pause
+      expect(localEngine.getPhase()).toBe('QUESTION_READING');
+      vi.advanceTimersByTime(400);
+      expect(localEngine.getPhase()).toBe('ANSWERING');
+
+      // Replay audio while answering does not break phase
+      localEngine.handleHostControl('replay_audio', true);
+      expect(replayEvents).toBe(1);
+      expect(localEngine.getPhase()).toBe('ANSWERING');
+
+      // Advance to Q2 reading and test safety fallback timer (TV silent)
+      localEngine.handleHostControl('skip', true); // REVEAL
+      localEngine.handleHostControl('skip', true); // Q2 QUESTION_READING
+      expect(localEngine.getPhase()).toBe('QUESTION_READING');
+      vi.advanceTimersByTime(4000);
+      expect(localEngine.getPhase()).toBe('ANSWERING');
+
+      localEngine.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

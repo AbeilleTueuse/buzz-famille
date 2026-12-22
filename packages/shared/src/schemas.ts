@@ -82,6 +82,7 @@ export const QuestionSchema = z.object({
   choices: QuestionChoicesSchema,
   correctIndex: z.number().int().min(0).max(3),
   ttsFilename: z.string().min(1).nullable(),
+  ttsDurationMs: z.number().int().positive().nullable().default(null),
   tags: z.array(z.string()),
 });
 export type Question = z.infer<typeof QuestionSchema>;
@@ -95,6 +96,7 @@ export const PublicQuestionSchema = z.object({
   textTts: z.string().min(1),
   choices: QuestionChoicesSchema,
   ttsFilename: z.string().min(1).nullable(),
+  ttsDurationMs: z.number().int().positive().nullable().default(null),
   questionNumber: z.number().int().min(1),
   totalQuestionsInRound: z.number().int().min(1),
 });
@@ -229,6 +231,7 @@ export const GameStateSnapshotSchema = z.object({
   awards: z.array(GameAwardSchema),
   hostPlayerId: z.string().min(1).nullable(),
   audioReplayCounter: z.number().int().min(0),
+  nextTtsFilename: z.string().min(1).nullable(),
   players: z.array(PlayerInGameSchema),
   hostControls: HostControlsStateSchema,
   connectedClients: ConnectedClientsCountSchema,
@@ -345,10 +348,10 @@ export const PlayerAnswerPayloadSchema = z.object({
 });
 export type PlayerAnswerPayload = z.infer<typeof PlayerAnswerPayloadSchema>;
 
-export const AudioFinishedPayloadSchema = z.object({
+export const TvQuestionAudioEndedPayloadSchema = z.object({
   questionId: z.string().min(1),
 });
-export type AudioFinishedPayload = z.infer<typeof AudioFinishedPayloadSchema>;
+export type TvQuestionAudioEndedPayload = z.infer<typeof TvQuestionAudioEndedPayloadSchema>;
 
 export const AudioReplayPayloadSchema = z.object({
   questionId: z.string().min(1),

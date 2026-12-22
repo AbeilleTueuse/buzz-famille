@@ -11,7 +11,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
-    "sim:bots": "tsx src/scripts/sim-bots.ts"
+    "sim:bots": "tsx src/scripts/sim-bots.ts",
+    "tts:generate": "tsx src/scripts/generate-tts.ts"
   },
   "dependencies": {
     "@buzz/shared": "*",

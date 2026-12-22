@@ -1,6 +1,6 @@
 import { SOCKET_EVENTS } from './constants.js';
 import type {
-  AudioFinishedPayload,
+  TvQuestionAudioEndedPayload,
   AudioReplayPayload,
   ClientRegisterPayload,
   ClientRole,
@@ -29,7 +29,7 @@ export interface ClientToServerEvents {
   [SOCKET_EVENTS.GAME_START]: () => void;
   [SOCKET_EVENTS.GAME_RESET]: () => void;
   [SOCKET_EVENTS.PLAYER_ANSWER]: (payload: PlayerAnswerPayload) => void;
-  [SOCKET_EVENTS.AUDIO_FINISHED]: (payload: AudioFinishedPayload) => void;
+  [SOCKET_EVENTS.TV_QUESTION_AUDIO_ENDED]: (payload: TvQuestionAudioEndedPayload) => void;
 }
 
 export interface ServerToClientEvents {
