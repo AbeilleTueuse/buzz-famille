@@ -5,6 +5,9 @@ const serverTarget = process.env['VITE_SERVER_URL'] || 'http://127.0.0.1:3001';
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    assetsDir: 'static',
+  },
   server: {
     host: true,
     port: 5173,

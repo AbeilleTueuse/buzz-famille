@@ -103,6 +103,43 @@ export async function createServerApp(
     decorateReply: false,
   });
 
+  if (config.serveWebDist) {
+    const indexHtmlPath = path.join(config.webDistDir, 'index.html');
+    if (!fs.existsSync(indexHtmlPath)) {
+      throw new Error(
+        `Build frontend introuvable (${indexHtmlPath}). Lance "npm run build" avant de démarrer en mode déploiement.`,
+      );
+    }
+
+    const indexHtmlBuffer = fs.readFileSync(indexHtmlPath);
+
+    await app.register(fastifyStatic, {
+      root: config.webDistDir,
+      prefix: '/',
+      wildcard: false,
+      decorateReply: false,
+    });
+
+    const RESERVED_PREFIXES = ['/api', '/audio', '/assets', '/socket.io'];
+    app.setNotFoundHandler((request, reply) => {
+      const pathname = request.url.split('?')[0] ?? '/';
+      const isReadMethod = request.method === 'GET' || request.method === 'HEAD';
+      const isReserved = RESERVED_PREFIXES.some(
+        (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+      );
+      const looksLikeFile = path.extname(pathname) !== '';
+
+      if (isReadMethod && !isReserved && !looksLikeFile) {
+        return reply.status(200).type('text/html; charset=utf-8').send(indexHtmlBuffer);
+      }
+
+      return reply.status(404).send({
+        error: 'NOT_FOUND',
+        message: `Route introuvable : ${request.method} ${pathname}`,
+      });
+    });
+  }
+
   const io: TypedIOServer = new SocketIOServer(app.server, {
     cors: {
       origin: true,

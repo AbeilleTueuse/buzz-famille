@@ -10,6 +10,9 @@ async function start(): Promise<void> {
 
   console.log('');
   console.log('=== Buzz Family Server ===');
+  console.log(
+    `Mode         : ${config.serveWebDist ? `Déploiement (web servi sur :${config.port})` : `Développement (web sur :${config.webPort})`}`,
+  );
   console.log(`API / Health : http://127.0.0.1:${config.port}/api/health`);
   console.log(`TV           : ${network.tvUrl}`);
   console.log(`Play (QR)    : ${network.joinUrl}`);

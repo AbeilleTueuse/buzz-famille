@@ -10,7 +10,7 @@ Monorepo TypeScript strict : `@buzz/shared`, `@buzz/server` (Fastify + Socket.IO
 - **`ffmpeg` et `ffprobe`** dans le `PATH` (requis uniquement pour `tts:generate`)
 - Un réseau Wi-Fi local commun entre le PC (TV) et les téléphones
 
-### Installer et lancer
+### Installer et lancer (développement)
 ```powershell
 npm.cmd install
 npm.cmd run dev
@@ -18,13 +18,21 @@ npm.cmd run dev
 
 `dev` recompile `@buzz/shared` en watch, démarre le serveur API/Socket.IO (`:3001`) et le frontend Vite (`:5173`, `host: true`).
 
+### Lancer en mode déploiement local (un seul port)
+```powershell
+npm.cmd run build
+npm.cmd run start
+```
+
+`start` exécute `node dist/index.js --serve-web` : Fastify sert directement `apps/web/dist` (bundles compilés sous `/static/`) ainsi que l'API, Socket.IO et l'audio sur le port **`3001`** (`http://<IP_LAN>:3001/tv`, `/play`, `/admin`). Le QR Code pointe automatiquement vers le port `3001`.
+
 ### URLs utiles
-| Route | URL | Rôle |
-| --- | --- | --- |
-| TV | `http://localhost:5173/tv` | Écran plateau plein écran (`F11`) + QR Code LAN |
-| Manette | `http://<IP_LAN>:5173/play` | Buzzers smartphones (via QR Code affiché sur `/tv`) |
-| Admin | `http://localhost:5173/admin` | Santé serveur, contrôles hôte et stats famille |
-| Santé API | `http://127.0.0.1:3001/api/health` | Statut serveur, SQLite et manches enregistrées |
+| Route | URL (dev) | URL (déploiement) | Rôle |
+| --- | --- | --- | --- |
+| TV | `http://localhost:5173/tv` | `http://<IP_LAN>:3001/tv` | Écran plateau plein écran (`F11`) + QR Code LAN |
+| Manette | `http://<IP_LAN>:5173/play` | `http://<IP_LAN>:3001/play` | Buzzers smartphones (via QR Code affiché sur `/tv`) |
+| Admin | `http://localhost:5173/admin` | `http://<IP_LAN>:3001/admin` | Santé serveur, contrôles hôte et stats famille |
+| Santé API | `http://127.0.0.1:3001/api/health` | `http://127.0.0.1:3001/api/health` | Statut serveur, SQLite et manches enregistrées |
 
 > **Note PowerShell Windows** : si `npm` est bloqué par la politique d'exécution (`npm.ps1`), utilise `npm.cmd` comme dans les exemples ci-dessus, ou autorise les scripts locaux une fois :
 > ```powershell
@@ -64,8 +72,9 @@ npm.cmd run build                     # Build complet (@buzz/shared, @buzz/serve
 npm.cmd run format                    # Formate le dépôt avec Prettier
 npm.cmd run format:check              # Vérifie le formatage Prettier sans modifier les fichiers
 npm.cmd run build -w @buzz/shared     # Recompile uniquement le contrat partagé
-npm.cmd run start -w @buzz/server     # Démarre le serveur compilé (dist/index.js)
-npm.cmd run preview -w @buzz/web      # Prévisualise le build Vite de production
+npm.cmd run start                     # Démarre le serveur compilé + frontend (dist/index.js --serve-web)
+npm.cmd run start -w @buzz/server     # Équivalent direct dans le workspace serveur
+npm.cmd run preview -w @buzz/web      # Prévisualise le build Vite (sans proxy LAN ni serveur backend)
 ```
 
 ### Simulateur de bots (`sim:bots`)
@@ -126,8 +135,10 @@ Copie `.env.example` vers `.env` (ne jamais commiter `.env`) :
 | --- | --- | --- |
 | `PORT` | `3001` | Port HTTP / Socket.IO du serveur |
 | `HOST` | `0.0.0.0` | Interface d'écoute (`0.0.0.0` requis pour le LAN) |
-| `WEB_PORT` | `5173` | Port du client Vite utilisé dans les URLs / QR Code |
+| `WEB_PORT` | `5173` | Port du client Vite en mode dev (ignoré au profit de `PORT` en mode `--serve-web`) |
 | `PUBLIC_WEB_URL` | *(vide)* | Surcharge optionnelle de l'URL publique du QR Code |
+| `SERVE_WEB` | *(auto)* | `true`/`false` pour forcer le service de `apps/web/dist` (activé par `--serve-web` ou `NODE_ENV=production`) |
+| `WEB_DIST_DIR` | `apps/web/dist` | Dossier du build frontend servi en mode déploiement |
 | `DATABASE_PATH` | `storage/buzz-famille.db` | Chemin de la base SQLite (`:memory:` pour les tests) |
 | `TTS_STORAGE_DIR` | `storage/tts` | Dossier des MP3 TTS servis sur `/audio/tts/` |
 | `LOG_LEVEL` | `info` | Niveau de logs Fastify (`silent` désactive les logs) |
