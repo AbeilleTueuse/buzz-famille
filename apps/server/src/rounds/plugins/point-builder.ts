@@ -8,7 +8,7 @@ export const pointBuilderRoundPlugin: RoundPlugin = {
     id: 'point-builder',
     name: "Accumul' points",
     shortDescription:
-      '8 questions pour lancer la partie : +250 pts par bonne réponse, 15 s par question.',
+      'Ne fais aucune faute !',
     minPlayers: MIN_PLAYERS,
     maxPlayers: MAX_PLAYERS,
     defaultQuestionCount: 8,
