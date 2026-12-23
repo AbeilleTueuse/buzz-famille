@@ -1,4 +1,4 @@
-import { formatFrenchTypography, type ControllerDevice, type NetworkInfo } from '@buzz/shared';
+import type { ControllerDevice, NetworkInfo } from '@buzz/shared';
 import { CharacterAvatar } from './CharacterAvatar';
 
 interface QrPairingModalProps {
@@ -23,21 +23,16 @@ export function QrPairingModal({ networkInfo, controllers, onClose }: QrPairingM
           Fermer
         </button>
 
-        <div className="space-y-1">
-          <h2 className="cartoon-outline text-3xl font-black text-white sm:text-4xl">
-            Connectez vos <span className="text-buzz-yellow">téléphones</span>
-          </h2>
-          <p className="text-sm text-white/75">
-            {formatFrenchTypography('Scannez le QR Code pour rejoindre.')}
-          </p>
-        </div>
+        <h2 className="cartoon-outline text-3xl font-black text-white sm:text-4xl">
+          Connectez vos <span className="text-buzz-yellow">téléphones</span>
+        </h2>
 
         {networkInfo ? (
           <div className="flex flex-col items-center gap-3">
             <div className="rounded-2xl border-4 border-buzz-navy bg-white p-3.5 shadow-xl">
               <img
                 src={networkInfo.qrCodeDataUrl}
-                alt="QR Code pour connecter un téléphone"
+                alt="QR Code Buzz Family"
                 className="h-52 w-52 sm:h-60 sm:w-60"
               />
             </div>
@@ -49,7 +44,7 @@ export function QrPairingModal({ networkInfo, controllers, onClose }: QrPairingM
           <div className="h-56 w-56 animate-pulse rounded-2xl bg-white/10" />
         )}
 
-        <div className="w-full space-y-2.5">
+        <div className="w-full space-y-3">
           <div className="flex min-h-[3rem] flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-white/10 bg-black/25 px-3 py-2">
             {readyControllers.map((ctrl) => (
               <span
@@ -88,9 +83,9 @@ export function QrPairingModal({ networkInfo, controllers, onClose }: QrPairingM
             type="button"
             onClick={onClose}
             disabled={!hasReady}
-            className={`w-full rounded-2xl border-4 border-buzz-navy px-6 py-3.5 text-lg font-black uppercase tracking-wide shadow-cartoon transition ${
+            className={`w-full rounded-2xl border-4 border-buzz-navy px-6 py-3.5 text-lg font-black uppercase tracking-wide shadow-cartoon transition-all ${
               hasReady
-                ? 'bg-buzz-green text-buzz-navy hover:brightness-110'
+                ? 'scale-[1.03] bg-buzz-green text-buzz-navy ring-4 ring-white hover:brightness-110'
                 : 'cursor-not-allowed bg-white/15 text-white/60'
             }`}
           >

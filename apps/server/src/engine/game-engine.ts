@@ -4,7 +4,6 @@ import {
   DEFAULT_CHARACTERS,
   GAME_PRESETS,
   HOME_MENU_ITEMS,
-  LOBBY_MENU_ITEMS,
   MAX_PLAYERS,
   type AppSettings,
   type AppSettingsPatch,
@@ -200,6 +199,7 @@ export class GameEngine {
   private awards: GameAward[] = [];
 
   private paused = false;
+  private pausedBy: string | null = null;
   private phaseStartedAt = Date.now();
   private phaseEndsAt: number | null = null;
   private remainingMsWhenPaused: number | null = null;
@@ -293,6 +293,47 @@ export class GameEngine {
         this.hostControllerId !== null &&
         actorCtrl.deviceId === this.hostControllerId,
     );
+  }
+
+  isActiveMatchPhase(): boolean {
+    return (
+      this.phase === 'ROUND_INTRO' ||
+      this.phase === 'QUESTION_READING' ||
+      this.phase === 'ANSWERING' ||
+      this.phase === 'REVEAL' ||
+      this.phase === 'ACTION_PHASE' ||
+      this.phase === 'SCOREBOARD'
+    );
+  }
+
+  isPlayerInActiveMatch(socketId: string, deviceId?: string, playerId?: string): boolean {
+    if (!this.isActiveMatchPhase()) {
+      return false;
+    }
+    const devId = deviceId ?? this.socketToDeviceId.get(socketId);
+    if (devId) {
+      const ctrl = this.controllersByDeviceId.get(devId);
+      if (ctrl && ctrl.status === 'ready') {
+        return true;
+      }
+    }
+    const resolvedPlayerId = playerId ?? this.getPlayerIdBySocket(socketId);
+    return Boolean(resolvedPlayerId && this.playersById.has(resolvedPlayerId));
+  }
+
+  getActorDisplayName(socketId: string, deviceId?: string, playerId?: string): string | null {
+    const devId = deviceId ?? this.socketToDeviceId.get(socketId);
+    if (devId) {
+      const ctrl = this.controllersByDeviceId.get(devId);
+      if (ctrl?.playerName) {
+        return ctrl.playerName;
+      }
+    }
+    const resolvedPlayerId = playerId ?? this.getPlayerIdBySocket(socketId);
+    if (resolvedPlayerId) {
+      return this.playersById.get(resolvedPlayerId)?.name ?? null;
+    }
+    return null;
   }
 
   isSocketHost(socketId: string, deviceId?: string, playerId?: string): boolean {
@@ -603,6 +644,7 @@ export class GameEngine {
     this.currentReveal = null;
     this.awards = [];
     this.paused = false;
+    this.pausedBy = null;
     this.remainingMsWhenPaused = null;
     this.phaseStartedAt = Date.now();
     this.phaseEndsAt = null;
@@ -830,43 +872,17 @@ export class GameEngine {
         }
       }
 
-      const totalLobbyRows = LOBBY_MENU_ITEMS.length;
       if (direction === 'back') {
+        if (!actor?.isTv && actorCtrl?.playerId && this.playersById.has(actorCtrl.playerId)) {
+          this.leavePlayer(actor?.socketId ?? actorCtrl.socketId);
+          return true;
+        }
         this.returnToLobbyPresetSelection();
         return true;
       }
-      if (direction === 'up' || direction === 'left') {
-        this.menuState.lobbyFocusIndex = this.clampCycle(
-          this.menuState.lobbyFocusIndex,
-          -1,
-          totalLobbyRows,
-        );
-        this.onStateChange();
-        return true;
-      }
-      if (direction === 'down' || direction === 'right') {
-        this.menuState.lobbyFocusIndex = this.clampCycle(
-          this.menuState.lobbyFocusIndex,
-          1,
-          totalLobbyRows,
-        );
-        this.onStateChange();
-        return true;
-      }
-
-      const focusedItem = LOBBY_MENU_ITEMS[this.menuState.lobbyFocusIndex] ?? 'start';
       if (direction === 'ok') {
-        if (focusedItem === 'start') {
-          this.startGame(true);
-          return true;
-        }
-        if (focusedItem === 'leaveSeat') {
-          if (actorCtrl?.playerId && this.playersById.has(actorCtrl.playerId)) {
-            this.leavePlayer(actor?.socketId ?? actorCtrl.socketId);
-            return true;
-          }
-          return false;
-        }
+        this.startGame(true);
+        return true;
       }
       return false;
     }
@@ -1555,6 +1571,7 @@ export class GameEngine {
     this.currentReveal = null;
     this.awards = [];
     this.paused = false;
+    this.pausedBy = null;
     this.remainingMsWhenPaused = null;
 
     for (const player of this.playersById.values()) {
@@ -1851,6 +1868,7 @@ export class GameEngine {
     this.phaseEndsAt = null;
     this.remainingMsWhenPaused = null;
     this.paused = false;
+    this.pausedBy = null;
     this.awards = this.computeAwards();
     this.menuState.focusIndex = 0;
 
@@ -1958,7 +1976,11 @@ export class GameEngine {
     }
   }
 
-  handleHostControl(action: HostAction, isAuthorized: boolean): void {
+  handleHostControl(
+    action: HostAction,
+    isAuthorized: boolean,
+    actorName?: string | null,
+  ): void {
     if (!isAuthorized) {
       throw new GameEngineError('FORBIDDEN', 'Seul l’hôte peut utiliser les contrôles de partie.');
     }
@@ -1973,6 +1995,7 @@ export class GameEngine {
         return;
       }
       this.paused = true;
+      this.pausedBy = actorName ?? null;
       if (this.phaseEndsAt !== null) {
         this.remainingMsWhenPaused = Math.max(0, this.phaseEndsAt - Date.now());
       }
@@ -1987,6 +2010,7 @@ export class GameEngine {
         return;
       }
       this.paused = false;
+      this.pausedBy = null;
       const advanceHandler = this.getAdvanceHandlerForCurrentPhase();
       const remaining = this.remainingMsWhenPaused ?? 1000;
       this.remainingMsWhenPaused = null;
@@ -1999,10 +2023,23 @@ export class GameEngine {
 
     if (action === 'skip') {
       this.paused = false;
+      this.pausedBy = null;
       this.remainingMsWhenPaused = null;
       this.clearTimers();
       const advanceHandler = this.getAdvanceHandlerForCurrentPhase();
       advanceHandler?.();
+      return;
+    }
+
+    if (action === 'restart') {
+      this.pausedBy = null;
+      this.resetToLobby(true);
+      return;
+    }
+
+    if (action === 'quit') {
+      this.pausedBy = null;
+      this.returnToHomeMenu();
       return;
     }
 
@@ -2052,6 +2089,7 @@ export class GameEngine {
     this.currentReveal = null;
     this.awards = [];
     this.paused = false;
+    this.pausedBy = null;
     this.remainingMsWhenPaused = null;
     this.phaseStartedAt = Date.now();
     this.phaseEndsAt = null;
@@ -2247,6 +2285,7 @@ export class GameEngine {
       players: this.buildPlayerSnapshots(),
       hostControls: {
         paused: this.paused,
+        pausedBy: this.paused ? this.pausedBy : null,
         canSkip,
         canReplayAudio,
       },

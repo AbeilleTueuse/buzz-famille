@@ -20,7 +20,7 @@ export const HOME_MENU_ITEMS = ['play', 'family', 'trophies', 'pair', 'settings'
 
 export const LOBBY_STEPS = ['SELECT_PRESET', 'SEATING'] as const;
 
-export const LOBBY_MENU_ITEMS = ['start', 'leaveSeat'] as const;
+export const LOBBY_MENU_ITEMS = ['start'] as const;
 
 export const GAME_PRESET_IDS = ['quick', 'classic', 'marathon', 'solo'] as const;
 
@@ -112,7 +112,7 @@ export const CHARACTER_POSES = ['idle', 'happy', 'shocked', 'thinking'] as const
 
 export const EFFECT_OVERLAYS = ['pie_splat', 'smoke', 'confetti', 'crown'] as const;
 
-export const HOST_ACTIONS = ['pause', 'resume', 'skip', 'replay_audio'] as const;
+export const HOST_ACTIONS = ['pause', 'resume', 'skip', 'replay_audio', 'restart', 'quit'] as const;
 
 export interface CharacterDescriptor {
   id: string;

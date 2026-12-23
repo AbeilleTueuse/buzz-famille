@@ -21,7 +21,8 @@ export function PlayPage() {
   const [existingProfiles, setExistingProfiles] = useState<PlayerProfile[]>([]);
   const [profilesLoaded, setProfilesLoaded] = useState(false);
   const [localChoiceIndex, setLocalChoiceIndex] = useState<number | null>(null);
-  const [showHostDrawer, setShowHostDrawer] = useState(false);
+  const [showPauseMenu, setShowPauseMenu] = useState(false);
+  const [confirmQuit, setConfirmQuit] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [hostPromotedToast, setHostPromotedToast] = useState(false);
   const wasReadyRef = useRef(false);
@@ -116,10 +117,13 @@ export function PlayPage() {
     setLocalChoiceIndex(null);
   }, [snapshot?.currentQuestion?.id]);
 
-  // Ferme l'édition locale quand la partie démarre
+  // Ferme l'édition locale quand la partie démarre et le menu pause hors partie active
   useEffect(() => {
     if (phase !== 'HOME_MENU' && phase !== 'LOBBY' && phase !== 'PODIUM_FINAL') {
       setEditingProfile(false);
+    } else {
+      setShowPauseMenu(false);
+      setConfirmQuit(false);
     }
   }, [phase]);
 
@@ -162,7 +166,7 @@ export function PlayPage() {
       ? snapshot?.menuState.activeView === 'FAMILY'
         ? 'La Famille'
         : snapshot?.menuState.activeView === 'TROPHIES'
-          ? 'Trophées'
+          ? 'Statistiques'
           : snapshot?.menuState.activeView === 'SETTINGS'
             ? 'Paramètres'
             : 'Accueil'
@@ -257,30 +261,17 @@ export function PlayPage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {!showIdentifyScreen && isHostController && (phase === 'HOME_MENU' || phase === 'LOBBY') && (
+          {snapshot && isActiveGameMode && (
             <button
               type="button"
               onClick={() => {
                 navigator.vibrate?.(15);
-                connection.toggleQrModal();
+                setConfirmQuit(false);
+                setShowPauseMenu((v) => !v);
               }}
-              aria-label="Afficher ou masquer le QR Code"
-              className={`rounded-xl border px-2.5 py-1 text-xs font-black ${
-                snapshot?.menuState.qrModalOpen
-                  ? 'border-buzz-yellow bg-buzz-yellow text-buzz-navy'
-                  : 'border-white/20 bg-white/10 text-white'
-              }`}
+              className="rounded-xl border-2 border-white/25 bg-white/10 px-3 py-1 text-xs font-black uppercase text-white hover:bg-white/20"
             >
-              QR
-            </button>
-          )}
-          {isHost && snapshot && isActiveGameMode && (
-            <button
-              type="button"
-              onClick={() => setShowHostDrawer((v) => !v)}
-              className="rounded-xl border border-buzz-yellow/50 bg-buzz-yellow/20 px-2.5 py-1 text-xs font-black text-buzz-yellow"
-            >
-              Hôte
+              Menu
             </button>
           )}
           <span
@@ -312,34 +303,122 @@ export function PlayPage() {
         </div>
       )}
 
-      {/* Tiroir discret contrôles hôte en partie */}
-      {isHost && showHostDrawer && snapshot && isActiveGameMode && (
-        <div className="flex shrink-0 flex-wrap gap-1.5 rounded-2xl border-2 border-buzz-yellow/40 bg-black/40 p-2">
-          <button
-            type="button"
-            onClick={() =>
-              connection.sendHostControl(snapshot.hostControls.paused ? 'resume' : 'pause')
-            }
-            className="flex-1 rounded-xl bg-buzz-yellow px-2.5 py-1.5 text-xs font-black text-buzz-navy"
-          >
-            {snapshot.hostControls.paused ? '▶ Reprendre' : '⏸ Pause'}
-          </button>
-          <button
-            type="button"
-            onClick={() => connection.sendHostControl('skip')}
-            className="flex-1 rounded-xl bg-buzz-cyan px-2.5 py-1.5 text-xs font-black text-buzz-navy"
-          >
-            ⏭ Passer
-          </button>
-          {snapshot.hostControls.canReplayAudio && (
+      {/* Menu pause universel en partie (accessible à tous les joueurs) */}
+      {showPauseMenu && snapshot && isActiveGameMode && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="flex w-full max-w-sm flex-col gap-2.5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 shadow-cartoon">
+            <h2 className="text-center text-2xl font-black uppercase text-buzz-yellow">Menu</h2>
+
             <button
               type="button"
-              onClick={() => connection.sendHostControl('replay_audio')}
-              className="flex-1 rounded-xl bg-buzz-violet px-2.5 py-1.5 text-xs font-black text-white"
+              onClick={() => {
+                navigator.vibrate?.(15);
+                connection.sendHostControl(snapshot.hostControls.paused ? 'resume' : 'pause');
+                setShowPauseMenu(false);
+              }}
+              className="rounded-2xl border-4 border-buzz-navy bg-buzz-yellow py-3 text-base font-black uppercase text-buzz-navy shadow-cartoon active:translate-y-0.5"
             >
-              🔊 Relire
+              {snapshot.hostControls.paused ? 'Reprendre' : 'Mettre en pause'}
             </button>
-          )}
+
+            {snapshot.hostControls.canReplayAudio && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.vibrate?.(15);
+                  connection.sendHostControl('replay_audio');
+                  setShowPauseMenu(false);
+                }}
+                className="rounded-2xl border-4 border-buzz-navy bg-buzz-violet py-2.5 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+              >
+                Relire la question
+              </button>
+            )}
+
+            {snapshot.hostControls.canSkip && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.vibrate?.(15);
+                  connection.sendHostControl('skip');
+                  setShowPauseMenu(false);
+                }}
+                className="rounded-2xl border-4 border-buzz-navy bg-buzz-cyan py-2.5 text-sm font-black uppercase text-buzz-navy shadow-cartoon active:translate-y-0.5"
+              >
+                Passer la question
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                navigator.vibrate?.(15);
+                connection.updateSettings({ muted: !snapshot.settings.muted });
+              }}
+              className="rounded-2xl border-2 border-white/15 bg-black/30 py-2.5 text-sm font-black uppercase text-white"
+            >
+              {snapshot.settings.muted ? 'Son TV : Muet' : 'Son TV : Actif'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                navigator.vibrate?.(20);
+                connection.sendHostControl('restart');
+                setShowPauseMenu(false);
+                setConfirmQuit(false);
+              }}
+              className="rounded-2xl border-2 border-white/15 bg-white/10 py-2.5 text-sm font-black uppercase text-white hover:bg-white/20"
+            >
+              Recommencer
+            </button>
+
+            {!confirmQuit ? (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.vibrate?.(15);
+                  setConfirmQuit(true);
+                }}
+                className="rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-2.5 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+              >
+                Quitter la partie
+              </button>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-buzz-coral bg-buzz-coral/20 p-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmQuit(false)}
+                  className="rounded-xl bg-white/15 py-2 text-xs font-black uppercase text-white"
+                >
+                  Non
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.vibrate?.(25);
+                    connection.sendHostControl('quit');
+                    setShowPauseMenu(false);
+                    setConfirmQuit(false);
+                  }}
+                  className="rounded-xl bg-buzz-coral py-2 text-xs font-black uppercase text-white"
+                >
+                  Oui, quitter
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmQuit(false);
+                setShowPauseMenu(false);
+              }}
+              className="mt-1 rounded-2xl border-2 border-white/15 bg-white/10 py-2.5 text-sm font-black uppercase text-white/85"
+            >
+              Fermer
+            </button>
+          </div>
         </div>
       )}
 

@@ -9,6 +9,7 @@ import {
   DEFAULT_CHARACTERS,
   GameConfigSchema,
   GameStateSnapshotSchema,
+  HostActionSchema,
   LobbyToggleSeatPayloadSchema,
   PlayerJoinPayloadSchema,
   PlayerProfileSchema,
@@ -68,6 +69,8 @@ describe('@buzz/shared schemas', () => {
     expect(LobbyToggleSeatPayloadSchema.parse({ deviceId: 'dev-1', seated: true }).seated).toBe(
       true,
     );
+    expect(HostActionSchema.parse('restart')).toBe('restart');
+    expect(HostActionSchema.parse('quit')).toBe('quit');
   });
 
   it('validates RoundDefinition, GameConfig, and GameStateSnapshot', () => {
@@ -132,6 +135,7 @@ describe('@buzz/shared schemas', () => {
       players: [],
       hostControls: {
         paused: false,
+        pausedBy: null,
         canSkip: false,
         canReplayAudio: false,
       },

@@ -9,7 +9,6 @@ import gsap from 'gsap';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { ConsoleHomeView } from '../components/ConsoleHomeView';
-import { FamilyStatsPanel } from '../components/FamilyStatsPanel';
 import { QrPairingModal } from '../components/QrPairingModal';
 import { audioEngine } from '../lib/audio';
 import { useSocketConnection } from '../lib/socket';
@@ -117,13 +116,22 @@ export function TvPage() {
   const [muted, setMuted] = useState(() => audioEngine.isMuted());
   const [audioUnlocked, setAudioUnlocked] = useState(() => audioEngine.isAudioUnlocked());
   const [isHostSpeaking, setIsHostSpeaking] = useState(false);
-  const [showStatsModal, setShowStatsModal] = useState(false);
 
   const lastPhaseRef = useRef<string | null>(null);
   const lastReadQuestionIdRef = useRef<string | null>(null);
   const lastReplayCounterRef = useRef<number>(0);
   const lastReadyControllerCountRef = useRef<number>(0);
   const lastSeatedCountRef = useRef<number>(0);
+  const lastNavStateRef = useRef<{
+    focusIndex: number;
+    lobbyFocusIndex: number;
+    activeView: string;
+    qrModalOpen: boolean;
+    lobbyStep: string;
+    phase: string;
+    settingsSavedAt: number | null;
+    paused: boolean;
+  } | null>(null);
 
   const snapshot = connection.gameState;
   const phase = snapshot?.phase ?? 'HOME_MENU';
@@ -301,6 +309,82 @@ export function TvPage() {
     lastSeatedCountRef.current = players.length;
   }, [phase, players.length]);
 
+  // Sons de navigation console classiques (manette téléphone ET clavier/souris TV)
+  useEffect(() => {
+    if (!snapshot) {
+      return;
+    }
+    const next = {
+      focusIndex: snapshot.menuState.focusIndex,
+      lobbyFocusIndex: snapshot.menuState.lobbyFocusIndex,
+      activeView: snapshot.menuState.activeView,
+      qrModalOpen: snapshot.menuState.qrModalOpen,
+      lobbyStep: snapshot.menuState.lobbyStep,
+      phase: snapshot.phase,
+      settingsSavedAt: snapshot.menuState.settingsSavedAt,
+      paused: snapshot.hostControls.paused,
+    };
+    const prev = lastNavStateRef.current;
+    lastNavStateRef.current = next;
+    if (!prev) {
+      return;
+    }
+
+    if (prev.paused !== next.paused) {
+      audioEngine.playPause(next.paused);
+      return;
+    }
+    if (prev.settingsSavedAt !== next.settingsSavedAt && next.settingsSavedAt !== null) {
+      audioEngine.playToggle();
+      return;
+    }
+    if (prev.qrModalOpen !== next.qrModalOpen) {
+      if (next.qrModalOpen) {
+        audioEngine.playMenuConfirm();
+      } else {
+        audioEngine.playMenuBack();
+      }
+      return;
+    }
+    if (prev.phase === 'HOME_MENU' && next.phase === 'LOBBY') {
+      audioEngine.playMenuConfirm();
+      return;
+    }
+    if (prev.phase === 'LOBBY' && next.phase === 'HOME_MENU') {
+      audioEngine.playMenuBack();
+      return;
+    }
+    if (prev.phase === 'LOBBY' && next.phase === 'LOBBY' && prev.lobbyStep !== next.lobbyStep) {
+      if (next.lobbyStep === 'SEATING') {
+        audioEngine.playMenuConfirm();
+      } else {
+        audioEngine.playMenuBack();
+      }
+      return;
+    }
+    if (prev.phase === 'HOME_MENU' && next.phase === 'HOME_MENU') {
+      if (prev.activeView !== next.activeView) {
+        if (next.activeView === 'HOME') {
+          audioEngine.playMenuBack();
+        } else {
+          audioEngine.playMenuConfirm();
+        }
+        return;
+      }
+      if (prev.focusIndex !== next.focusIndex) {
+        audioEngine.playMenuMove();
+        return;
+      }
+    }
+    if (prev.phase === 'LOBBY' && next.phase === 'LOBBY' && prev.lobbyFocusIndex !== next.lobbyFocusIndex) {
+      audioEngine.playMenuMove();
+      return;
+    }
+    if (prev.phase === 'PODIUM_FINAL' && next.phase === 'PODIUM_FINAL' && prev.focusIndex !== next.focusIndex) {
+      audioEngine.playMenuMove();
+    }
+  }, [snapshot]);
+
   // Navigation clavier PC sur /tv (Flèches, Entrée, Échap, Q)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -327,28 +411,21 @@ export function TvPage() {
 
       if (event.key === 'ArrowUp' && navActive) {
         event.preventDefault();
-        audioEngine.playMenuMove();
         connection.navigateMenu('up');
       } else if (event.key === 'ArrowDown' && navActive) {
         event.preventDefault();
-        audioEngine.playMenuMove();
         connection.navigateMenu('down');
       } else if (event.key === 'ArrowLeft' && navActive) {
         event.preventDefault();
-        audioEngine.playMenuMove();
         connection.navigateMenu('left');
       } else if (event.key === 'ArrowRight' && navActive) {
         event.preventDefault();
-        audioEngine.playMenuMove();
         connection.navigateMenu('right');
       } else if (event.key === 'Enter' && navActive) {
         event.preventDefault();
-        audioEngine.playClick();
         connection.navigateMenu('ok');
       } else if (event.key === 'Escape') {
-        if (showStatsModal) {
-          setShowStatsModal(false);
-        } else if (snapshot?.menuState.qrModalOpen) {
+        if (snapshot?.menuState.qrModalOpen) {
           event.preventDefault();
           connection.toggleQrModal(false);
         } else if (phase === 'HOME_MENU' || phase === 'LOBBY' || phase === 'PODIUM_FINAL') {
@@ -360,18 +437,11 @@ export function TvPage() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [connection, phase, showStatsModal, snapshot?.menuState.qrModalOpen]);
+  }, [connection, phase, snapshot?.menuState.qrModalOpen]);
 
   const handleUnlockAudio = (): void => {
     audioEngine.unlockAudio();
     audioEngine.playClick();
-  };
-
-  const toggleMute = (): void => {
-    const next = !muted;
-    setMuted(next);
-    audioEngine.setMuted(next);
-    connection.updateSettings({ muted: next });
   };
 
   const isCompactDesks = players.length > 6;
@@ -411,7 +481,7 @@ export function TvPage() {
         <div className="flex items-center gap-3">
           <div className="rounded-2xl border-4 border-buzz-navy bg-gradient-to-r from-buzz-yellow via-amber-400 to-buzz-yellow px-4 py-1.5 shadow-cartoon">
             <span className="cartoon-outline text-xl font-black tracking-tight text-white md:text-2xl">
-              BUZZ FAMILLE
+              BUZZ FAMILY
             </span>
           </div>
           {snapshot?.currentRound && (
@@ -501,24 +571,6 @@ export function TvPage() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => setShowStatsModal(true)}
-            className="rounded-xl border-2 border-white/20 bg-black/35 px-3 py-1.5 text-xs font-bold hover:bg-white/15"
-          >
-            🏆 Stats
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleMute}
-            className={`rounded-xl border-2 border-white/20 px-3 py-1.5 text-xs font-bold ${
-              muted ? 'bg-buzz-coral/40 text-white' : 'bg-black/35 text-buzz-green'
-            }`}
-          >
-            {muted ? '🔇 Muet' : '🔊 Son'}
-          </button>
-
           <span
             className={`h-3 w-3 rounded-full ${
               connection.status === 'connected' ? 'bg-buzz-green' : 'bg-buzz-coral'
@@ -583,12 +635,12 @@ export function TvPage() {
 
           if (lobbyStep === 'SELECT_PRESET') {
             return (
-              <div className="tv-phase-card flex w-full max-w-4xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
+              <div className="tv-phase-card flex w-full max-w-2xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
                 <h1 className="cartoon-outline text-center text-4xl font-black text-white">
                   Type de <span className="text-buzz-yellow">partie</span>
                 </h1>
 
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-3">
                   {GAME_PRESETS.map((preset, idx) => {
                     const focused = lobbyFocus === idx;
                     return (
@@ -596,14 +648,18 @@ export function TvPage() {
                         key={preset.id}
                         type="button"
                         onClick={() => selectPreset(preset)}
-                        className={`flex flex-col items-start gap-1 rounded-2xl border-4 px-6 py-5 text-left shadow-cartoon transition ${
+                        className={`flex w-full items-center justify-between gap-4 rounded-2xl border-4 border-buzz-navy px-6 py-4 text-left shadow-cartoon transition-all ${
                           focused
-                            ? 'scale-[1.03] border-buzz-yellow bg-buzz-yellow/20 ring-2 ring-white'
-                            : 'border-buzz-navy bg-black/25 hover:bg-white/10'
+                            ? 'scale-[1.03] bg-buzz-yellow text-buzz-navy ring-4 ring-white'
+                            : 'bg-black/25 text-white hover:bg-white/10'
                         }`}
                       >
-                        <span className="text-2xl font-black text-white">{preset.label}</span>
-                        <span className="text-sm font-bold text-buzz-yellow">
+                        <span className="text-2xl font-black">{preset.label}</span>
+                        <span
+                          className={`text-sm font-bold ${
+                            focused ? 'text-buzz-navy/85' : 'text-buzz-yellow'
+                          }`}
+                        >
                           {formatFrenchTypography(preset.detail)}
                         </span>
                       </button>
@@ -657,32 +713,18 @@ export function TvPage() {
                 </div>
               )}
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  disabled={!canStartFromTv}
-                  onClick={connection.startGame}
-                  className={`rounded-2xl border-4 border-buzz-navy px-5 py-3.5 text-center text-lg font-black uppercase shadow-cartoon transition ${
-                    lobbyFocus === 0
-                      ? 'scale-[1.02] bg-buzz-green text-buzz-navy ring-4 ring-white'
-                      : canStartFromTv
-                        ? 'bg-buzz-green/90 text-buzz-navy hover:brightness-110'
-                        : 'bg-white/15 text-white/55'
-                  }`}
-                >
-                  {canStartFromTv ? 'Lancer la partie' : 'En attente de joueurs'}
-                </button>
-
-                <div
-                  className={`rounded-2xl border-4 border-buzz-navy px-5 py-3.5 text-center text-base font-black uppercase shadow-cartoon transition ${
-                    lobbyFocus === 1
-                      ? 'scale-[1.02] bg-buzz-coral text-white ring-4 ring-white'
-                      : 'bg-white/10 text-white'
-                  }`}
-                >
-                  Descendre du pupitre
-                </div>
-              </div>
+              <button
+                type="button"
+                disabled={!canStartFromTv}
+                onClick={connection.startGame}
+                className={`w-full rounded-2xl border-4 border-buzz-navy px-5 py-4 text-center text-xl font-black uppercase shadow-cartoon transition-all ${
+                  canStartFromTv
+                    ? 'scale-[1.02] bg-buzz-green text-buzz-navy ring-4 ring-white hover:brightness-110'
+                    : 'cursor-not-allowed bg-white/15 text-white/55'
+                }`}
+              >
+                {canStartFromTv ? 'Lancer la partie' : 'En attente de joueurs'}
+              </button>
             </div>
           );
         })()}
@@ -894,13 +936,6 @@ export function TvPage() {
               >
                 Menu principal
               </button>
-              <button
-                type="button"
-                onClick={() => setShowStatsModal(true)}
-                className="rounded-2xl border-4 border-buzz-navy bg-buzz-cyan px-6 py-2.5 text-lg font-black text-buzz-navy shadow-cartoon hover:brightness-110"
-              >
-                Stats Famille
-              </button>
             </div>
           </div>
         )}
@@ -996,6 +1031,32 @@ export function TvPage() {
       </footer>
       )}
 
+      {/* Overlay Pause centré pendant une partie */}
+      {snapshot?.hostControls.paused &&
+        phase !== 'HOME_MENU' &&
+        phase !== 'LOBBY' &&
+        phase !== 'PODIUM_FINAL' && (
+          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+            <div className="flex flex-col items-center gap-4 rounded-3xl border-4 border-buzz-yellow bg-buzz-surface/95 px-12 py-8 text-center shadow-cartoon">
+              <h2 className="cartoon-outline text-5xl font-black uppercase text-buzz-yellow">
+                Pause
+              </h2>
+              {snapshot.hostControls.pausedBy && (
+                <p className="text-sm font-bold text-white/80">
+                  {formatFrenchTypography(`Mis en pause par ${snapshot.hostControls.pausedBy}`)}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => connection.sendHostControl('resume')}
+                className="rounded-2xl border-4 border-buzz-navy bg-buzz-green px-8 py-3 text-lg font-black uppercase text-buzz-navy shadow-cartoon hover:brightness-110"
+              >
+                Reprendre
+              </button>
+            </div>
+          </div>
+        )}
+
       {/* Modal QR Code d'appairage */}
       {snapshot?.menuState.qrModalOpen && (phase === 'HOME_MENU' || phase === 'LOBBY') && (
         <QrPairingModal
@@ -1003,25 +1064,6 @@ export function TvPage() {
           controllers={connectedControllers}
           onClose={() => connection.toggleQrModal(false)}
         />
-      )}
-
-      {/* Modal Classement & Stats famille */}
-      {showStatsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="max-h-[85vh] w-full max-w-4xl overflow-y-auto rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 shadow-cartoon">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-2xl font-black text-buzz-yellow">🏆 Classement & Stats famille</h2>
-              <button
-                type="button"
-                onClick={() => setShowStatsModal(false)}
-                className="rounded-xl bg-white/15 px-3 py-1.5 text-sm font-bold hover:bg-white/25"
-              >
-                Fermer
-              </button>
-            </div>
-            <FamilyStatsPanel compact />
-          </div>
-        </div>
       )}
     </div>
   );

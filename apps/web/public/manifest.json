@@ -1,6 +1,6 @@
 {
-  "name": "Buzz Famille",
-  "short_name": "Buzz!",
+  "name": "Buzz Family",
+  "short_name": "Buzz Family",
   "description": "Manette et plateau TV de quiz familial local.",
   "start_url": "/play",
   "display": "standalone",

@@ -193,7 +193,31 @@ class AudioEngine {
   }
 
   playMenuMove(): void {
-    this.playTone(620, 0.035, 'sine', 0.06, 0, 700);
+    this.playTone(520, 0.038, 'sine', 0.075, 0, 660);
+  }
+
+  playMenuConfirm(): void {
+    this.playTone(587.33, 0.08, 'triangle', 0.12, 0);
+    this.playTone(880, 0.14, 'triangle', 0.14, 0.06);
+  }
+
+  playMenuBack(): void {
+    this.playTone(480, 0.075, 'sine', 0.1, 0);
+    this.playTone(330, 0.12, 'sine', 0.09, 0.055);
+  }
+
+  playToggle(): void {
+    this.playTone(660, 0.05, 'triangle', 0.09, 0, 780);
+  }
+
+  playPause(paused: boolean): void {
+    if (paused) {
+      this.playTone(660, 0.09, 'triangle', 0.11, 0);
+      this.playTone(523.25, 0.15, 'triangle', 0.11, 0.08);
+    } else {
+      this.playTone(523.25, 0.09, 'triangle', 0.11, 0);
+      this.playTone(659.25, 0.15, 'triangle', 0.12, 0.08);
+    }
   }
 
   duckBackground(active: boolean): void {

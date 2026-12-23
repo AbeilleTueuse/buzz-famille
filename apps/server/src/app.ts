@@ -291,11 +291,21 @@ export async function createServerApp(
         return;
       }
       try {
-        gameEngine.updateSettings(parsed.data.patch, {
-          deviceId: parsed.data.deviceId ?? socket.data.deviceId,
-          socketId: socket.id,
-          isTv: socket.data.role === 'tv' || socket.data.role === 'admin',
-        });
+        const patchKeys = Object.keys(parsed.data.patch);
+        const isMuteOnlyInMatch =
+          patchKeys.length > 0 &&
+          patchKeys.every((key) => key === 'muted') &&
+          gameEngine.isPlayerInActiveMatch(socket.id, socket.data.deviceId, socket.data.playerId);
+        gameEngine.updateSettings(
+          parsed.data.patch,
+          isMuteOnlyInMatch
+            ? { isTv: true }
+            : {
+                deviceId: parsed.data.deviceId ?? socket.data.deviceId,
+                socketId: socket.id,
+                isTv: socket.data.role === 'tv' || socket.data.role === 'admin',
+              },
+        );
       } catch (error) {
         emitSocketError(socket, error, 'SETTINGS_UPDATE_FAILED');
       }
@@ -525,7 +535,15 @@ export async function createServerApp(
       }
 
       try {
-        gameEngine.handleHostControl(parsed.data.action, isSocketAuthorizedAsHost());
+        const canControl =
+          isSocketAuthorizedAsHost() ||
+          gameEngine.isPlayerInActiveMatch(socket.id, socket.data.deviceId, socket.data.playerId);
+        const actorName = gameEngine.getActorDisplayName(
+          socket.id,
+          socket.data.deviceId,
+          socket.data.playerId,
+        );
+        gameEngine.handleHostControl(parsed.data.action, canControl, actorName);
       } catch (error) {
         emitSocketError(socket, error, 'HOST_CONTROL_FAILED');
       }

@@ -214,7 +214,7 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
     expect(leaveRes.seated).toBe(false);
     expect(engine.getSnapshot(CLIENTS).players).toHaveLength(0);
 
-    // Host Alice mounts via OK, navigates to leaveSeat (index 1), leaves, then back -> SELECT_PRESET -> HOME_MENU
+    // Host Alice mounts via OK; back steps down first, then returns to SELECT_PRESET, then HOME_MENU
     vi.advanceTimersByTime(150);
     let seatedHostPlayerId: string | null = null;
     expect(
@@ -225,18 +225,19 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
     expect(seatedHostPlayerId).not.toBeNull();
     expect(engine.getSnapshot(CLIENTS).players[0]?.isHost).toBe(true);
 
+    // 1st back -> Alice steps down from podium, stays in SEATING
     vi.advanceTimersByTime(150);
-    expect(engine.navigateMenu('down', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
-    expect(engine.getSnapshot(CLIENTS).menuState.lobbyFocusIndex).toBe(1);
-    vi.advanceTimersByTime(150);
-    expect(engine.navigateMenu('ok', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
+    expect(engine.navigateMenu('back', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
     expect(engine.getSnapshot(CLIENTS).players).toHaveLength(0);
+    expect(engine.getSnapshot(CLIENTS).menuState.lobbyStep).toBe('SEATING');
 
+    // 2nd back -> returns to SELECT_PRESET
     vi.advanceTimersByTime(150);
     expect(engine.navigateMenu('back', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
     expect(engine.getPhase()).toBe('LOBBY');
     expect(engine.getSnapshot(CLIENTS).menuState.lobbyStep).toBe('SELECT_PRESET');
 
+    // 3rd back -> returns to HOME_MENU
     vi.advanceTimersByTime(150);
     expect(engine.navigateMenu('back', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
     expect(engine.getPhase()).toBe('HOME_MENU');
@@ -412,6 +413,50 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
 
     vi.advanceTimersByTime(150);
     expect(engine.navigateMenu('ok', { deviceId: 'dev-1' })).toBe(true);
+    expect(engine.getPhase()).toBe('HOME_MENU');
+
+    engine.dispose();
+  });
+
+  it('allows any player in an active match to pause, resume, restart, and quit via universal menu', () => {
+    const engine = createEngine(connection, 120);
+    engine.registerController('sock-1', { deviceId: 'dev-1' });
+    engine.registerController('sock-2', { deviceId: 'dev-2' });
+    engine.identifyController('sock-1', { deviceId: 'dev-1', name: 'Alice' });
+    engine.identifyController('sock-2', { deviceId: 'dev-2', name: 'Bob' });
+    engine.toggleQrModal(false, { deviceId: 'dev-1' });
+    engine.enterLobby({ deviceId: 'dev-1' });
+    engine.navigateMenu('ok', { deviceId: 'dev-1', socketId: 'sock-1' }); // SELECT_PRESET -> SEATING
+    engine.toggleLobbySeat('sock-1', { deviceId: 'dev-1', seated: true });
+    engine.toggleLobbySeat('sock-2', { deviceId: 'dev-2', seated: true });
+    engine.startGame(true);
+    engine.handleHostControl('skip', true); // QUESTION_READING
+    engine.handleHostControl('skip', true); // ANSWERING
+
+    // Non-host Bob is authorized during active match
+    expect(engine.isPlayerInActiveMatch('sock-2', 'dev-2')).toBe(true);
+    const bobName = engine.getActorDisplayName('sock-2', 'dev-2');
+    expect(bobName).toBe('Bob');
+
+    engine.handleHostControl('pause', true, bobName);
+    let snap = engine.getSnapshot(CLIENTS);
+    expect(snap.hostControls.paused).toBe(true);
+    expect(snap.hostControls.pausedBy).toBe('Bob');
+
+    engine.handleHostControl('resume', true, bobName);
+    snap = engine.getSnapshot(CLIENTS);
+    expect(snap.hostControls.paused).toBe(false);
+    expect(snap.hostControls.pausedBy).toBeNull();
+
+    engine.handleHostControl('restart', true, bobName);
+    expect(engine.getPhase()).toBe('LOBBY');
+
+    // Back in LOBBY, non-host is no longer in active match
+    expect(engine.isPlayerInActiveMatch('sock-2', 'dev-2')).toBe(false);
+
+    // Start again and test quit -> HOME_MENU
+    engine.startGame(true);
+    engine.handleHostControl('quit', true, bobName);
     expect(engine.getPhase()).toBe('HOME_MENU');
 
     engine.dispose();

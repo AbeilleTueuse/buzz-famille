@@ -26,7 +26,7 @@ interface ConsoleHomeViewProps {
 const HOME_ITEMS_META = [
   { id: 'play', label: 'JOUER', desc: 'Choisir une partie et lancer', color: 'bg-buzz-green text-buzz-navy' },
   { id: 'family', label: 'LA FAMILLE', desc: 'Profils et statistiques', color: 'bg-buzz-cyan text-buzz-navy' },
-  { id: 'trophies', label: 'SALLE DES TROPHÉES', desc: 'Classement et records', color: 'bg-buzz-yellow text-buzz-navy' },
+  { id: 'trophies', label: 'STATISTIQUES', desc: 'Classement et records', color: 'bg-buzz-yellow text-buzz-navy' },
   { id: 'pair', label: 'APPAIRER', desc: 'Ouvrir le QR Code', color: 'bg-buzz-violet text-white' },
   { id: 'settings', label: 'PARAMÈTRES', desc: 'QR Code et audio', color: 'bg-buzz-coral text-white' },
 ] as const;
@@ -415,7 +415,7 @@ export function ConsoleHomeView({
     <div className="tv-phase-card flex max-h-[78vh] w-full max-w-5xl flex-col gap-4 overflow-y-auto rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
       <div className="flex items-center justify-between">
         <h2 className="cartoon-outline text-3xl font-black text-buzz-yellow">
-          Salle des Trophées
+          Statistiques
         </h2>
         <button
           type="button"

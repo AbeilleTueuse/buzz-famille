@@ -88,9 +88,9 @@ export function WaitingHostView({
             navigator.vibrate?.(15);
             onToggleSeat(false);
           }}
-          className="w-full shrink-0 rounded-2xl border-2 border-white/15 bg-white/10 py-3 text-sm font-black uppercase text-white/85 transition hover:bg-white/20"
+          className="w-full shrink-0 rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3.5 text-base font-black uppercase text-white shadow-cartoon transition active:translate-y-0.5"
         >
-          Descendre du pupitre
+          Retour
         </button>
       </div>
     );

@@ -279,6 +279,7 @@ export type PlayerInGame = z.infer<typeof PlayerInGameSchema>;
 
 export const HostControlsStateSchema = z.object({
   paused: z.boolean(),
+  pausedBy: z.string().min(1).nullable().default(null),
   canSkip: z.boolean(),
   canReplayAudio: z.boolean(),
 });
