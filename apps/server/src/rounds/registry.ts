@@ -1,5 +1,6 @@
 import type { RoundDefinition, RoundTypeId } from '@buzz/shared';
 import { classicRoundPlugin } from './plugins/classic.js';
+import { pointBuilderRoundPlugin } from './plugins/point-builder.js';
 import type { RoundPlugin } from './types.js';
 
 export class RoundRegistry {
@@ -32,6 +33,7 @@ export class RoundRegistry {
 
 export function createDefaultRoundRegistry(): RoundRegistry {
   const registry = new RoundRegistry();
+  registry.register(pointBuilderRoundPlugin);
   registry.register(classicRoundPlugin);
   return registry;
 }

@@ -231,17 +231,26 @@ export class GameEngine {
     this.timings = { ...DEFAULT_TIMINGS, ...options.timings };
 
     const firstRound = this.roundRegistry.listDefinitions()[0];
+    const defaultPreset = GAME_PRESETS[0];
+    const presetRounds =
+      defaultPreset?.rounds
+        .filter((round) => this.roundRegistry.has(round.roundTypeId))
+        .map((round) => ({ ...round })) ?? [];
+
     this.config = {
-      rounds: firstRound
-        ? [
-            {
-              roundTypeId: firstRound.id,
-              questionCount: firstRound.defaultQuestionCount,
-              timeLimitSec: firstRound.defaultTimeLimitSec,
-            },
-          ]
-        : [{ roundTypeId: 'classic', questionCount: 5, timeLimitSec: 15 }],
-      soloTestMode: false,
+      rounds:
+        presetRounds.length > 0
+          ? presetRounds
+          : firstRound
+            ? [
+                {
+                  roundTypeId: firstRound.id,
+                  questionCount: firstRound.defaultQuestionCount,
+                  timeLimitSec: firstRound.defaultTimeLimitSec,
+                },
+              ]
+            : [{ roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 }],
+      soloTestMode: defaultPreset?.soloTestMode ?? false,
       selectedCategories: [],
     };
 
@@ -728,18 +737,19 @@ export class GameEngine {
   }
 
   private detectPresetId(config: GameConfig): GamePresetId | null {
-    if (config.rounds.length !== 1) {
-      return null;
-    }
-    const round = config.rounds[0];
-    if (!round || round.roundTypeId !== 'classic') {
-      return null;
-    }
     const match = GAME_PRESETS.find(
       (preset) =>
-        preset.questionCount === round.questionCount &&
-        preset.timeLimitSec === round.timeLimitSec &&
-        preset.soloTestMode === config.soloTestMode,
+        preset.soloTestMode === config.soloTestMode &&
+        preset.rounds.length === config.rounds.length &&
+        preset.rounds.every((expected, idx) => {
+          const actual = config.rounds[idx];
+          return (
+            actual !== undefined &&
+            actual.roundTypeId === expected.roundTypeId &&
+            actual.questionCount === expected.questionCount &&
+            actual.timeLimitSec === expected.timeLimitSec
+          );
+        }),
     );
     return match?.id ?? null;
   }
@@ -759,16 +769,24 @@ export class GameEngine {
     if (!preset) {
       return;
     }
+    const presetRounds = preset.rounds
+      .filter((round) => this.roundRegistry.has(round.roundTypeId))
+      .map((round) => ({ ...round }));
     const firstRound = this.roundRegistry.listDefinitions()[0];
-    const roundTypeId = firstRound?.id ?? 'classic';
+
     this.config = {
-      rounds: [
-        {
-          roundTypeId,
-          questionCount: preset.questionCount,
-          timeLimitSec: preset.timeLimitSec,
-        },
-      ],
+      rounds:
+        presetRounds.length > 0
+          ? presetRounds
+          : firstRound
+            ? [
+                {
+                  roundTypeId: firstRound.id,
+                  questionCount: firstRound.defaultQuestionCount,
+                  timeLimitSec: firstRound.defaultTimeLimitSec,
+                },
+              ]
+            : preset.rounds.map((round) => ({ ...round })),
       soloTestMode: preset.soloTestMode,
       selectedCategories: this.config.selectedCategories,
     };

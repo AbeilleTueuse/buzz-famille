@@ -26,6 +26,7 @@ describe('HTTP server endpoints', () => {
     const body = HealthResponseSchema.parse(response.json());
     expect(body.status).toBe('ok');
     expect(body.db).toBe('ok');
+    expect(body.registeredRounds).toContain('point-builder');
     expect(body.registeredRounds).toContain('classic');
   });
 
