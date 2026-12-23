@@ -79,6 +79,8 @@ export function RemoteControllerView({
           <div />
         </div>
 
+        <div className="my-1.5 h-px w-full bg-white/15" aria-hidden="true" />
+
         <button
           type="button"
           disabled={backDisabled}
