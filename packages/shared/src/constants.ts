@@ -86,9 +86,9 @@ export const CONTROLLER_COLORS = [
 
 export const DEFAULT_APP_SETTINGS = {
   autoOpenQrOnLaunch: true,
-  hostVolume: 1,
-  musicVolume: 0.4,
-  sfxVolume: 0.85,
+  hostVolume: 0.6,
+  musicVolume: 0.35,
+  sfxVolume: 1,
   muted: false,
 } as const;
 

@@ -72,6 +72,7 @@ describe('GameEngine authoritative state machine', () => {
     engine.handleHostControl('skip', true);
     let snap = engine.getSnapshot(EMPTY_CLIENTS);
     expect(snap.phase).toBe('THEME_SELECT');
+    expect(snap.phaseEndsAt).toBeNull();
     expect(snap.themeSelection).not.toBeNull();
     expect(snap.themeSelection?.categories).toHaveLength(4);
     const chooserId = snap.themeSelection?.chooserPlayerId as string;

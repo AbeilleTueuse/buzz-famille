@@ -80,9 +80,9 @@ export function ConsoleHomeView({
 
   if (menuState.activeView === 'HOME') {
     return (
-      <div className="tv-phase-card grid w-full max-w-6xl items-center gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+      <div className="tv-phase-card grid w-full max-w-[92rem] items-center gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         {/* Menu principal 5 entrées */}
-        <div className="space-y-3">
+        <div className="space-y-4">
           {HOME_ITEMS_META.map((item, idx) => {
             const focused = menuState.focusIndex === idx;
             return (
@@ -91,15 +91,15 @@ export function ConsoleHomeView({
                 type="button"
                 onClick={() => handleItemClick(item.id)}
                 onMouseEnter={() => onSelectView('HOME', idx)}
-                className={`relative flex w-full items-center gap-4 rounded-2xl border-4 border-buzz-navy px-5 py-3.5 text-left shadow-cartoon transition-all ${
+                className={`relative flex w-full items-center gap-4 rounded-2xl border-4 border-buzz-navy px-7 py-5 text-left shadow-cartoon transition-all ${
                   focused
                     ? `${item.color} scale-[1.03] ring-4 ring-white`
                     : 'bg-buzz-surface/95 text-white hover:bg-buzz-surface'
                 }`}
               >
                 <div className="min-w-0 flex-1">
-                  <div className="text-xl font-black tracking-wide sm:text-2xl">{item.label}</div>
-                  <div className={`text-xs font-bold ${focused ? 'opacity-85' : 'text-white/65'}`}>
+                  <div className="text-3xl font-black tracking-wide lg:text-4xl">{item.label}</div>
+                  <div className={`text-base font-bold lg:text-lg ${focused ? 'opacity-85' : 'text-white/70'}`}>
                     {formatFrenchTypography(item.desc)}
                   </div>
                 </div>
@@ -109,25 +109,25 @@ export function ConsoleHomeView({
         </div>
 
         {/* Mise en avant du Champion en titre */}
-        <div className="flex flex-col items-center rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 text-center shadow-cartoon">
-          <span className="rounded-full bg-buzz-yellow px-4 py-1 text-xs font-black uppercase tracking-wider text-buzz-navy">
+        <div className="flex flex-col items-center rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-8 text-center shadow-cartoon">
+          <span className="rounded-full bg-buzz-yellow px-5 py-1.5 text-base font-black uppercase tracking-wider text-buzz-navy">
             {reigningChampion ? 'Champion en titre' : 'Nouveau plateau'}
           </span>
 
           {reigningChampion ? (
             <>
-              <div className="mt-4">
+              <div className="mt-5">
                 <CharacterAvatar
                   avatarId={reigningChampion.avatarId}
                   pose="happy"
                   effects={['crown']}
-                  size={136}
+                  size={180}
                 />
               </div>
-              <h2 className="cartoon-outline mt-2 text-4xl font-black text-buzz-yellow">
+              <h2 className="cartoon-outline mt-3 text-5xl font-black text-buzz-yellow lg:text-6xl">
                 {reigningChampion.name}
               </h2>
-              <p className="mt-1 text-sm font-bold text-buzz-cyan">
+              <p className="mt-2 text-xl font-bold text-buzz-cyan lg:text-2xl">
                 {formatFrenchTypography(
                   `${reigningChampion.score} pts · ${reigningChampion.wins} ${reigningChampion.wins > 1 ? 'victoires' : 'victoire'}`,
                 )}
@@ -135,16 +135,16 @@ export function ConsoleHomeView({
             </>
           ) : (
             <>
-              <div className="my-5 flex flex-wrap justify-center gap-2">
+              <div className="my-6 flex flex-wrap justify-center gap-3">
                 {DEFAULT_CHARACTERS.slice(0, 4).map((c) => (
-                  <CharacterAvatar key={c.id} avatarId={c.id} size={64} animated={false} />
+                  <CharacterAvatar key={c.id} avatarId={c.id} size={88} animated={false} />
                 ))}
               </div>
-              <h2 className="cartoon-outline text-3xl font-black text-white">
+              <h2 className="cartoon-outline text-4xl font-black text-white lg:text-5xl">
                 Qui sera le premier <span className="text-buzz-yellow">champion</span>
                 {'\u00A0'}?
               </h2>
-              <p className="mt-2 text-sm text-white/70">
+              <p className="mt-3 text-lg font-semibold text-white/75 lg:text-xl">
                 {formatFrenchTypography('Sélectionnez JOUER pour lancer votre première partie !')}
               </p>
             </>
@@ -167,32 +167,38 @@ export function ConsoleHomeView({
     ];
 
     return (
-      <div className="tv-phase-card w-full max-w-3xl rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="cartoon-outline text-3xl font-black text-buzz-yellow">Paramètres</h2>
+      <div className="tv-phase-card w-full max-w-5xl rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-8 shadow-cartoon">
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <h2 className="cartoon-outline text-4xl font-black text-buzz-yellow lg:text-5xl">
+            Paramètres
+          </h2>
           {showSavedToast && (
-            <span className="rounded-xl bg-buzz-green px-3 py-1 text-xs font-black text-buzz-navy">
+            <span className="rounded-xl bg-buzz-green px-4 py-1.5 text-base font-black text-buzz-navy">
               Enregistré
             </span>
           )}
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-3.5">
           {rows.map((row, idx) => {
             const focused = menuState.focusIndex === idx;
             return (
               <div
                 key={row.label}
                 onMouseEnter={() => onSelectView('SETTINGS', idx)}
-                className={`flex items-center justify-between gap-4 rounded-2xl border-2 px-4 py-3 transition ${
+                className={`flex items-center justify-between gap-6 rounded-2xl border-2 px-6 py-4 transition ${
                   focused
                     ? 'border-buzz-yellow bg-buzz-yellow/15 ring-2 ring-buzz-yellow/50'
                     : 'border-white/10 bg-black/25'
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="font-black">{formatFrenchTypography(row.label)}</div>
-                  <div className="text-xs text-white/65">{formatFrenchTypography(row.desc)}</div>
+                  <div className="text-xl font-black lg:text-2xl">
+                    {formatFrenchTypography(row.label)}
+                  </div>
+                  <div className="text-sm text-white/70 lg:text-base">
+                    {formatFrenchTypography(row.desc)}
+                  </div>
                 </div>
 
                 {idx === 0 && (
@@ -201,7 +207,7 @@ export function ConsoleHomeView({
                     onClick={() =>
                       onUpdateSettings({ autoOpenQrOnLaunch: !settings.autoOpenQrOnLaunch })
                     }
-                    className={`shrink-0 rounded-xl border-2 border-buzz-navy px-4 py-1.5 text-xs font-black ${
+                    className={`shrink-0 rounded-xl border-2 border-buzz-navy px-6 py-2.5 text-base font-black lg:text-lg ${
                       settings.autoOpenQrOnLaunch
                         ? 'bg-buzz-green text-buzz-navy'
                         : 'bg-white/15 text-white'
@@ -212,7 +218,7 @@ export function ConsoleHomeView({
                 )}
 
                 {idx === 1 && (
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-3">
                     <input
                       type="range"
                       min={0}
@@ -220,16 +226,16 @@ export function ConsoleHomeView({
                       step={0.1}
                       value={settings.hostVolume}
                       onChange={(e) => onUpdateSettings({ hostVolume: Number(e.target.value) })}
-                      className="w-28 accent-buzz-cyan"
+                      className="h-3 w-44 accent-buzz-cyan"
                     />
-                    <span className="w-10 text-right font-mono text-xs font-bold">
+                    <span className="w-14 text-right font-mono text-lg font-bold lg:text-xl">
                       {Math.round(settings.hostVolume * 100)}%
                     </span>
                   </div>
                 )}
 
                 {idx === 2 && (
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-3">
                     <input
                       type="range"
                       min={0}
@@ -237,16 +243,16 @@ export function ConsoleHomeView({
                       step={0.1}
                       value={settings.musicVolume}
                       onChange={(e) => onUpdateSettings({ musicVolume: Number(e.target.value) })}
-                      className="w-28 accent-buzz-yellow"
+                      className="h-3 w-44 accent-buzz-yellow"
                     />
-                    <span className="w-10 text-right font-mono text-xs font-bold">
+                    <span className="w-14 text-right font-mono text-lg font-bold lg:text-xl">
                       {Math.round(settings.musicVolume * 100)}%
                     </span>
                   </div>
                 )}
 
                 {idx === 3 && (
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-3">
                     <input
                       type="range"
                       min={0}
@@ -254,9 +260,9 @@ export function ConsoleHomeView({
                       step={0.1}
                       value={settings.sfxVolume}
                       onChange={(e) => onUpdateSettings({ sfxVolume: Number(e.target.value) })}
-                      className="w-28 accent-buzz-green"
+                      className="h-3 w-44 accent-buzz-green"
                     />
-                    <span className="w-10 text-right font-mono text-xs font-bold">
+                    <span className="w-14 text-right font-mono text-lg font-bold lg:text-xl">
                       {Math.round(settings.sfxVolume * 100)}%
                     </span>
                   </div>
@@ -266,7 +272,7 @@ export function ConsoleHomeView({
                   <button
                     type="button"
                     onClick={() => onUpdateSettings({ muted: !settings.muted })}
-                    className={`shrink-0 rounded-xl border-2 border-buzz-navy px-4 py-1.5 text-xs font-black ${
+                    className={`shrink-0 rounded-xl border-2 border-buzz-navy px-6 py-2.5 text-base font-black lg:text-lg ${
                       settings.muted
                         ? 'bg-buzz-coral text-white'
                         : 'bg-buzz-green text-buzz-navy'
@@ -280,9 +286,9 @@ export function ConsoleHomeView({
           })}
 
           {networkInfo && (
-            <div className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-xs">
-              <div className="font-black uppercase text-buzz-cyan">Adresse locale</div>
-              <div className="mt-1 font-mono text-sm font-bold text-buzz-yellow">
+            <div className="rounded-2xl border border-white/10 bg-black/30 px-6 py-4">
+              <div className="text-sm font-black uppercase text-buzz-cyan">Adresse locale</div>
+              <div className="mt-1 font-mono text-xl font-bold text-buzz-yellow">
                 {networkInfo.joinUrl}
               </div>
             </div>
@@ -306,16 +312,18 @@ export function ConsoleHomeView({
     };
 
     return (
-      <div className="tv-phase-card flex max-h-[76vh] w-full max-w-4xl flex-col gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
+      <div className="tv-phase-card flex max-h-[82vh] w-full max-w-6xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-8 shadow-cartoon">
         <div>
-          <h2 className="cartoon-outline text-3xl font-black text-buzz-cyan">La Famille</h2>
+          <h2 className="cartoon-outline text-4xl font-black text-buzz-cyan lg:text-5xl">
+            La Famille
+          </h2>
         </div>
 
-        <div className="rounded-2xl border border-buzz-cyan/30 bg-buzz-cyan/10 px-4 py-2.5 text-xs font-bold text-buzz-cyan">
+        <div className="rounded-2xl border border-buzz-cyan/30 bg-buzz-cyan/10 px-5 py-3 text-base font-bold text-buzz-cyan">
           {formatFrenchTypography('Modifie ton profil depuis ton téléphone.')}
         </div>
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 overflow-y-auto pr-1 sm:grid-cols-2">
           {profiles.map((profile, idx) => {
             const focused = menuState.focusIndex === idx;
             const isConnected = activePlayerIds.has(profile.id);
@@ -327,7 +335,7 @@ export function ConsoleHomeView({
               <div
                 key={profile.id}
                 onMouseEnter={() => onSelectView('FAMILY', idx)}
-                className={`flex items-center gap-3 rounded-2xl border-2 px-3 py-2.5 ${
+                className={`flex items-center gap-4 rounded-2xl border-2 px-4 py-3.5 ${
                   focused ? 'border-buzz-yellow bg-buzz-yellow/15' : 'border-white/10 bg-black/25'
                 }`}
               >
@@ -337,18 +345,18 @@ export function ConsoleHomeView({
                   title="Cliquer pour changer d'avatar"
                   className="shrink-0 rounded-xl p-0.5 hover:bg-white/10"
                 >
-                  <CharacterAvatar avatarId={profile.avatarId} size={52} animated={false} />
+                  <CharacterAvatar avatarId={profile.avatarId} size={68} animated={false} />
                 </button>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="truncate font-black">{profile.name}</span>
+                    <span className="truncate text-2xl font-black">{profile.name}</span>
                     {isConnected && (
-                      <span className="rounded-full bg-buzz-green px-2 py-0.5 text-[10px] font-black text-buzz-navy">
+                      <span className="rounded-full bg-buzz-green px-2.5 py-0.5 text-xs font-black text-buzz-navy">
                         En ligne
                       </span>
                     )}
                   </div>
-                  <div className="text-xs text-white/65">
+                  <div className="text-base text-white/70">
                     {formatFrenchTypography(
                       `${profile.stats.wins} vict. · ${profile.stats.gamesPlayed} part. · ${acc} %`,
                     )}
@@ -359,7 +367,7 @@ export function ConsoleHomeView({
                   disabled={isConnected}
                   title={isConnected ? 'Profil actuellement connecté' : 'Supprimer le profil'}
                   onClick={() => onDeleteProfile(profile.id)}
-                  className="rounded-lg bg-buzz-coral/20 px-2 py-1 text-xs font-bold text-buzz-coral hover:bg-buzz-coral/40 disabled:cursor-not-allowed disabled:opacity-30"
+                  className="rounded-lg bg-buzz-coral/20 px-3 py-1.5 text-sm font-bold text-buzz-coral hover:bg-buzz-coral/40 disabled:cursor-not-allowed disabled:opacity-30"
                 >
                   Suppr.
                 </button>
@@ -367,7 +375,7 @@ export function ConsoleHomeView({
             );
           })}
           {profiles.length === 0 && (
-            <p className="col-span-full py-6 text-center text-sm text-white/60">
+            <p className="col-span-full py-8 text-center text-lg text-white/65">
               {formatFrenchTypography(
                 'Aucun profil familial pour le moment. Connectez un téléphone pour créer le premier !',
               )}
@@ -380,26 +388,26 @@ export function ConsoleHomeView({
 
   // TROPHIES
   return (
-    <div className="tv-phase-card flex max-h-[78vh] w-full max-w-5xl flex-col gap-4 overflow-y-auto rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
+    <div className="tv-phase-card flex max-h-[82vh] w-full max-w-6xl flex-col gap-5 overflow-y-auto rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-8 shadow-cartoon">
       <div>
-        <h2 className="cartoon-outline text-3xl font-black text-buzz-yellow">
+        <h2 className="cartoon-outline text-4xl font-black text-buzz-yellow lg:text-5xl">
           Statistiques
         </h2>
       </div>
 
       {reigningChampion && (
-        <div className="flex items-center gap-4 rounded-2xl border-2 border-buzz-yellow/50 bg-buzz-yellow/10 px-4 py-3">
+        <div className="flex items-center gap-5 rounded-2xl border-2 border-buzz-yellow/50 bg-buzz-yellow/10 px-6 py-4">
           <CharacterAvatar
             avatarId={reigningChampion.avatarId}
             pose="happy"
             effects={['crown']}
-            size={64}
+            size={84}
             animated={false}
           />
           <div>
-            <div className="text-xs font-black uppercase text-buzz-yellow">Champion en titre</div>
-            <div className="text-2xl font-black">{reigningChampion.name}</div>
-            <div className="text-xs font-bold text-buzz-cyan">
+            <div className="text-sm font-black uppercase text-buzz-yellow">Champion en titre</div>
+            <div className="text-3xl font-black lg:text-4xl">{reigningChampion.name}</div>
+            <div className="text-base font-bold text-buzz-cyan lg:text-lg">
               {formatFrenchTypography(
                 `${reigningChampion.score} pts · ${reigningChampion.wins} ${reigningChampion.wins > 1 ? 'victoires' : 'victoire'}`,
               )}

@@ -1650,8 +1650,10 @@ export class GameEngine {
       return;
     }
 
+    this.clearTimers();
     this.phase = 'THEME_SELECT';
     this.phaseStartedAt = Date.now();
+    this.phaseEndsAt = null;
     this.themeSelection = {
       chooserPlayerId: chooser.playerId,
       chooserName: chooser.name,
@@ -1660,16 +1662,6 @@ export class GameEngine {
       selectedCategory: null,
     };
 
-    this.schedulePhaseAdvance(this.timings.themeSelectMs, () => {
-      const currentCats = this.themeSelection?.categories ?? categories;
-      const autoPick =
-        currentCats[Math.floor(Math.random() * currentCats.length)] ?? currentCats[0];
-      if (autoPick) {
-        this.finalizeThemeSelection(autoPick, false);
-      } else {
-        this.enterQuestionReading();
-      }
-    });
     this.onStateChange();
   }
 
