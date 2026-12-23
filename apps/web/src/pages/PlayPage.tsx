@@ -2,6 +2,7 @@ import { DEFAULT_CHARACTERS, formatFrenchTypography, type PlayerProfile } from '
 import { useEffect, useMemo, useState } from 'react';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { LobbyConfigurator } from '../components/LobbyConfigurator';
+import { RemoteControllerView } from '../components/RemoteControllerView';
 import { useSocketConnection } from '../lib/socket';
 import { useWakeLock } from '../lib/useWakeLock';
 
@@ -18,6 +19,7 @@ export function PlayPage() {
 
   const [existingProfiles, setExistingProfiles] = useState<PlayerProfile[]>([]);
   const [nameInput, setNameInput] = useState('');
+  const [familyNameInput, setFamilyNameInput] = useState('');
   const [selectedAvatarDraft, setSelectedAvatarDraft] = useState<string>(
     DEFAULT_CHARACTERS[0]?.id ?? 'char-1',
   );
@@ -26,6 +28,12 @@ export function PlayPage() {
 
   const snapshot = connection.gameState;
   const session = connection.session;
+  const phase = snapshot?.phase ?? 'HOME_MENU';
+  const myController = useMemo(
+    () =>
+      snapshot?.connectedControllers.find((c) => c.deviceId === connection.deviceId) ?? null,
+    [snapshot?.connectedControllers, connection.deviceId],
+  );
   const me = session
     ? snapshot?.players.find((p) => p.playerId === session.playerId) ?? null
     : null;
@@ -72,19 +80,12 @@ export function PlayPage() {
     return () => {
       active = false;
     };
-  }, [session]);
+  }, [session, snapshot?.menuState.familyRevision]);
 
   // Reset du choix verrouillé à chaque nouvelle question
   useEffect(() => {
     setLocalChoiceIndex(null);
   }, [snapshot?.currentQuestion?.id]);
-
-  // Déverrouille les boutons si le serveur rejette la réponse
-  useEffect(() => {
-    if (connection.lastError && localChoiceIndex !== null && !me?.hasAnswered) {
-      setLocalChoiceIndex(null);
-    }
-  }, [connection.lastError, localChoiceIndex, me?.hasAnswered]);
 
   // Auto-sélectionne le premier avatar libre si celui choisi est pris
   useEffect(() => {
@@ -109,6 +110,17 @@ export function PlayPage() {
     });
   };
 
+  const handleCreateFamilyProfile = (e: React.FormEvent): void => {
+    e.preventDefault();
+    const trimmed = familyNameInput.trim();
+    if (!trimmed) {
+      return;
+    }
+    navigator.vibrate?.(20);
+    connection.createFamilyProfile(trimmed, selectedAvatarDraft);
+    setFamilyNameInput('');
+  };
+
   const handlePickExistingProfile = (profile: PlayerProfile): void => {
     navigator.vibrate?.(25);
     const preferredAvatar = !takenAvatars.has(profile.avatarId)
@@ -121,7 +133,7 @@ export function PlayPage() {
   };
 
   const handleAnswer = (choiceIndex: number): void => {
-    if (localChoiceIndex !== null || me?.hasAnswered || snapshot?.phase !== 'ANSWERING') {
+    if (localChoiceIndex !== null || me?.hasAnswered || phase !== 'ANSWERING') {
       return;
     }
     navigator.vibrate?.(35);
@@ -130,16 +142,36 @@ export function PlayPage() {
   };
 
   const myRevealResult =
-    snapshot?.phase === 'REVEAL' && me
-      ? snapshot.reveal?.playerResults.find((r) => r.playerId === me.playerId) ?? null
+    phase === 'REVEAL' && me
+      ? snapshot?.reveal?.playerResults.find((r) => r.playerId === me.playerId) ?? null
       : null;
+
+  const currentViewLabel = snapshot?.menuState.qrModalOpen
+    ? 'Modal QR Code'
+    : phase === 'HOME_MENU'
+      ? snapshot?.menuState.activeView === 'FAMILY'
+        ? 'La Famille'
+        : snapshot?.menuState.activeView === 'TROPHIES'
+          ? 'Salle des Trophées'
+          : snapshot?.menuState.activeView === 'SETTINGS'
+            ? 'Paramètres'
+            : 'Menu Principal'
+      : phase === 'LOBBY'
+        ? 'Salon de partie'
+        : 'En jeu';
+
+  const isMenuOrQr = phase === 'HOME_MENU' || Boolean(snapshot?.menuState.qrModalOpen);
+  const showFamilyProfileInput =
+    phase === 'HOME_MENU' &&
+    snapshot?.menuState.activeView === 'FAMILY' &&
+    snapshot.menuState.profileInputTargetDeviceId === connection.deviceId;
 
   return (
     <main className="play-safe-area fixed inset-0 mx-auto flex h-dvh w-full max-w-md flex-col gap-2.5 overflow-hidden overscroll-none">
       {/* En-tête compacte mobile */}
       <header className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border-2 border-white/15 bg-buzz-surface/90 px-3 py-1.5 shadow-cartoon">
         <div className="flex min-w-0 items-center gap-2">
-          {me ? (
+          {me && !isMenuOrQr ? (
             <>
               <CharacterAvatar
                 avatarId={me.avatarId}
@@ -158,14 +190,44 @@ export function PlayPage() {
               </div>
             </>
           ) : (
-            <div className="text-base font-black">
-              Buzz <span className="text-buzz-yellow">Play</span>
+            <div className="flex min-w-0 items-center gap-2">
+              {myController && (
+                <span
+                  className="h-3 w-3 shrink-0 rounded-full border border-buzz-navy"
+                  style={{ backgroundColor: myController.color }}
+                />
+              )}
+              <div className="min-w-0 leading-tight">
+                <div className="truncate text-sm font-black">
+                  {myController?.label ?? 'Buzz Play'}
+                </div>
+                <div className="truncate text-[10px] font-bold uppercase text-buzz-cyan">
+                  {currentViewLabel}
+                </div>
+              </div>
             </div>
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          {isHost && snapshot && snapshot.phase !== 'LOBBY' && snapshot.phase !== 'PODIUM_FINAL' && (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {(phase === 'HOME_MENU' || phase === 'LOBBY') && (
+            <button
+              type="button"
+              onClick={() => {
+                navigator.vibrate?.(15);
+                connection.toggleQrModal();
+              }}
+              aria-label="Afficher ou masquer le QR Code"
+              className={`rounded-xl border px-2.5 py-1 text-xs font-black ${
+                snapshot?.menuState.qrModalOpen
+                  ? 'border-buzz-yellow bg-buzz-yellow text-buzz-navy'
+                  : 'border-white/20 bg-white/10 text-white'
+              }`}
+            >
+              QR
+            </button>
+          )}
+          {isHost && snapshot && phase !== 'HOME_MENU' && phase !== 'LOBBY' && phase !== 'PODIUM_FINAL' && (
             <button
               type="button"
               onClick={() => setShowHostDrawer((v) => !v)}
@@ -227,13 +289,92 @@ export function PlayPage() {
         </div>
       )}
 
-      {/* ÉCRAN 1 : Connexion profil sans mot de passe (bouton Rejoindre toujours visible) */}
-      {!session && (
+      {/* ÉCRAN 0 : Saisie temporaire d'un nouveau profil depuis LA FAMILLE */}
+      {showFamilyProfileInput && (
+        <form
+          onSubmit={handleCreateFamilyProfile}
+          className="flex min-h-0 flex-1 flex-col gap-3 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-4 shadow-cartoon"
+        >
+          <div className="flex items-center justify-between">
+            <h1 className="text-lg font-black text-buzz-cyan">Nouveau profil famille</h1>
+            <button
+              type="button"
+              onClick={connection.cancelProfileInput}
+              className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold"
+            >
+              Annuler
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain">
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-white/70">Prénom</label>
+              <input
+                type="text"
+                maxLength={24}
+                autoFocus
+                value={familyNameInput}
+                onChange={(e) => setFamilyNameInput(e.target.value)}
+                placeholder="Ex. Mamie, Jules…"
+                className="mt-1 w-full rounded-2xl border-2 border-buzz-navy bg-black/35 px-3.5 py-2.5 text-base font-bold text-white outline-none focus:border-buzz-yellow"
+              />
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {DEFAULT_CHARACTERS.map((char) => (
+                <button
+                  key={char.id}
+                  type="button"
+                  onClick={() => setSelectedAvatarDraft(char.id)}
+                  className={`flex flex-col items-center rounded-2xl border-2 p-1 ${
+                    selectedAvatarDraft === char.id
+                      ? 'border-buzz-yellow bg-buzz-yellow/20'
+                      : 'border-white/10 bg-black/20'
+                  }`}
+                >
+                  <CharacterAvatar avatarId={char.id} size={36} animated={false} />
+                  <span className="mt-0.5 w-full truncate text-center text-[10px] font-bold">
+                    {char.name}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={!familyNameInput.trim()}
+            className="w-full shrink-0 rounded-2xl border-4 border-buzz-navy bg-buzz-green py-2.5 text-base font-black text-buzz-navy shadow-cartoon disabled:opacity-45"
+          >
+            Créer le profil
+          </button>
+        </form>
+      )}
+
+      {/* ÉCRAN 0B : Télécommande universelle Console (HOME_MENU ou Modal QR ouvert) */}
+      {!showFamilyProfileInput && isMenuOrQr && snapshot && (
+        <section className="flex min-h-0 flex-1 flex-col rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-4 shadow-cartoon">
+          <RemoteControllerView
+            onNavigate={connection.navigateMenu}
+            qrModalOpen={snapshot.menuState.qrModalOpen}
+            canCloseQrModal={snapshot.connectedControllers.length > 0}
+          />
+        </section>
+      )}
+
+      {/* ÉCRAN 1 : Connexion profil dans le LOBBY */}
+      {!isMenuOrQr && phase === 'LOBBY' && !session && (
         <form
           onSubmit={handleCreateAndJoin}
           className="flex min-h-0 flex-1 flex-col gap-2.5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-3.5 shadow-cartoon"
         >
-          <h1 className="shrink-0 text-lg font-black text-buzz-yellow">Rejoindre la partie</h1>
+          <div className="flex shrink-0 items-center justify-between">
+            <h1 className="text-lg font-black text-buzz-yellow">Rejoindre la partie</h1>
+            <button
+              type="button"
+              onClick={() => connection.selectMenuView({ returnHome: true })}
+              className="rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white/80"
+            >
+              ← Menu
+            </button>
+          </div>
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-0.5">
             <div>
@@ -317,19 +458,28 @@ export function PlayPage() {
         </form>
       )}
 
-      {/* ÉCRAN 2 : Lobby joueur (+ configurateur si hôte, bouton Lancer toujours visible) */}
-      {session && snapshot?.phase === 'LOBBY' && (
+      {/* ÉCRAN 2 : Lobby joueur (+ configurateur si hôte) */}
+      {!isMenuOrQr && session && phase === 'LOBBY' && snapshot && (
         <div className="flex min-h-0 flex-1 flex-col gap-2.5">
           <section className="shrink-0 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-3 shadow-cartoon">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-black uppercase text-buzz-yellow">Ton personnage</h2>
-              <button
-                type="button"
-                onClick={connection.leavePlayer}
-                className="rounded-lg bg-white/10 px-2 py-0.5 text-[11px] font-bold text-white/75"
-              >
-                Quitter
-              </button>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => connection.selectMenuView({ returnHome: true })}
+                  className="rounded-lg bg-white/10 px-2 py-0.5 text-[11px] font-bold text-white/75"
+                >
+                  Menu
+                </button>
+                <button
+                  type="button"
+                  onClick={connection.leavePlayer}
+                  className="rounded-lg bg-white/10 px-2 py-0.5 text-[11px] font-bold text-white/75"
+                >
+                  Quitter
+                </button>
+              </div>
             </div>
             <div className="mt-2 grid grid-cols-4 gap-1.5">
               {DEFAULT_CHARACTERS.map((char) => {
@@ -388,21 +538,20 @@ export function PlayPage() {
       )}
 
       {/* ÉCRAN 3 : Lecture / Intro / Scoreboard */}
-      {session &&
-        (snapshot?.phase === 'ROUND_INTRO' ||
-          snapshot?.phase === 'QUESTION_READING' ||
-          snapshot?.phase === 'SCOREBOARD') && (
+      {!isMenuOrQr &&
+        session &&
+        (phase === 'ROUND_INTRO' || phase === 'QUESTION_READING' || phase === 'SCOREBOARD') && (
           <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
             <CharacterAvatar avatarId={me?.avatarId ?? 'char-1'} pose="thinking" size={92} />
             <h2 className="mt-3 text-[clamp(1.2rem,5vw,1.6rem)] font-black leading-tight text-buzz-yellow">
-              {snapshot.phase === 'ROUND_INTRO'
-                ? formatFrenchTypography(snapshot.currentRound?.name ?? 'Nouvelle manche')
-                : snapshot.phase === 'QUESTION_READING'
+              {phase === 'ROUND_INTRO'
+                ? formatFrenchTypography(snapshot?.currentRound?.name ?? 'Nouvelle manche')
+                : phase === 'QUESTION_READING'
                   ? 'Écoute la question…'
                   : formatFrenchTypography('Regarde le classement !')}
             </h2>
             <p className="mt-1.5 text-sm text-white/75">
-              {snapshot.phase === 'QUESTION_READING'
+              {phase === 'QUESTION_READING'
                 ? 'Les boutons arrivent dans un instant.'
                 : 'Ton écran TV affiche la suite.'}
             </p>
@@ -410,7 +559,7 @@ export function PlayPage() {
         )}
 
       {/* ÉCRAN 4 : Buzzers tactiles A / B / C / D */}
-      {session && snapshot?.phase === 'ANSWERING' && (
+      {!isMenuOrQr && session && phase === 'ANSWERING' && (
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {localChoiceIndex !== null || me?.hasAnswered ? (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
@@ -433,14 +582,14 @@ export function PlayPage() {
                   key={btn.key}
                   type="button"
                   onClick={() => handleAnswer(btn.idx)}
-                  disabled={snapshot.hostControls.paused}
+                  disabled={snapshot?.hostControls.paused}
                   className={`flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy p-2.5 shadow-cartoon transition active:translate-y-0.5 active:brightness-95 disabled:opacity-45 sm:p-4 ${btn.bg} ${btn.text}`}
                 >
                   <span className="text-[clamp(2rem,9vw,3.25rem)] font-black leading-none">
                     {btn.key}
                   </span>
                   <span className="mt-1.5 line-clamp-3 text-pretty text-center text-[clamp(0.75rem,3.4vw,0.95rem)] font-extrabold leading-tight opacity-95">
-                    {formatFrenchTypography(snapshot.currentQuestion?.choices[btn.idx] ?? '')}
+                    {formatFrenchTypography(snapshot?.currentQuestion?.choices[btn.idx] ?? '')}
                   </span>
                 </button>
               ))}
@@ -450,7 +599,7 @@ export function PlayPage() {
       )}
 
       {/* ÉCRAN 5 : Révélation */}
-      {session && snapshot?.phase === 'REVEAL' && (
+      {!isMenuOrQr && session && phase === 'REVEAL' && (
         <section
           className={`flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy p-5 text-center shadow-cartoon ${
             myRevealResult?.isCorrect ? 'bg-buzz-green text-buzz-navy' : 'bg-buzz-coral text-white'
@@ -480,7 +629,7 @@ export function PlayPage() {
       )}
 
       {/* ÉCRAN 6 : Podium final */}
-      {session && snapshot?.phase === 'PODIUM_FINAL' && (
+      {!isMenuOrQr && session && phase === 'PODIUM_FINAL' && (
         <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
           <CharacterAvatar
             avatarId={me?.avatarId ?? 'char-1'}
@@ -497,13 +646,22 @@ export function PlayPage() {
             {formatFrenchTypography(`${me?.score ?? 0} pts`)}
           </p>
           {isHost && (
-            <button
-              type="button"
-              onClick={connection.resetGame}
-              className="mt-1 w-full shrink-0 rounded-2xl border-4 border-buzz-navy bg-buzz-green py-2.5 text-base font-black text-buzz-navy shadow-cartoon sm:text-lg"
-            >
-              Nouvelle partie
-            </button>
+            <div className="mt-1 flex w-full shrink-0 gap-2">
+              <button
+                type="button"
+                onClick={() => connection.selectMenuView({ returnHome: true })}
+                className="rounded-2xl border-4 border-buzz-navy bg-white/15 px-4 py-2.5 text-sm font-black text-white shadow-cartoon"
+              >
+                Menu
+              </button>
+              <button
+                type="button"
+                onClick={connection.resetGame}
+                className="flex-1 rounded-2xl border-4 border-buzz-navy bg-buzz-green py-2.5 text-base font-black text-buzz-navy shadow-cartoon sm:text-lg"
+              >
+                Rejouer
+              </button>
+            </div>
           )}
         </section>
       )}

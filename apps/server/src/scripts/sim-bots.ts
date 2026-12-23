@@ -102,6 +102,14 @@ async function run(): Promise<void> {
       });
 
       const sessionPromise = waitForSession(bot);
+      socket.emit(SOCKET_EVENTS.CONTROLLER_REGISTER, {
+        deviceId: `sim-bot-device-${i + 1}`,
+      });
+      if (i === 0) {
+        socket.emit(SOCKET_EVENTS.QR_TOGGLE, { open: false });
+        socket.emit(SOCKET_EVENTS.MENU_SELECT_VIEW, { enterLobby: true });
+        await new Promise((r) => setTimeout(r, 150));
+      }
       socket.emit(SOCKET_EVENTS.PLAYER_JOIN, { name, avatarId });
       const session = await sessionPromise;
       console.log(
@@ -127,6 +135,14 @@ async function run(): Promise<void> {
             ? ` (Q${snapshot.currentQuestion.questionNumber}/${snapshot.currentQuestion.totalQuestionsInRound})`
             : '';
           console.log(`[sim:bots] Phase -> ${snapshot.phase}${qInfo}`);
+        }
+
+        if (snapshot.phase === 'HOME_MENU') {
+          if (snapshot.menuState.qrModalOpen) {
+            hostBot.socket.emit(SOCKET_EVENTS.QR_TOGGLE, { open: false });
+          }
+          hostBot.socket.emit(SOCKET_EVENTS.MENU_SELECT_VIEW, { enterLobby: true });
+          return;
         }
 
         if (snapshot.phase === 'ANSWERING' && snapshot.currentQuestion) {
@@ -168,24 +184,29 @@ async function run(): Promise<void> {
 
       hostBot.socket.on(SOCKET_EVENTS.GAME_STATE, onState);
 
-      hostBot.socket.emit(SOCKET_EVENTS.LOBBY_UPDATE_CONFIG, {
-        config: {
-          rounds: [
-            {
-              roundTypeId: 'classic',
-              questionCount: QUESTION_COUNT,
-              timeLimitSec: TIME_LIMIT_SEC,
-            },
-          ],
-          soloTestMode: false,
-          selectedCategories: [],
-        },
-      });
+      hostBot.socket.emit(SOCKET_EVENTS.QR_TOGGLE, { open: false });
+      hostBot.socket.emit(SOCKET_EVENTS.MENU_SELECT_VIEW, { enterLobby: true });
+
+      setTimeout(() => {
+        hostBot.socket.emit(SOCKET_EVENTS.LOBBY_UPDATE_CONFIG, {
+          config: {
+            rounds: [
+              {
+                roundTypeId: 'classic',
+                questionCount: QUESTION_COUNT,
+                timeLimitSec: TIME_LIMIT_SEC,
+              },
+            ],
+            soloTestMode: false,
+            selectedCategories: [],
+          },
+        });
+      }, 150);
 
       setTimeout(() => {
         console.log('[sim:bots] Lancement de la partie par', hostBot.name);
         hostBot.socket.emit(SOCKET_EVENTS.GAME_START);
-      }, 250);
+      }, 450);
     });
 
     const res = await fetch(`${SERVER_URL}/api/stats/leaderboard`);

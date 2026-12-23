@@ -118,5 +118,12 @@ export const roundEvents = sqliteTable(
   ],
 );
 
+export const appSettings = sqliteTable('app_settings', {
+  key: text('key').primaryKey(),
+  valueJson: text('value_json').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
 export type PlayerRow = typeof players.$inferSelect;
 export type QuestionRow = typeof questions.$inferSelect;
+export type AppSettingRow = typeof appSettings.$inferSelect;

@@ -33,6 +33,16 @@ npm.cmd run dev
 
 > **Pare-feu LAN** : au premier lancement, autorise Node.js sur les **réseaux privés** dans le pare-feu Windows pour que les téléphones sur le Wi-Fi accèdent à `/play` et aux WebSockets.
 
+### Raccourcis clavier sur `/tv` & endpoints ajoutés
+| Touche | Action |
+| --- | --- |
+| `Flèches` | Déplacer le curseur dans le menu console / régler un paramètre |
+| `Entrée` | Valider (`OK`) / fermer le modal QR Code |
+| `Échap` | Retour / fermer le modal QR Code ou le panneau stats |
+| `Q` | Ouvrir / fermer manuellement le modal QR Code (dans `HOME_MENU` / `LOBBY`) |
+
+Endpoints REST utiles : `/api/settings` (`GET` / `PATCH`), `/api/stats/champion` (`GET`), `/api/stats/leaderboard` (`GET`), `/api/players` (`GET` / `POST`), `/api/players/:id` (`PATCH` / `DELETE`), `/api/players/:id/stats` (`GET`).
+
 > **Sprites personnalisés (optionnel)** : dépose des PNG dans `assets/characters/<id>/<pose>.png` (`char-1` à `char-8` ; poses : `idle`, `thinking`, `happy`, `shocked`). Le client `/tv` les charge en priorité avec repli automatique sur les SVG.
 
 ---

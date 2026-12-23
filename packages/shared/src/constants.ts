@@ -3,6 +3,7 @@ export const MAX_PLAYERS = 8;
 export const OPTIMAL_SINGLE_ROW_PLAYERS = 6;
 
 export const GAME_PHASES = [
+  'HOME_MENU',
   'LOBBY',
   'ROUND_INTRO',
   'QUESTION_READING',
@@ -12,6 +13,31 @@ export const GAME_PHASES = [
   'SCOREBOARD',
   'PODIUM_FINAL',
 ] as const;
+
+export const MENU_VIEWS = ['HOME', 'FAMILY', 'TROPHIES', 'SETTINGS'] as const;
+
+export const HOME_MENU_ITEMS = ['play', 'family', 'trophies', 'pair', 'settings'] as const;
+
+export const MENU_NAV_DIRECTIONS = ['up', 'down', 'left', 'right', 'ok', 'back'] as const;
+
+export const CONTROLLER_COLORS = [
+  '#FF5A5F',
+  '#00C2FF',
+  '#FFD166',
+  '#06D6A0',
+  '#9B5DE5',
+  '#F15BB5',
+  '#FF9F1C',
+  '#4CC9F0',
+] as const;
+
+export const DEFAULT_APP_SETTINGS = {
+  autoOpenQrOnLaunch: true,
+  hostVolume: 1,
+  musicVolume: 0.4,
+  sfxVolume: 0.85,
+  muted: false,
+} as const;
 
 export const ROUND_TYPE_IDS = [
   'classic',
@@ -56,11 +82,20 @@ export const DEFAULT_CHARACTERS: readonly CharacterDescriptor[] = [
 
 export const SOCKET_EVENTS = {
   CLIENT_REGISTER: 'client:register',
+  CONTROLLER_REGISTER: 'controller:register',
   SYSTEM_PING: 'system:ping',
   SYSTEM_PONG: 'system:pong',
   SYSTEM_ERROR: 'system:error',
   GAME_STATE: 'game:state',
   HOST_CONTROL: 'host:control',
+  MENU_NAVIGATE: 'menu:navigate',
+  MENU_SELECT_VIEW: 'menu:select_view',
+  QR_TOGGLE: 'qr:toggle',
+  SETTINGS_UPDATE: 'settings:update',
+  FAMILY_CREATE_PROFILE: 'family:create_profile',
+  FAMILY_DELETE_PROFILE: 'family:delete_profile',
+  FAMILY_UPDATE_AVATAR: 'family:update_avatar',
+  FAMILY_CANCEL_INPUT: 'family:cancel_input',
   PLAYER_JOIN: 'player:join',
   PLAYER_RECONNECT: 'player:reconnect',
   PLAYER_LEAVE: 'player:leave',

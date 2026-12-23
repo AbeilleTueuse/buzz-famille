@@ -3,7 +3,9 @@ import confetti from 'canvas-confetti';
 import gsap from 'gsap';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CharacterAvatar } from '../components/CharacterAvatar';
+import { ConsoleHomeView } from '../components/ConsoleHomeView';
 import { FamilyStatsPanel } from '../components/FamilyStatsPanel';
+import { QrPairingModal } from '../components/QrPairingModal';
 import { audioEngine } from '../lib/audio';
 import { useSocketConnection } from '../lib/socket';
 
@@ -115,9 +117,14 @@ export function TvPage() {
   const lastPhaseRef = useRef<string | null>(null);
   const lastReadQuestionIdRef = useRef<string | null>(null);
   const lastReplayCounterRef = useRef<number>(0);
+  const lastControllerCountRef = useRef<number>(0);
 
   const snapshot = connection.gameState;
-  const phase = snapshot?.phase ?? 'LOBBY';
+  const phase = snapshot?.phase ?? 'HOME_MENU';
+  const connectedControllers = useMemo(
+    () => snapshot?.connectedControllers ?? [],
+    [snapshot?.connectedControllers],
+  );
   const phaseGroup =
     phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL'
       ? 'QUESTION_STAGE'
@@ -262,6 +269,78 @@ export function TvPage() {
     }
   }, [connection.audioReplay, muted, snapshot?.phase, connection]);
 
+  // Synchronise les paramètres audio persistés en SQLite
+  useEffect(() => {
+    if (snapshot?.settings) {
+      audioEngine.applySettings(snapshot.settings);
+    }
+  }, [snapshot?.settings]);
+
+  // Petit son agréable façon Switch quand une nouvelle manette se connecte
+  useEffect(() => {
+    if (connectedControllers.length > lastControllerCountRef.current) {
+      audioEngine.playControllerJoin();
+    }
+    lastControllerCountRef.current = connectedControllers.length;
+  }, [connectedControllers.length]);
+
+  // Navigation clavier PC sur /tv (Flèches, Entrée, Échap, Q)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const target = event.target as HTMLElement | null;
+      const isTyping =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.isContentEditable;
+      if (isTyping) {
+        return;
+      }
+
+      if (event.key === 'q' || event.key === 'Q') {
+        event.preventDefault();
+        connection.toggleQrModal();
+        return;
+      }
+
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        audioEngine.playMenuMove();
+        connection.navigateMenu('up');
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        audioEngine.playMenuMove();
+        connection.navigateMenu('down');
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        audioEngine.playMenuMove();
+        connection.navigateMenu('left');
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        audioEngine.playMenuMove();
+        connection.navigateMenu('right');
+      } else if (event.key === 'Enter') {
+        if (snapshot?.menuState.qrModalOpen || phase === 'HOME_MENU') {
+          event.preventDefault();
+          audioEngine.playClick();
+          connection.navigateMenu('ok');
+        }
+      } else if (event.key === 'Escape') {
+        if (showStatsModal) {
+          setShowStatsModal(false);
+        } else if (snapshot?.menuState.qrModalOpen) {
+          event.preventDefault();
+          connection.toggleQrModal(false);
+        } else if (phase === 'HOME_MENU' || phase === 'LOBBY') {
+          event.preventDefault();
+          connection.navigateMenu('back');
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [connection, phase, showStatsModal, snapshot?.menuState.qrModalOpen]);
+
   const handleUnlockAudio = (): void => {
     audioEngine.unlockAudio();
     audioEngine.playClick();
@@ -271,6 +350,7 @@ export function TvPage() {
     const next = !muted;
     setMuted(next);
     audioEngine.setMuted(next);
+    connection.updateSettings({ muted: next });
   };
 
   const isCompactDesks = players.length > 6;
@@ -342,9 +422,25 @@ export function TvPage() {
           )}
         </div>
 
-        {/* Barre d'outils discrète hôte + Mute + Stats */}
+        {/* Barre d'outils discrète hôte + Appareils + QR + Mute + Stats */}
         <div className="flex items-center gap-2">
-          {snapshot && phase !== 'LOBBY' && phase !== 'PODIUM_FINAL' && (
+          <button
+            type="button"
+            onClick={() => connection.toggleQrModal()}
+            disabled={phase !== 'HOME_MENU' && phase !== 'LOBBY'}
+            className="flex items-center gap-1.5 rounded-xl border-2 border-white/20 bg-black/35 px-3 py-1.5 text-xs font-bold hover:bg-white/15 disabled:opacity-50"
+            title="Ouvrir/fermer le QR Code (touche Q)"
+          >
+            <span>📱</span>
+            <span>
+              {connectedControllers.length} connecté{connectedControllers.length > 1 ? 's' : ''}
+            </span>
+          </button>
+
+          {snapshot &&
+            phase !== 'HOME_MENU' &&
+            phase !== 'LOBBY' &&
+            phase !== 'PODIUM_FINAL' && (
             <div className="hidden items-center gap-1.5 rounded-xl border-2 border-white/15 bg-black/35 p-1 sm:flex">
               <button
                 type="button"
@@ -419,6 +515,20 @@ export function TvPage() {
 
       {/* Zone centrale de plateau TV */}
       <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-4 md:px-16 xl:px-24">
+        {phase === 'HOME_MENU' && snapshot && (
+          <ConsoleHomeView
+            snapshot={snapshot}
+            networkInfo={networkInfo}
+            onSelectView={(view, focusIndex) => connection.selectMenuView({ view, focusIndex })}
+            onEnterLobby={() => connection.selectMenuView({ enterLobby: true })}
+            onOpenQr={() => connection.toggleQrModal(true)}
+            onUpdateSettings={connection.updateSettings}
+            onCreateProfile={connection.createFamilyProfile}
+            onDeleteProfile={connection.deleteFamilyProfile}
+            onUpdateAvatar={connection.updateFamilyAvatar}
+          />
+        )}
+
         {phase === 'LOBBY' && (
           <div className="tv-phase-card grid w-full max-w-5xl items-center gap-6 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon lg:grid-cols-2 lg:p-8">
             <div className="flex flex-col items-center text-center">
@@ -480,16 +590,25 @@ export function TvPage() {
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={connection.startGame}
-                disabled={!canStartFromTv}
-                className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3.5 text-xl font-black uppercase text-buzz-navy shadow-cartoon transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                {canStartFromTv
-                  ? formatFrenchTypography('🚀 Démarrer le show !')
-                  : 'En attente des joueurs…'}
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => connection.selectMenuView({ returnHome: true })}
+                  className="rounded-2xl border-4 border-buzz-navy bg-white/15 px-4 py-3.5 text-sm font-black uppercase text-white shadow-cartoon transition hover:bg-white/25"
+                >
+                  ← Menu
+                </button>
+                <button
+                  type="button"
+                  onClick={connection.startGame}
+                  disabled={!canStartFromTv}
+                  className="flex-1 rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3.5 text-xl font-black uppercase text-buzz-navy shadow-cartoon transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  {canStartFromTv
+                    ? formatFrenchTypography('🚀 Démarrer le show !')
+                    : 'En attente des joueurs…'}
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -682,13 +801,20 @@ export function TvPage() {
               </div>
             )}
 
-            <div className="flex gap-3">
+            <div className="flex flex-wrap justify-center gap-3">
               <button
                 type="button"
                 onClick={connection.resetGame}
                 className="rounded-2xl border-4 border-buzz-navy bg-buzz-green px-6 py-2.5 text-lg font-black text-buzz-navy shadow-cartoon hover:brightness-110"
               >
                 Nouvelle partie
+              </button>
+              <button
+                type="button"
+                onClick={() => connection.selectMenuView({ returnHome: true })}
+                className="rounded-2xl border-4 border-buzz-navy bg-buzz-yellow px-6 py-2.5 text-lg font-black text-buzz-navy shadow-cartoon hover:brightness-110"
+              >
+                Menu principal
               </button>
               <button
                 type="button"
@@ -702,7 +828,8 @@ export function TvPage() {
         )}
       </main>
 
-      {/* Rangée des pupitres joueurs (optimisée 2-6 sur 1 ligne, responsive jusqu'à 8) */}
+      {/* Rangée des pupitres joueurs (masquée dans HOME_MENU) */}
+      {phase !== 'HOME_MENU' && (
       <footer className="relative z-10 px-4 pb-3 pt-2 md:px-16 xl:px-24">
         {players.length > 0 ? (
           <div className={`grid gap-2.5 md:gap-3 ${gridColsClass}`}>
@@ -783,6 +910,16 @@ export function TvPage() {
           </div>
         )}
       </footer>
+      )}
+
+      {/* Modal QR Code d'appairage */}
+      {snapshot?.menuState.qrModalOpen && (phase === 'HOME_MENU' || phase === 'LOBBY') && (
+        <QrPairingModal
+          networkInfo={networkInfo}
+          controllers={connectedControllers}
+          onClose={() => connection.toggleQrModal(false)}
+        />
+      )}
 
       {/* Modal Classement & Stats famille */}
       {showStatsModal && (

@@ -11,8 +11,9 @@ import {
   type PlayerRecentGame,
   type PlayerStatsDetail,
   type Question,
+  type ReigningChampion,
 } from '@buzz/shared';
-import { asc, desc, eq, inArray, notExists } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, notExists } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AppDatabase } from './index.js';
 import {
@@ -215,6 +216,63 @@ export function updatePlayerAvatar(
     .where(eq(players.id, playerId))
     .run();
   return getPlayerById(db, playerId);
+}
+
+export function deletePlayer(db: AppDatabase, playerId: string): boolean {
+  const result = db.delete(players).where(eq(players.id, playerId)).run();
+  return result.changes > 0;
+}
+
+export function getReigningChampion(db: AppDatabase): ReigningChampion | null {
+  const latestGame = db
+    .select({
+      gameId: games.id,
+      winnerPlayerId: games.winnerPlayerId,
+      endedAt: games.endedAt,
+      createdAt: games.createdAt,
+    })
+    .from(games)
+    .where(and(eq(games.status, 'FINISHED'), isNotNull(games.winnerPlayerId)))
+    .orderBy(desc(games.endedAt), desc(games.createdAt))
+    .limit(1)
+    .get();
+
+  if (!latestGame?.winnerPlayerId) {
+    return null;
+  }
+
+  const playerRow = db
+    .select()
+    .from(players)
+    .where(eq(players.id, latestGame.winnerPlayerId))
+    .get();
+
+  if (!playerRow) {
+    return null;
+  }
+
+  const gpRow = db
+    .select({
+      score: gamePlayers.score,
+      avatarId: gamePlayers.avatarId,
+    })
+    .from(gamePlayers)
+    .where(
+      and(
+        eq(gamePlayers.gameId, latestGame.gameId),
+        eq(gamePlayers.playerId, latestGame.winnerPlayerId),
+      ),
+    )
+    .get();
+
+  return {
+    playerId: playerRow.id,
+    name: playerRow.name,
+    avatarId: gpRow?.avatarId ?? playerRow.avatarId,
+    score: gpRow?.score ?? 0,
+    wins: playerRow.wins,
+    playedAt: latestGame.endedAt ?? latestGame.createdAt,
+  };
 }
 
 export function getUnplayedQuestions(db: AppDatabase, limit = 20): QuestionRow[] {

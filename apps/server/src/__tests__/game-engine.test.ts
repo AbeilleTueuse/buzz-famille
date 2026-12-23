@@ -49,6 +49,7 @@ describe('GameEngine authoritative state machine', () => {
   });
 
   it('runs a full classic match, hides correctIndex before REVEAL, supports pause/resume/reconnect, and persists stats', () => {
+    engine.enterLobby({ isTv: true });
     const s1 = engine.joinPlayer('sock-1', { name: 'Alice', avatarId: 'char-1' });
     const s2 = engine.joinPlayer('sock-2', { name: 'Bob', avatarId: 'char-2' });
 
@@ -192,6 +193,7 @@ describe('GameEngine authoritative state machine', () => {
         },
       });
 
+      localEngine.enterLobby({ isTv: true });
       localEngine.joinPlayer('s-1', { name: 'Claire', avatarId: 'char-1' });
       localEngine.updateConfig(
         {
@@ -231,6 +233,7 @@ describe('GameEngine authoritative state machine', () => {
   });
 
   it('auto-rebinds a player socket mid-game when submitAnswer includes sessionToken', () => {
+    engine.enterLobby({ isTv: true });
     const s1 = engine.joinPlayer('sock-initial', { name: 'Maya', avatarId: 'char-4' });
     engine.updateConfig(
       {

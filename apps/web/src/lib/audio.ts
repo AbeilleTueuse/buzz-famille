@@ -1,3 +1,4 @@
+import type { AppSettings } from '@buzz/shared';
 import { Howl, Howler } from 'howler';
 
 const MUTE_STORAGE_KEY = 'buzz_famille_muted';
@@ -16,6 +17,8 @@ class AudioEngine {
   private bgMusic: Howl | null = null;
   private bgNormalVolume = 0.25;
   private bgDuckedVolume = 0.06;
+  private hostVolume = 1;
+  private sfxVolume = 0.85;
   private muted: boolean;
   private unlocked = false;
   private listeners = new Set<() => void>();
@@ -141,7 +144,7 @@ class AudioEngine {
         osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideToFreq), now + durationSec);
       }
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(gainLevel, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, gainLevel * this.sfxVolume), now + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 
       osc.connect(gain);
@@ -166,6 +169,31 @@ class AudioEngine {
       // ignore
     }
     this.notifyListeners();
+  }
+
+  applySettings(settings: AppSettings): void {
+    this.hostVolume = Math.max(0, Math.min(1, settings.hostVolume));
+    this.bgNormalVolume = Math.max(0, Math.min(1, settings.musicVolume));
+    this.bgDuckedVolume = this.bgNormalVolume * 0.24;
+    this.sfxVolume = Math.max(0, Math.min(1, settings.sfxVolume));
+    this.muted = settings.muted;
+    Howler.mute(settings.muted);
+    if (this.currentTts) {
+      this.currentTts.volume(this.hostVolume);
+    }
+    if (this.bgMusic) {
+      this.bgMusic.volume(this.currentTts ? this.bgDuckedVolume : this.bgNormalVolume);
+    }
+    this.notifyListeners();
+  }
+
+  playControllerJoin(): void {
+    this.playTone(587.33, 0.09, 'sine', 0.14, 0, 783.99);
+    this.playTone(880, 0.18, 'triangle', 0.13, 0.08);
+  }
+
+  playMenuMove(): void {
+    this.playTone(620, 0.035, 'sine', 0.06, 0, 700);
   }
 
   duckBackground(active: boolean): void {
@@ -252,6 +280,7 @@ class AudioEngine {
     });
 
     this.currentTts = howl;
+    howl.volume(this.hostVolume);
     howl.stop();
     howl.play();
   }

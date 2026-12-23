@@ -1,11 +1,14 @@
 import {
   SOCKET_EVENTS,
+  type AppSettingsPatch,
   type AudioReplayPayload,
   type ClientRole,
   type ClientToServerEvents,
   type GameConfig,
   type GameStateSnapshot,
   type HostAction,
+  type MenuNavDirection,
+  type MenuSelectViewPayload,
   type PlayerJoinPayload,
   type PlayerSessionPayload,
   type ServerToClientEvents,
@@ -18,6 +21,8 @@ export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 export type TypedClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 export const SESSION_STORAGE_KEY = 'buzz_famille_session';
+export const DEVICE_ID_STORAGE_KEY = 'buzz_famille_device_id';
+export const LAST_PLAYER_ID_STORAGE_KEY = 'buzz_famille_last_player_id';
 
 export function readStoredSessionToken(): string | null {
   try {
@@ -39,9 +44,47 @@ export function writeStoredSessionToken(token: string | null): void {
   }
 }
 
+export function getOrCreateDeviceId(): string {
+  try {
+    const existing = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+    if (existing) {
+      return existing;
+    }
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `dev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return `dev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+export function readRememberedPlayerId(): string | undefined {
+  try {
+    return window.localStorage.getItem(LAST_PLAYER_ID_STORAGE_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeRememberedPlayerId(playerId: string | null): void {
+  try {
+    if (playerId) {
+      window.localStorage.setItem(LAST_PLAYER_ID_STORAGE_KEY, playerId);
+    } else {
+      window.localStorage.removeItem(LAST_PLAYER_ID_STORAGE_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export interface SocketConnectionState {
   status: ConnectionStatus;
   socketId: string | null;
+  deviceId: string | null;
   rttMs: number | null;
   lastPongAt: string | null;
   gameState: GameStateSnapshot | null;
@@ -59,11 +102,21 @@ export interface SocketConnectionState {
   submitAnswer: (choiceIndex: number) => void;
   sendHostControl: (action: HostAction) => void;
   notifyQuestionAudioEnded: (questionId: string) => void;
+  navigateMenu: (direction: MenuNavDirection) => void;
+  selectMenuView: (payload: MenuSelectViewPayload) => void;
+  toggleQrModal: (open?: boolean) => void;
+  updateSettings: (patch: AppSettingsPatch) => void;
+  createFamilyProfile: (name: string, avatarId?: string) => void;
+  deleteFamilyProfile: (playerId: string) => void;
+  updateFamilyAvatar: (playerId: string, avatarId: string) => void;
+  cancelProfileInput: () => void;
 }
 
 export function useSocketConnection(role: ClientRole): SocketConnectionState {
   const socketRef = useRef<TypedClientSocket | null>(null);
   const sessionRef = useRef<PlayerSessionPayload | null>(null);
+  const deviceIdRef = useRef<string | null>(role === 'player' ? getOrCreateDeviceId() : null);
+
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [socketId, setSocketId] = useState<string | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
@@ -127,6 +180,54 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     socketRef.current?.emit(SOCKET_EVENTS.TV_QUESTION_AUDIO_ENDED, { questionId });
   }, []);
 
+  const navigateMenu = useCallback((direction: MenuNavDirection) => {
+    socketRef.current?.emit(SOCKET_EVENTS.MENU_NAVIGATE, {
+      direction,
+      deviceId: deviceIdRef.current ?? undefined,
+    });
+  }, []);
+
+  const selectMenuView = useCallback((payload: MenuSelectViewPayload) => {
+    socketRef.current?.emit(SOCKET_EVENTS.MENU_SELECT_VIEW, {
+      ...payload,
+      deviceId: payload.deviceId ?? deviceIdRef.current ?? undefined,
+    });
+  }, []);
+
+  const toggleQrModal = useCallback((open?: boolean) => {
+    socketRef.current?.emit(SOCKET_EVENTS.QR_TOGGLE, {
+      open,
+      deviceId: deviceIdRef.current ?? undefined,
+    });
+  }, []);
+
+  const updateSettings = useCallback((patch: AppSettingsPatch) => {
+    socketRef.current?.emit(SOCKET_EVENTS.SETTINGS_UPDATE, {
+      patch,
+      deviceId: deviceIdRef.current ?? undefined,
+    });
+  }, []);
+
+  const createFamilyProfile = useCallback((name: string, avatarId?: string) => {
+    socketRef.current?.emit(SOCKET_EVENTS.FAMILY_CREATE_PROFILE, {
+      name,
+      avatarId,
+      deviceId: deviceIdRef.current ?? undefined,
+    });
+  }, []);
+
+  const deleteFamilyProfile = useCallback((playerId: string) => {
+    socketRef.current?.emit(SOCKET_EVENTS.FAMILY_DELETE_PROFILE, { playerId });
+  }, []);
+
+  const updateFamilyAvatar = useCallback((playerId: string, avatarId: string) => {
+    socketRef.current?.emit(SOCKET_EVENTS.FAMILY_UPDATE_AVATAR, { playerId, avatarId });
+  }, []);
+
+  const cancelProfileInput = useCallback(() => {
+    socketRef.current?.emit(SOCKET_EVENTS.FAMILY_CANCEL_INPUT);
+  }, []);
+
   useEffect(() => {
     const socket: TypedClientSocket = io(window.location.origin, {
       transports: ['polling', 'websocket'],
@@ -141,6 +242,13 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
       socket.emit(SOCKET_EVENTS.SYSTEM_PING, { clientSentAt: Date.now() });
 
       if (role === 'player') {
+        const deviceId = deviceIdRef.current ?? getOrCreateDeviceId();
+        deviceIdRef.current = deviceId;
+        socket.emit(SOCKET_EVENTS.CONTROLLER_REGISTER, {
+          deviceId,
+          rememberedPlayerId: readRememberedPlayerId(),
+        });
+
         const storedToken = sessionRef.current?.sessionToken ?? readStoredSessionToken();
         if (storedToken) {
           socket.emit(SOCKET_EVENTS.PLAYER_RECONNECT, { sessionToken: storedToken });
@@ -173,6 +281,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
       setLastError(null);
       if (role === 'player') {
         writeStoredSessionToken(payload.sessionToken);
+        writeRememberedPlayerId(payload.playerId);
       }
     };
 
@@ -220,7 +329,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     };
   }, [role]);
 
-  // Auto-réparation côté joueur si le serveur marque le socket déconnecté ou a redémarré
+  // Auto-réparation côté joueur si le serveur marque le socket déconnecté ou est revenu au menu
   useEffect(() => {
     if (role !== 'player' || status !== 'connected' || !session || !gameState) {
       return;
@@ -230,7 +339,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
       socketRef.current?.emit(SOCKET_EVENTS.PLAYER_RECONNECT, {
         sessionToken: session.sessionToken,
       });
-    } else if (!me && gameState.phase === 'LOBBY') {
+    } else if (!me && (gameState.phase === 'LOBBY' || gameState.phase === 'HOME_MENU')) {
       writeStoredSessionToken(null);
       sessionRef.current = null;
       setSession(null);
@@ -240,6 +349,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
   return {
     status,
     socketId,
+    deviceId: deviceIdRef.current,
     rttMs,
     lastPongAt,
     gameState,
@@ -257,5 +367,13 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     submitAnswer,
     sendHostControl,
     notifyQuestionAudioEnded,
+    navigateMenu,
+    selectMenuView,
+    toggleQrModal,
+    updateSettings,
+    createFamilyProfile,
+    deleteFamilyProfile,
+    updateFamilyAvatar,
+    cancelProfileInput,
   };
 }

@@ -29,7 +29,9 @@ Le serveur pilote exclusivement les transitions d'état et diffuse un `GameState
 
 ```mermaid
 stateDiagram-v2
-    [*] --> LOBBY
+    [*] --> HOME_MENU
+    HOME_MENU --> LOBBY : Menu JOUER
+    LOBBY --> HOME_MENU : Retour
     LOBBY --> ROUND_INTRO : Démarrer la partie
     ROUND_INTRO --> QUESTION_READING : Fin intro manche
     QUESTION_READING --> ANSWERING : Fin lecture TTS / délai
@@ -40,7 +42,8 @@ stateDiagram-v2
     ACTION_PHASE --> SCOREBOARD : Dernière question de la manche
     SCOREBOARD --> ROUND_INTRO : Manche suivante
     SCOREBOARD --> PODIUM_FINAL : Toutes les manches terminées
-    PODIUM_FINAL --> LOBBY : Nouvelle partie / retour lobby
+    PODIUM_FINAL --> LOBBY : Nouvelle partie
+    PODIUM_FINAL --> HOME_MENU : Menu principal
 ```
 
 ### Contrôles hôte transversaux
@@ -75,9 +78,14 @@ Tous les événements transitent par les constantes `SOCKET_EVENTS` et les types
 | Événement | Direction | Rôle |
 | --- | --- | --- |
 | `client:register` | Client → Serveur | Enregistre le rôle du socket (`tv`, `player`, `admin`) et met à jour les compteurs |
+| `controller:register` | Téléphone → Serveur | Enregistre la manette (`deviceId`, `rememberedPlayerId?`) indépendamment des profils joueurs |
+| `menu:navigate` | Client → Serveur | Navigation télécommande / clavier (`up`, `down`, `left`, `right`, `ok`, `back`, anti-spam 120 ms) |
+| `menu:select_view` | Client → Serveur | Accès direct à une vue (`HOME`, `FAMILY`, `TROPHIES`, `SETTINGS`), entrée en `LOBBY` ou retour `HOME_MENU` |
+| `qr:toggle` | Client → Serveur | Ouvre ou ferme explicitement le modal QR Code (délai de grâce 3 s à la déconnexion du dernier appareil en menu) |
+| `settings:update` | Client → Serveur | Met à jour et persiste `app_settings` (`autoOpenQrOnLaunch`, volumes, `muted`) |
 | `system:ping` | Client → Serveur | Mesure de latence et preuve de connectivité temps réel |
 | `system:pong` | Serveur → Client | Réponse horodatée permettant le calcul du RTT côté client |
-| `game:state` | Serveur → Tous | Diffusion du `GameStateSnapshot` autoritaire |
+| `game:state` | Serveur → Tous | Diffusion du `GameStateSnapshot` autoritaire (`menuState`, `settings`, `connectedControllers`, `reigningChampion`) |
 | `host:control` | Admin/TV → Serveur | Intention hôte (`pause`, `resume`, `skip`, `replay_audio`) |
 | `system:error` | Serveur → Client | Notification d'erreur validée (payload invalide, action refusée) |
 
@@ -93,6 +101,7 @@ La base locale (`storage/buzz-famille.db`) utilise `better-sqlite3` en mode `WAL
 | `questions` | Banque de questions (cible 50 000 lignes) avec `text_screen`, `text_tts`, `choices_json`, `correct_index`, `tts_filename` | `category`, `difficulty`, `(category, difficulty)` |
 | `played_questions` | Journal des questions déjà jouées pour empêcher les répétitions | `question_id`, `played_at` |
 | `round_events` | Journal fin des événements (réponses, tartes, vols, temps de réponse) | `game_id`, `(game_id, round_index)` |
+| `app_settings` | Paramètres globaux persistants (clé/valeur JSON : QR auto, volumes, mute) | PK `key` |
 
 ### Performance pour 50 000 questions
 La sélection de questions non jouées repose sur un `NOT EXISTS` indexé sur `played_questions.question_id` combiné aux filtres indexés `(category, difficulty)`.
