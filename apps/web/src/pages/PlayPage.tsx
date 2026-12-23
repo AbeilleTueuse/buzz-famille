@@ -439,7 +439,7 @@ export function PlayPage() {
                   <span className="text-[clamp(2rem,9vw,3.25rem)] font-black leading-none">
                     {btn.key}
                   </span>
-                  <span className="mt-1.5 line-clamp-3 text-balance text-center text-[clamp(0.75rem,3.4vw,0.95rem)] font-extrabold leading-tight opacity-95">
+                  <span className="mt-1.5 line-clamp-3 text-pretty text-center text-[clamp(0.75rem,3.4vw,0.95rem)] font-extrabold leading-tight opacity-95">
                     {formatFrenchTypography(snapshot.currentQuestion?.choices[btn.idx] ?? '')}
                   </span>
                 </button>

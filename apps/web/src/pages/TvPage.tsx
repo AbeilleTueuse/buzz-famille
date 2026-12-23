@@ -499,10 +499,10 @@ export function TvPage() {
             <span className="rounded-full bg-buzz-yellow px-4 py-1 text-sm font-black uppercase text-buzz-navy">
               Manche {snapshot.roundIndex + 1} / {snapshot.totalRounds}
             </span>
-            <h1 className="cartoon-outline mt-4 text-balance text-6xl font-black text-white">
+            <h1 className="cartoon-outline mt-4 text-pretty text-6xl font-black text-white">
               {formatFrenchTypography(snapshot.currentRound.name)}
             </h1>
-            <p className="mt-3 max-w-xl text-balance text-lg font-semibold text-white/90">
+            <p className="mt-3 max-w-xl text-pretty text-lg font-semibold text-white/90">
               {formatFrenchTypography(snapshot.currentRound.shortDescription)}
             </p>
           </div>
@@ -527,7 +527,7 @@ export function TvPage() {
                       </span>
                     )}
                   </div>
-                  <h2 className="mt-2.5 text-balance text-2xl font-black leading-snug md:text-3xl lg:text-4xl">
+                  <h2 className="mt-2.5 text-pretty text-2xl font-black leading-snug md:text-3xl lg:text-4xl">
                     {formatFrenchTypography(snapshot.currentQuestion.textScreen)}
                   </h2>
                 </div>
@@ -576,7 +576,7 @@ export function TvPage() {
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-buzz-navy bg-black/20 text-2xl font-black">
                         {style.key}
                       </span>
-                      <span className="flex-1 text-balance text-lg font-black leading-tight md:text-2xl">
+                      <span className="flex-1 text-pretty text-lg font-black leading-tight md:text-2xl">
                         {phase === 'QUESTION_READING' ? '• • •' : formatFrenchTypography(choice)}
                       </span>
                       {isReveal && (
