@@ -348,54 +348,42 @@ export function PlayPage() {
               </button>
             )}
 
-            {snapshot.hostControls.canSkip && (
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.vibrate?.(15);
-                  connection.sendHostControl('skip');
-                  setShowPauseMenu(false);
-                }}
-                className="rounded-2xl border-4 border-buzz-navy bg-buzz-cyan py-2.5 text-sm font-black uppercase text-buzz-navy shadow-cartoon active:translate-y-0.5"
-              >
-                Passer la question
-              </button>
-            )}
-
-            {!confirmQuit ? (
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.vibrate?.(15);
-                  setConfirmQuit(true);
-                }}
-                className="rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-2.5 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
-              >
-                Quitter la partie
-              </button>
-            ) : (
-              <div className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-buzz-coral bg-buzz-coral/20 p-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirmQuit(false)}
-                  className="rounded-xl bg-white/15 py-2 text-xs font-black uppercase text-white"
-                >
-                  Non
-                </button>
+            <div className="mt-4 border-t border-white/15 pt-4">
+              {!confirmQuit ? (
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.vibrate?.(25);
-                    connection.sendHostControl('quit');
-                    setShowPauseMenu(false);
-                    setConfirmQuit(false);
+                    navigator.vibrate?.(15);
+                    setConfirmQuit(true);
                   }}
-                  className="rounded-xl bg-buzz-coral py-2 text-xs font-black uppercase text-white"
+                  className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-2.5 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
                 >
-                  Oui, quitter
+                  Quitter la partie
                 </button>
-              </div>
-            )}
+              ) : (
+                <div className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-buzz-coral bg-buzz-coral/20 p-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmQuit(false)}
+                    className="rounded-xl bg-white/15 py-2 text-xs font-black uppercase text-white"
+                  >
+                    Non
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.vibrate?.(25);
+                      connection.sendHostControl('quit');
+                      setShowPauseMenu(false);
+                      setConfirmQuit(false);
+                    }}
+                    className="rounded-xl bg-buzz-coral py-2 text-xs font-black uppercase text-white"
+                  >
+                    Oui, quitter
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -482,39 +470,37 @@ export function PlayPage() {
           </p>
         </section>
       ) : phase === 'ANSWERING' ? (
-        /* MODE 2B : Buzzers tactiles A / B / C / D */
+        /* MODE 2B : 4 buzzers tactiles couleur pure */
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {localChoiceIndex !== null || me.hasAnswered ? (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-buzz-navy bg-buzz-cyan text-3xl font-black text-buzz-navy shadow-cartoon">
+              <div
+                className={`flex h-16 w-16 items-center justify-center rounded-full border-4 border-buzz-navy text-3xl font-black shadow-cartoon ${
+                  localChoiceIndex !== null
+                    ? `${BUZZER_BUTTONS[localChoiceIndex]?.bg ?? 'bg-buzz-cyan'} ${BUZZER_BUTTONS[localChoiceIndex]?.text ?? 'text-buzz-navy'}`
+                    : 'bg-buzz-cyan text-buzz-navy'
+                }`}
+              >
                 ✓
               </div>
               <h2 className="mt-3 text-[clamp(1.25rem,5vw,1.6rem)] font-black text-buzz-yellow">
                 {formatFrenchTypography('Réponse verrouillée !')}
               </h2>
               <p className="mt-1 text-sm text-white/75">
-                {localChoiceIndex !== null
-                  ? `Tu as choisi ${BUZZER_BUTTONS[localChoiceIndex]?.key ?? '?'}.`
-                  : 'En attente des autres joueurs…'}
+                En attente des autres joueurs…
               </p>
             </div>
           ) : (
-            <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-2.5">
+            <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-3">
               {BUZZER_BUTTONS.map((btn) => (
                 <button
                   key={btn.key}
                   type="button"
+                  aria-label={`Réponse ${btn.idx + 1}`}
                   onClick={() => handleAnswer(btn.idx)}
                   disabled={snapshot.hostControls.paused}
-                  className={`flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy p-2.5 shadow-cartoon transition active:translate-y-0.5 active:brightness-95 disabled:opacity-45 sm:p-4 ${btn.bg} ${btn.text}`}
-                >
-                  <span className="text-[clamp(2rem,9vw,3.25rem)] font-black leading-none">
-                    {btn.key}
-                  </span>
-                  <span className="mt-1.5 line-clamp-3 text-pretty text-center text-[clamp(0.75rem,3.4vw,0.95rem)] font-extrabold leading-tight opacity-95">
-                    {formatFrenchTypography(snapshot.currentQuestion?.choices[btn.idx] ?? '')}
-                  </span>
-                </button>
+                  className={`h-full min-h-0 w-full rounded-3xl border-4 border-buzz-navy ring-2 ring-inset ring-white/30 shadow-cartoon transition active:translate-y-0.5 active:brightness-95 disabled:opacity-45 ${btn.bg}`}
+                />
               ))}
             </div>
           )}

@@ -737,21 +737,7 @@ export function TvPage() {
             <div className="tv-phase-card flex w-full max-w-5xl flex-col gap-4">
               <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 px-6 py-5 shadow-cartoon">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-black uppercase">
-                    <span className="rounded-lg bg-buzz-cyan px-2.5 py-1 text-buzz-navy">
-                      {formatFrenchTypography(snapshot.currentQuestion.category)}
-                    </span>
-                    <span className="rounded-lg bg-white/15 px-2.5 py-1 text-white">
-                      Question {snapshot.currentQuestion.questionNumber} /{' '}
-                      {snapshot.currentQuestion.totalQuestionsInRound}
-                    </span>
-                    {phase === 'QUESTION_READING' && (
-                      <span className="animate-pulse rounded-lg bg-buzz-yellow px-2.5 py-1 text-buzz-navy">
-                        Lecture…
-                      </span>
-                    )}
-                  </div>
-                  <h2 className="mt-2.5 text-pretty text-2xl font-black leading-snug md:text-3xl lg:text-4xl">
+                  <h2 className="text-pretty text-2xl font-black leading-snug md:text-3xl lg:text-4xl">
                     {formatFrenchTypography(snapshot.currentQuestion.textScreen)}
                   </h2>
                 </div>
@@ -820,9 +806,6 @@ export function TvPage() {
                       key={style.key}
                       className={`relative flex items-center gap-4 rounded-2xl border-4 border-buzz-navy px-5 py-4 shadow-cartoon transition-all duration-300 ${style.bg} ${style.text} ${dimClass}`}
                     >
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-buzz-navy bg-black/20 text-2xl font-black">
-                        {style.key}
-                      </span>
                       <span className="flex-1 text-pretty text-lg font-black leading-tight md:text-2xl">
                         {phase === 'QUESTION_READING' ? '• • •' : formatFrenchTypography(choice)}
                       </span>
