@@ -6,7 +6,7 @@ import {
 } from '@buzz/shared';
 import confetti from 'canvas-confetti';
 import gsap from 'gsap';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { ConsoleHomeView } from '../components/ConsoleHomeView';
 import { QrPairingModal } from '../components/QrPairingModal';
@@ -122,6 +122,9 @@ export function TvPage() {
   const lastReplayCounterRef = useRef<number>(0);
   const lastReadyControllerCountRef = useRef<number>(0);
   const lastSeatedCountRef = useRef<number>(0);
+  const rankedCardElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const prevRankedTopsRef = useRef<Map<string, number>>(new Map());
+  const lastRankedOrderKeyRef = useRef<string>('');
   const lastNavStateRef = useRef<{
     focusIndex: number;
     lobbyFocusIndex: number;
@@ -149,7 +152,70 @@ export function TvPage() {
       ? 'QUESTION_STAGE'
       : phase;
   const players = useMemo(() => snapshot?.players ?? [], [snapshot?.players]);
-  const rankedPlayers = useMemo(() => [...players].sort((a, b) => a.rank - b.rank), [players]);
+  const rankedPlayers = useMemo(
+    () =>
+      [...players].sort(
+        (a, b) =>
+          a.rank - b.rank ||
+          b.score - a.score ||
+          b.correctCount - a.correctCount ||
+          a.seatIndex - b.seatIndex,
+      ),
+    [players],
+  );
+  const rankedOrderKey = useMemo(
+    () => rankedPlayers.map((p) => p.playerId).join(','),
+    [rankedPlayers],
+  );
+
+  // Animation GSAP FLIP fluide à chaque changement de classement sur l'écran de question
+  useLayoutEffect(() => {
+    if (phaseGroup !== 'QUESTION_STAGE') {
+      prevRankedTopsRef.current.clear();
+      lastRankedOrderKeyRef.current = '';
+      return;
+    }
+
+    const nextTops = new Map<string, number>();
+    for (const player of rankedPlayers) {
+      const el = rankedCardElsRef.current.get(player.playerId);
+      if (el) {
+        nextTops.set(player.playerId, el.offsetTop);
+      }
+    }
+
+    if (lastRankedOrderKeyRef.current !== '' && lastRankedOrderKeyRef.current !== rankedOrderKey) {
+      for (const player of rankedPlayers) {
+        const el = rankedCardElsRef.current.get(player.playerId);
+        const prevTop = prevRankedTopsRef.current.get(player.playerId);
+        const nextTop = nextTops.get(player.playerId);
+        if (el && prevTop !== undefined && nextTop !== undefined) {
+          const deltaY = prevTop - nextTop;
+          if (Math.abs(deltaY) > 1) {
+            gsap.killTweensOf(el);
+            gsap.fromTo(
+              el,
+              {
+                y: deltaY,
+                scale: deltaY > 0 ? 1.04 : 0.98,
+                zIndex: deltaY > 0 ? 20 : 10,
+              },
+              {
+                y: 0,
+                scale: 1,
+                duration: 0.65,
+                ease: 'power3.out',
+                clearProps: 'transform,zIndex',
+              },
+            );
+          }
+        }
+      }
+    }
+
+    prevRankedTopsRef.current = nextTops;
+    lastRankedOrderKeyRef.current = rankedOrderKey;
+  }, [phaseGroup, rankedOrderKey, rankedPlayers]);
 
   useEffect(() => {
     let active = true;
@@ -811,8 +877,8 @@ export function TvPage() {
 
         {(phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL') &&
           snapshot?.currentQuestion && (
-            <div className="tv-phase-card flex w-full max-w-5xl flex-col gap-4">
-              <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 px-6 py-5 shadow-cartoon">
+            <div className="tv-phase-card flex h-full w-full max-w-6xl flex-col justify-center gap-5 py-2">
+              <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_6rem] items-center gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 px-6 py-5 shadow-cartoon">
                 <div className="min-w-0">
                   <h2 className="text-pretty text-2xl font-black leading-snug md:text-3xl lg:text-4xl">
                     {formatFrenchTypography(snapshot.currentQuestion.textScreen)}
@@ -861,40 +927,142 @@ export function TvPage() {
                 </div>
               </div>
 
-              {/* 4 choix de réponse A/B/C/D */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {snapshot.currentQuestion.choices.map((choice, idx) => {
-                  const style = CHOICE_STYLES[idx] ?? CHOICE_STYLES[0];
-                  const isReveal = phase === 'REVEAL' && snapshot.reveal !== null;
-                  const isCorrect = isReveal && snapshot.reveal?.correctIndex === idx;
-                  const voteCount = isReveal ? (snapshot.reveal?.choiceCounts[idx] ?? 0) : 0;
+              {/* Grille façon Buzz! : 4 réponses verticales à gauche + joueurs classés à droite */}
+              <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.15fr)_minmax(17rem,0.85fr)] items-center gap-8 lg:gap-12">
+                <div className="flex flex-col justify-center gap-3.5">
+                  {snapshot.currentQuestion.choices.map((choice, idx) => {
+                    const style = CHOICE_STYLES[idx] ?? CHOICE_STYLES[0];
+                    const isReveal = phase === 'REVEAL' && snapshot.reveal !== null;
+                    const isCorrect = isReveal && snapshot.reveal?.correctIndex === idx;
+                    const voteCount = isReveal ? (snapshot.reveal?.choiceCounts[idx] ?? 0) : 0;
 
-                  const dimClass =
-                    phase === 'QUESTION_READING'
-                      ? 'opacity-35 scale-[0.98]'
-                      : isReveal && !isCorrect
-                        ? 'opacity-35 grayscale-[40%]'
-                        : isReveal && isCorrect
-                          ? 'ring-4 ring-white scale-[1.02]'
-                          : '';
+                    const dimClass =
+                      phase === 'QUESTION_READING'
+                        ? 'opacity-35 scale-[0.98]'
+                        : isReveal && !isCorrect
+                          ? 'opacity-35 grayscale-[40%]'
+                          : isReveal && isCorrect
+                            ? 'ring-4 ring-white scale-[1.02]'
+                            : '';
+
+                    return (
+                      <div
+                        key={style.key}
+                        className={`relative flex items-center gap-4 rounded-2xl border-4 border-buzz-navy px-5 py-4 shadow-cartoon transition-all duration-300 ${style.bg} ${style.text} ${dimClass}`}
+                      >
+                        <span className="flex-1 text-pretty text-lg font-black leading-tight md:text-2xl">
+                          {phase === 'QUESTION_READING' ? '• • •' : formatFrenchTypography(choice)}
+                        </span>
+                        {isReveal && (
+                          <span className="rounded-xl bg-buzz-navy px-3 py-1 text-sm font-black text-white">
+                            {isCorrect ? '✓ ' : ''}
+                            {voteCount} vote{voteCount > 1 ? 's' : ''}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {(() => {
+                  const playerCount = rankedPlayers.length;
+                  const gapClass =
+                    playerCount <= 4 ? 'gap-3' : playerCount <= 6 ? 'gap-2' : 'gap-1.5';
+                  const padClass =
+                    playerCount <= 4
+                      ? 'px-4 py-2'
+                      : playerCount <= 6
+                        ? 'px-3.5 py-1.5'
+                        : 'px-3 py-1';
+                  const avatarSize = playerCount <= 4 ? 56 : playerCount <= 6 ? 46 : 38;
+                  const nameClass =
+                    playerCount <= 4
+                      ? 'text-base md:text-lg'
+                      : playerCount <= 6
+                        ? 'text-sm md:text-base'
+                        : 'text-xs md:text-sm';
+                  const scoreClass =
+                    playerCount <= 4
+                      ? 'text-lg md:text-xl'
+                      : playerCount <= 6
+                        ? 'text-base md:text-lg'
+                        : 'text-sm md:text-base';
 
                   return (
-                    <div
-                      key={style.key}
-                      className={`relative flex items-center gap-4 rounded-2xl border-4 border-buzz-navy px-5 py-4 shadow-cartoon transition-all duration-300 ${style.bg} ${style.text} ${dimClass}`}
-                    >
-                      <span className="flex-1 text-pretty text-lg font-black leading-tight md:text-2xl">
-                        {phase === 'QUESTION_READING' ? '• • •' : formatFrenchTypography(choice)}
-                      </span>
-                      {isReveal && (
-                        <span className="rounded-xl bg-buzz-navy px-3 py-1 text-sm font-black text-white">
-                          {isCorrect ? '✓ ' : ''}
-                          {voteCount} vote{voteCount > 1 ? 's' : ''}
-                        </span>
-                      )}
+                    <div className={`relative flex flex-col justify-center ${gapClass}`}>
+                      {rankedPlayers.map((player) => {
+                        const buzzerGlow =
+                          phase === 'ANSWERING' && player.hasAnswered
+                            ? 'bg-buzz-green shadow-[0_0_14px_#06D6A0]'
+                            : phase === 'REVEAL' && player.lastPointsDelta > 0
+                              ? 'bg-buzz-green shadow-[0_0_16px_#06D6A0]'
+                              : phase === 'REVEAL'
+                                ? 'bg-buzz-coral'
+                                : 'bg-white/25';
+
+                        return (
+                          <div
+                            key={player.playerId}
+                            ref={(el) => {
+                              if (el) {
+                                rankedCardElsRef.current.set(player.playerId, el);
+                              } else {
+                                rankedCardElsRef.current.delete(player.playerId);
+                              }
+                            }}
+                            className={`flex items-center justify-between gap-3 rounded-2xl border-4 border-buzz-navy bg-buzz-surface/95 shadow-cartoon ${padClass} ${
+                              player.connected ? '' : 'opacity-45 grayscale'
+                            }`}
+                          >
+                            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span
+                                  className={`h-3 w-3 shrink-0 rounded-full border border-buzz-navy transition ${buzzerGlow}`}
+                                />
+                                <span className={`truncate font-black text-white ${nameClass}`}>
+                                  {player.name}
+                                </span>
+                                {player.streak >= 2 && (
+                                  <span className="shrink-0 rounded-full border border-buzz-navy bg-buzz-yellow px-1.5 py-0.5 text-[10px] font-black leading-none text-buzz-navy">
+                                    🔥 {player.streak}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 pl-5">
+                                <span className={`font-black leading-none text-buzz-yellow ${scoreClass}`}>
+                                  {player.score}
+                                </span>
+                                {phase === 'REVEAL' && (
+                                  <span
+                                    className={`rounded-full border border-buzz-navy px-2 py-0.5 text-[11px] font-black leading-none ${
+                                      player.lastPointsDelta > 0
+                                        ? 'bg-buzz-green text-buzz-navy'
+                                        : 'bg-buzz-coral text-white'
+                                    }`}
+                                  >
+                                    {player.lastPointsDelta > 0 ? `+${player.lastPointsDelta}` : '0'}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div
+                              className="flex shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-buzz-navy p-0.5"
+                              style={{ backgroundColor: player.podiumColor }}
+                            >
+                              <CharacterAvatar
+                                avatarId={player.avatarId}
+                                pose={player.pose}
+                                effects={player.activeEffects}
+                                size={avatarSize}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   );
-                })}
+                })()}
               </div>
             </div>
           )}
@@ -1013,8 +1181,9 @@ export function TvPage() {
         )}
       </main>
 
-      {/* Rangée des pupitres joueurs (masquée dans HOME_MENU et pendant le choix du type de partie) */}
+      {/* Rangée des pupitres joueurs (masquée dans HOME_MENU, pendant les questions et pendant le choix du type de partie) */}
       {phase !== 'HOME_MENU' &&
+        phaseGroup !== 'QUESTION_STAGE' &&
         !(phase === 'LOBBY' && snapshot?.menuState.lobbyStep === 'SELECT_PRESET') && (
       <footer className="relative z-10 px-4 pb-3 pt-2 md:px-16 xl:px-24">
         {players.length > 0 ? (
