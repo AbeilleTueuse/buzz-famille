@@ -79,6 +79,13 @@ export function PlayPage() {
     setLocalChoiceIndex(null);
   }, [snapshot?.currentQuestion?.id]);
 
+  // Déverrouille les boutons si le serveur rejette la réponse
+  useEffect(() => {
+    if (connection.lastError && localChoiceIndex !== null && !me?.hasAnswered) {
+      setLocalChoiceIndex(null);
+    }
+  }, [connection.lastError, localChoiceIndex, me?.hasAnswered]);
+
   // Auto-sélectionne le premier avatar libre si celui choisi est pris
   useEffect(() => {
     if (!session && takenAvatars.has(selectedAvatarDraft)) {

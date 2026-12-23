@@ -199,6 +199,32 @@ export class GameEngine {
     return null;
   }
 
+  private resolvePlayerIdForSocket(socketId: string, sessionToken?: string): string | null {
+    const directPlayerId = this.getPlayerIdBySocket(socketId);
+    if (directPlayerId) {
+      return directPlayerId;
+    }
+
+    if (!sessionToken) {
+      return null;
+    }
+
+    const tokenPlayerId = this.tokenToPlayerId.get(sessionToken);
+    if (!tokenPlayerId) {
+      return null;
+    }
+
+    const player = this.playersById.get(tokenPlayerId);
+    if (!player) {
+      this.tokenToPlayerId.delete(sessionToken);
+      return null;
+    }
+
+    player.socketId = socketId;
+    player.connected = true;
+    return player.playerId;
+  }
+
   private clearTimers(): void {
     if (this.activeTimer) {
       clearTimeout(this.activeTimer);
@@ -424,12 +450,12 @@ export class GameEngine {
     this.onStateChange();
   }
 
-  selectAvatar(socketId: string, avatarId: string): void {
+  selectAvatar(socketId: string, avatarId: string, sessionToken?: string): void {
     if (this.phase !== 'LOBBY') {
       throw new GameEngineError('INVALID_PHASE', 'Impossible de changer de personnage en partie.');
     }
 
-    const playerId = this.getPlayerIdBySocket(socketId);
+    const playerId = this.resolvePlayerIdForSocket(socketId, sessionToken);
     if (!playerId) {
       throw new GameEngineError('NOT_JOINED', 'Vous devez rejoindre la partie d’abord.');
     }
@@ -657,12 +683,12 @@ export class GameEngine {
     this.onStateChange();
   }
 
-  submitAnswer(socketId: string, choiceIndex: number): void {
+  submitAnswer(socketId: string, choiceIndex: number, sessionToken?: string): void {
     if (this.phase !== 'ANSWERING' || this.paused) {
       throw new GameEngineError('NOT_ANSWERING', 'Impossible de répondre à ce moment.');
     }
 
-    const playerId = this.getPlayerIdBySocket(socketId);
+    const playerId = this.resolvePlayerIdForSocket(socketId, sessionToken);
     if (!playerId) {
       throw new GameEngineError('NOT_JOINED', 'Vous devez rejoindre la partie.');
     }

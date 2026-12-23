@@ -229,4 +229,36 @@ describe('GameEngine authoritative state machine', () => {
       vi.useRealTimers();
     }
   });
+
+  it('auto-rebinds a player socket mid-game when submitAnswer includes sessionToken', () => {
+    const s1 = engine.joinPlayer('sock-initial', { name: 'Maya', avatarId: 'char-4' });
+    engine.updateConfig(
+      {
+        rounds: [{ roundTypeId: 'classic', questionCount: 1, timeLimitSec: 15 }],
+        soloTestMode: true,
+        selectedCategories: [],
+      },
+      true,
+    );
+    engine.startGame(true);
+    engine.handleHostControl('skip', true); // QUESTION_READING
+    engine.handleHostControl('skip', true); // ANSWERING
+
+    const qId = engine.getSnapshot(EMPTY_CLIENTS).currentQuestion?.id as string;
+    const qRow = connection.db.select().from(questions).where(eq(questions.id, qId)).get();
+    const correctIndex = qRow?.correctIndex ?? 0;
+
+    // Simulate mobile socket drop + reconnect with a brand-new socket.id without prior reconnect event
+    engine.handleDisconnect('sock-initial');
+    expect(() => engine.submitAnswer('sock-reconnected', correctIndex)).toThrow(/rejoindre/i);
+
+    engine.submitAnswer('sock-reconnected', correctIndex, s1.sessionToken);
+    expect(engine.getPlayerIdBySocket('sock-reconnected')).toBe(s1.playerId);
+
+    engine.handleHostControl('skip', true); // REVEAL
+    const snap = engine.getSnapshot(EMPTY_CLIENTS);
+    const maya = snap.players.find((p) => p.playerId === s1.playerId);
+    expect(maya?.connected).toBe(true);
+    expect(maya?.score).toBeGreaterThanOrEqual(500);
+  });
 });

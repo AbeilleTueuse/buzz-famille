@@ -326,6 +326,7 @@ export type PlayerReconnectPayload = z.infer<typeof PlayerReconnectPayloadSchema
 
 export const PlayerSelectAvatarPayloadSchema = z.object({
   avatarId: z.string().min(1),
+  sessionToken: z.string().min(1).optional(),
 });
 export type PlayerSelectAvatarPayload = z.infer<typeof PlayerSelectAvatarPayloadSchema>;
 
@@ -345,6 +346,7 @@ export type LobbyUpdateConfigPayload = z.infer<typeof LobbyUpdateConfigPayloadSc
 
 export const PlayerAnswerPayloadSchema = z.object({
   choiceIndex: z.number().int().min(0).max(3),
+  sessionToken: z.string().min(1).optional(),
 });
 export type PlayerAnswerPayload = z.infer<typeof PlayerAnswerPayloadSchema>;
 

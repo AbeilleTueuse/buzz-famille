@@ -63,6 +63,7 @@ export interface SocketConnectionState {
 
 export function useSocketConnection(role: ClientRole): SocketConnectionState {
   const socketRef = useRef<TypedClientSocket | null>(null);
+  const sessionRef = useRef<PlayerSessionPayload | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [socketId, setSocketId] = useState<string | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
@@ -71,6 +72,10 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
   const [session, setSession] = useState<PlayerSessionPayload | null>(null);
   const [lastError, setLastError] = useState<SystemErrorPayload | null>(null);
   const [audioReplay, setAudioReplay] = useState<AudioReplayPayload | null>(null);
+
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
 
   const clearError = useCallback(() => setLastError(null), []);
 
@@ -87,12 +92,14 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
 
   const leavePlayer = useCallback(() => {
     writeStoredSessionToken(null);
+    sessionRef.current = null;
     setSession(null);
     socketRef.current?.emit(SOCKET_EVENTS.PLAYER_LEAVE);
   }, []);
 
   const selectAvatar = useCallback((avatarId: string) => {
-    socketRef.current?.emit(SOCKET_EVENTS.PLAYER_SELECT_AVATAR, { avatarId });
+    const sessionToken = sessionRef.current?.sessionToken ?? readStoredSessionToken() ?? undefined;
+    socketRef.current?.emit(SOCKET_EVENTS.PLAYER_SELECT_AVATAR, { avatarId, sessionToken });
   }, []);
 
   const updateConfig = useCallback((config: GameConfig) => {
@@ -108,7 +115,8 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
   }, []);
 
   const submitAnswer = useCallback((choiceIndex: number) => {
-    socketRef.current?.emit(SOCKET_EVENTS.PLAYER_ANSWER, { choiceIndex });
+    const sessionToken = sessionRef.current?.sessionToken ?? readStoredSessionToken() ?? undefined;
+    socketRef.current?.emit(SOCKET_EVENTS.PLAYER_ANSWER, { choiceIndex, sessionToken });
   }, []);
 
   const sendHostControl = useCallback((action: HostAction) => {
@@ -121,7 +129,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
 
   useEffect(() => {
     const socket: TypedClientSocket = io(window.location.origin, {
-      transports: ['websocket', 'polling'],
+      transports: ['polling', 'websocket'],
       autoConnect: true,
     });
     socketRef.current = socket;
@@ -133,7 +141,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
       socket.emit(SOCKET_EVENTS.SYSTEM_PING, { clientSentAt: Date.now() });
 
       if (role === 'player') {
-        const storedToken = readStoredSessionToken();
+        const storedToken = sessionRef.current?.sessionToken ?? readStoredSessionToken();
         if (storedToken) {
           socket.emit(SOCKET_EVENTS.PLAYER_RECONNECT, { sessionToken: storedToken });
         }
@@ -160,6 +168,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     };
 
     const onPlayerSession = (payload: PlayerSessionPayload): void => {
+      sessionRef.current = payload;
       setSession(payload);
       setLastError(null);
       if (role === 'player') {
@@ -170,6 +179,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     const onSystemError = (payload: SystemErrorPayload): void => {
       if (payload.code === 'INVALID_SESSION' || payload.code === 'RECONNECT_FAILED') {
         writeStoredSessionToken(null);
+        sessionRef.current = null;
         setSession(null);
         return;
       }
@@ -209,6 +219,23 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
       socketRef.current = null;
     };
   }, [role]);
+
+  // Auto-réparation côté joueur si le serveur marque le socket déconnecté ou a redémarré
+  useEffect(() => {
+    if (role !== 'player' || status !== 'connected' || !session || !gameState) {
+      return;
+    }
+    const me = gameState.players.find((p) => p.playerId === session.playerId);
+    if (me && !me.connected) {
+      socketRef.current?.emit(SOCKET_EVENTS.PLAYER_RECONNECT, {
+        sessionToken: session.sessionToken,
+      });
+    } else if (!me && gameState.phase === 'LOBBY') {
+      writeStoredSessionToken(null);
+      sessionRef.current = null;
+      setSession(null);
+    }
+  }, [role, status, session, gameState]);
 
   return {
     status,

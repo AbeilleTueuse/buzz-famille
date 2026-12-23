@@ -124,17 +124,22 @@ export async function createServerApp(
   };
 
   const emitSocketError = (
-    socket: { emit: (event: typeof SOCKET_EVENTS.SYSTEM_ERROR, payload: { code: string; message: string }) => void },
+    socket: {
+      id: string;
+      emit: (event: typeof SOCKET_EVENTS.SYSTEM_ERROR, payload: { code: string; message: string }) => void;
+    },
     error: unknown,
     fallbackCode: string,
   ): void => {
     if (error instanceof GameEngineError) {
+      app.log.warn({ socketId: socket.id, code: error.code }, error.message);
       socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
         code: error.code,
         message: error.message,
       });
       return;
     }
+    app.log.error({ socketId: socket.id, err: error }, 'Erreur Socket.IO inattendue');
     socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
       code: fallbackCode,
       message: error instanceof Error ? error.message : 'Erreur inattendue.',
@@ -244,7 +249,15 @@ export async function createServerApp(
       }
 
       try {
-        gameEngine.selectAvatar(socket.id, parsed.data.avatarId);
+        const token = parsed.data.sessionToken ?? socket.data.sessionToken;
+        gameEngine.selectAvatar(socket.id, parsed.data.avatarId, token);
+        const boundPlayerId = gameEngine.getPlayerIdBySocket(socket.id);
+        if (boundPlayerId) {
+          socket.data.playerId = boundPlayerId;
+        }
+        if (token) {
+          socket.data.sessionToken = token;
+        }
       } catch (error) {
         emitSocketError(socket, error, 'SELECT_AVATAR_FAILED');
       }
@@ -294,7 +307,15 @@ export async function createServerApp(
       }
 
       try {
-        gameEngine.submitAnswer(socket.id, parsed.data.choiceIndex);
+        const token = parsed.data.sessionToken ?? socket.data.sessionToken;
+        gameEngine.submitAnswer(socket.id, parsed.data.choiceIndex, token);
+        const boundPlayerId = gameEngine.getPlayerIdBySocket(socket.id);
+        if (boundPlayerId) {
+          socket.data.playerId = boundPlayerId;
+        }
+        if (token) {
+          socket.data.sessionToken = token;
+        }
       } catch (error) {
         emitSocketError(socket, error, 'ANSWER_FAILED');
       }
