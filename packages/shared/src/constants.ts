@@ -25,12 +25,17 @@ export const LOBBY_MENU_ITEMS = ['start'] as const;
 
 export const GAME_PRESET_IDS = ['quick', 'classic', 'marathon', 'solo'] as const;
 
+export interface PresetRoundSpec {
+  roundTypeId: (typeof ROUND_TYPE_IDS)[number];
+  questionCount: number;
+  timeLimitSec: number;
+}
+
 export interface GamePresetDescriptor {
   id: (typeof GAME_PRESET_IDS)[number];
   label: string;
   detail: string;
-  questionCount: number;
-  timeLimitSec: number;
+  rounds: readonly PresetRoundSpec[];
   soloTestMode: boolean;
 }
 
@@ -38,33 +43,36 @@ export const GAME_PRESETS: readonly GamePresetDescriptor[] = [
   {
     id: 'quick',
     label: 'Partie rapide',
-    detail: '5 questions · 15 s',
-    questionCount: 5,
-    timeLimitSec: 15,
+    detail: '1 manche · 8 questions',
+    rounds: [{ roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 }],
     soloTestMode: false,
   },
   {
     id: 'classic',
     label: 'Partie classique',
-    detail: '10 questions · 15 s',
-    questionCount: 10,
-    timeLimitSec: 15,
+    detail: '2 manches · 13 questions',
+    rounds: [
+      { roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 },
+      { roundTypeId: 'classic', questionCount: 5, timeLimitSec: 15 },
+    ],
     soloTestMode: false,
   },
   {
     id: 'marathon',
     label: 'Grand quiz',
-    detail: '15 questions · 20 s',
-    questionCount: 15,
-    timeLimitSec: 20,
+    detail: '3 manches · 24 questions',
+    rounds: [
+      { roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 },
+      { roundTypeId: 'classic', questionCount: 8, timeLimitSec: 15 },
+      { roundTypeId: 'classic', questionCount: 8, timeLimitSec: 20 },
+    ],
     soloTestMode: false,
   },
   {
     id: 'solo',
     label: 'Mode solo',
-    detail: '5 questions · 15 s',
-    questionCount: 5,
-    timeLimitSec: 15,
+    detail: '1 manche · 8 questions',
+    rounds: [{ roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 }],
     soloTestMode: true,
   },
 ];
@@ -93,6 +101,7 @@ export const DEFAULT_APP_SETTINGS = {
 } as const;
 
 export const ROUND_TYPE_IDS = [
+  'point-builder',
   'classic',
   'speed-buzzer',
   'pie-fight',

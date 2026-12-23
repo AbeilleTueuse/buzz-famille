@@ -1,8 +1,75 @@
+import { GAME_PRESETS } from '@buzz/shared';
 import { describe, expect, it } from 'vitest';
 import { createDefaultRoundRegistry, RoundRegistry } from '../rounds/registry.js';
 import type { RoundPlugin } from '../rounds/types.js';
 
 describe('RoundRegistry', () => {
+  it('registers point-builder (Accumul\' points) first with fixed 250 points and 8 questions / 15s', () => {
+    const registry = createDefaultRoundRegistry();
+
+    expect(registry.has('point-builder')).toBe(true);
+    expect(registry.listIds()[0]).toBe('point-builder');
+
+    const pointBuilder = registry.get('point-builder');
+    expect(pointBuilder).toBeDefined();
+    expect(pointBuilder?.definition.name).toBe("Accumul' points");
+    expect(pointBuilder?.definition.defaultQuestionCount).toBe(8);
+    expect(pointBuilder?.definition.defaultTimeLimitSec).toBe(15);
+
+    const context = {
+      gameId: 'g-1',
+      roundIndex: 0,
+      questionIndex: 0,
+      players: [],
+      currentQuestion: null,
+    };
+
+    const fastCorrect = pointBuilder?.onAnswer(context, {
+      playerId: 'p-1',
+      choiceIndex: 1,
+      responseTimeMs: 100,
+      timeLimitMs: 15000,
+      currentStreak: 0,
+      isCorrect: true,
+    });
+    expect(fastCorrect?.pointsDelta).toBe(250);
+    expect(fastCorrect?.streakBonus).toBe(0);
+    expect(fastCorrect?.newStreak).toBe(1);
+    expect(fastCorrect?.triggersActionPhase).toBe(false);
+
+    const slowStreakCorrect = pointBuilder?.onAnswer(context, {
+      playerId: 'p-1',
+      choiceIndex: 1,
+      responseTimeMs: 14900,
+      timeLimitMs: 15000,
+      currentStreak: 4,
+      isCorrect: true,
+    });
+    expect(slowStreakCorrect?.pointsDelta).toBe(250);
+    expect(slowStreakCorrect?.streakBonus).toBe(0);
+    expect(slowStreakCorrect?.newStreak).toBe(5);
+
+    const wrongOutcome = pointBuilder?.onAnswer(context, {
+      playerId: 'p-1',
+      choiceIndex: 0,
+      responseTimeMs: 500,
+      timeLimitMs: 15000,
+      currentStreak: 4,
+      isCorrect: false,
+    });
+    expect(wrongOutcome?.pointsDelta).toBe(0);
+    expect(wrongOutcome?.streakBonus).toBe(0);
+    expect(wrongOutcome?.newStreak).toBe(0);
+
+    for (const preset of GAME_PRESETS) {
+      expect(preset.rounds[0]).toEqual({
+        roundTypeId: 'point-builder',
+        questionCount: 8,
+        timeLimitSec: 15,
+      });
+    }
+  });
+
   it('registers the classic round by default and computes 500..1000 speed + streak scoring', () => {
     const registry = createDefaultRoundRegistry();
 

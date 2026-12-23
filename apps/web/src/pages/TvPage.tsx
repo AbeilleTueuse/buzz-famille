@@ -691,18 +691,8 @@ export function TvPage() {
             GAME_PRESETS.find((preset) => preset.id === selectedPresetId) ?? GAME_PRESETS[0];
 
           const selectPreset = (preset: GamePresetDescriptor): void => {
-            const firstRoundId =
-              snapshot.config.rounds[0]?.roundTypeId ??
-              snapshot.availableRounds[0]?.id ??
-              'classic';
             connection.updateConfig({
-              rounds: [
-                {
-                  roundTypeId: firstRoundId,
-                  questionCount: preset.questionCount,
-                  timeLimitSec: preset.timeLimitSec,
-                },
-              ],
+              rounds: preset.rounds.map((round) => ({ ...round })),
               soloTestMode: preset.soloTestMode,
               selectedCategories: snapshot.config.selectedCategories,
             });

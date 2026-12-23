@@ -196,7 +196,12 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
     vi.advanceTimersByTime(150);
     expect(engine.navigateMenu('ok', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
     expect(engine.getSnapshot(CLIENTS).menuState.selectedPresetId).toBe('classic');
-    expect(engine.getSnapshot(CLIENTS).config.rounds[0]?.questionCount).toBe(10);
+    expect(engine.getSnapshot(CLIENTS).config.rounds).toHaveLength(2);
+    expect(engine.getSnapshot(CLIENTS).config.rounds[0]).toEqual({
+      roundTypeId: 'point-builder',
+      questionCount: 8,
+      timeLimitSec: 15,
+    });
     expect(engine.getSnapshot(CLIENTS).menuState.lobbyStep).toBe('SEATING');
 
     // Now non-host Bob joins podium via dedicated toggleLobbySeat (duplicate avatar allowed)
