@@ -1,5 +1,6 @@
 import { formatFrenchTypography, type GamePhase } from '@buzz/shared';
 import { CharacterAvatar } from './CharacterAvatar';
+import { RemoteControllerFrame } from './RemoteControllerView';
 
 interface JoinPodiumViewProps {
   avatarId: string;
@@ -9,36 +10,30 @@ interface JoinPodiumViewProps {
 
 export function JoinPodiumView({ avatarId, onJoin, onBack }: JoinPodiumViewProps) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-between gap-4 py-3 text-center">
-      <div className="flex flex-1 flex-col items-center justify-center w-full">
-        <button
-          type="button"
-          onClick={() => {
-            navigator.vibrate?.(25);
-            onJoin();
-          }}
-          className="flex w-full flex-col items-center justify-center gap-3 rounded-3xl border-4 border-buzz-navy bg-buzz-green px-6 py-10 text-buzz-navy ring-2 ring-inset ring-white/35 shadow-cartoon transition active:translate-y-1"
-        >
-          <CharacterAvatar avatarId={avatarId} pose="happy" size={96} />
-          <span className="text-2xl font-black uppercase leading-tight">
-            {formatFrenchTypography('Monter sur le plateau')}
-          </span>
-        </button>
-      </div>
-
-      {onBack && (
-        <button
-          type="button"
-          onClick={() => {
-            navigator.vibrate?.(15);
-            onBack();
-          }}
-          className="mb-5 w-3/4 max-w-[14.5rem] shrink-0 rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3 text-base font-black uppercase text-white shadow-cartoon transition active:translate-y-0.5"
-        >
-          Retour
-        </button>
-      )}
-    </div>
+    <RemoteControllerFrame
+      backDisabled={!onBack}
+      onBack={() => {
+        if (!onBack) {
+          return;
+        }
+        navigator.vibrate?.(15);
+        onBack();
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          navigator.vibrate?.(25);
+          onJoin();
+        }}
+        className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-3xl border-4 border-buzz-navy bg-buzz-green p-4 text-center text-buzz-navy ring-2 ring-inset ring-white/35 shadow-cartoon transition active:translate-y-0.5"
+      >
+        <CharacterAvatar avatarId={avatarId} pose="happy" size={88} />
+        <span className="text-pretty text-xl font-black uppercase leading-tight sm:text-2xl">
+          {formatFrenchTypography('Monter sur le plateau')}
+        </span>
+      </button>
+    </RemoteControllerFrame>
   );
 }
 
