@@ -167,7 +167,9 @@ export function PlayPage() {
             ? 'Paramètres'
             : 'Accueil'
       : phase === 'LOBBY'
-        ? 'Salon'
+        ? snapshot?.menuState.lobbyStep === 'SELECT_PRESET'
+          ? 'Type de partie'
+          : 'Salon'
         : phase === 'PODIUM_FINAL'
           ? 'Podium'
           : 'En jeu';
@@ -364,7 +366,10 @@ export function PlayPage() {
       ) : isRemoteMode ? (
         /* MODE 1 : MANETTE (Hôte unique), BOUTON UNIFIÉ (LOBBY non assis), ou ATTENTE (Non-hôtes) */
         <section className="flex min-h-0 flex-1 flex-col rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-4 shadow-cartoon">
-          {phase === 'LOBBY' && !snapshot.menuState.qrModalOpen && !me ? (
+          {phase === 'LOBBY' &&
+          snapshot.menuState.lobbyStep === 'SEATING' &&
+          !snapshot.menuState.qrModalOpen &&
+          !me ? (
             <JoinPodiumView
               avatarId={myController?.avatarId ?? 'char-1'}
               onJoin={() => connection.toggleLobbySeat(true)}

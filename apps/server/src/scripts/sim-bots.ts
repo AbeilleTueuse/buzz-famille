@@ -133,7 +133,14 @@ async function run(): Promise<void> {
     });
     await new Promise((r) => setTimeout(r, 180));
 
-    // L'hôte monte via OK (télécommande) ; les non-hôtes montent via LOBBY_TOGGLE_SEAT
+    // Étape 1 du LOBBY : l'hôte choisit le type de partie (SELECT_PRESET -> SEATING)
+    hostBot.socket.emit(SOCKET_EVENTS.MENU_NAVIGATE, {
+      direction: 'ok',
+      deviceId: hostBot.deviceId,
+    });
+    await new Promise((r) => setTimeout(r, 180));
+
+    // Étape 2 du LOBBY : l'hôte monte via OK ; les non-hôtes montent via LOBBY_TOGGLE_SEAT
     for (let i = 0; i < bots.length; i += 1) {
       const bot = bots[i];
       if (!bot) continue;

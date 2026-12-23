@@ -18,14 +18,9 @@ export const MENU_VIEWS = ['HOME', 'FAMILY', 'TROPHIES', 'SETTINGS'] as const;
 
 export const HOME_MENU_ITEMS = ['play', 'family', 'trophies', 'pair', 'settings'] as const;
 
-export const LOBBY_MENU_ITEMS = [
-  'preset-quick',
-  'preset-classic',
-  'preset-marathon',
-  'preset-solo',
-  'start',
-  'leaveSeat',
-] as const;
+export const LOBBY_STEPS = ['SELECT_PRESET', 'SEATING'] as const;
+
+export const LOBBY_MENU_ITEMS = ['start', 'leaveSeat'] as const;
 
 export const GAME_PRESET_IDS = ['quick', 'classic', 'marathon', 'solo'] as const;
 

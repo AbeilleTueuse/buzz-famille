@@ -121,6 +121,7 @@ describe('@buzz/shared schemas', () => {
       menuState: {
         activeView: 'HOME',
         focusIndex: 0,
+        lobbyStep: 'SELECT_PRESET',
         lobbyFocusIndex: 0,
         selectedPresetId: 'quick',
         qrModalOpen: true,

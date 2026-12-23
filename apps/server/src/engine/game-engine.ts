@@ -238,6 +238,7 @@ export class GameEngine {
     this.menuState = {
       activeView: 'HOME',
       focusIndex: 0,
+      lobbyStep: 'SELECT_PRESET',
       lobbyFocusIndex: 0,
       selectedPresetId: 'quick',
       qrModalOpen: this.settings.autoOpenQrOnLaunch,
@@ -577,6 +578,7 @@ export class GameEngine {
     this.clearQrGraceTimer();
     this.phase = 'LOBBY';
     this.menuState.qrModalOpen = false;
+    this.menuState.lobbyStep = 'SELECT_PRESET';
     this.menuState.lobbyFocusIndex = 0;
     this.onStateChange();
   }
@@ -610,6 +612,7 @@ export class GameEngine {
     this.reigningChampion = getReigningChampion(this.db);
     this.menuState.activeView = 'HOME';
     this.menuState.focusIndex = 0;
+    this.menuState.lobbyStep = 'SELECT_PRESET';
     this.menuState.lobbyFocusIndex = 0;
     this.menuState.qrModalOpen = false;
     this.onStateChange();
@@ -681,6 +684,16 @@ export class GameEngine {
     return match?.id ?? null;
   }
 
+  private returnToLobbyPresetSelection(): void {
+    this.playersById.clear();
+    this.tokenToPlayerId.clear();
+    this.hostPlayerId = null;
+    this.menuState.lobbyStep = 'SELECT_PRESET';
+    const currentIdx = GAME_PRESETS.findIndex((p) => p.id === this.menuState.selectedPresetId);
+    this.menuState.lobbyFocusIndex = currentIdx >= 0 ? currentIdx : 0;
+    this.onStateChange();
+  }
+
   private applyPreset(presetId: GamePresetId): void {
     const preset = GAME_PRESETS.find((item) => item.id === presetId);
     if (!preset) {
@@ -700,6 +713,8 @@ export class GameEngine {
       selectedCategories: this.config.selectedCategories,
     };
     this.menuState.selectedPresetId = preset.id;
+    this.menuState.lobbyStep = 'SEATING';
+    this.menuState.lobbyFocusIndex = 0;
     this.onStateChange();
   }
 
@@ -757,8 +772,42 @@ export class GameEngine {
       return false;
     }
 
-    // LOBBY 100% piloté sur la TV à la manette (comportement en 2 temps)
+    // LOBBY en 2 étapes : 1) SELECT_PRESET (choix du type de partie), 2) SEATING (montée sur le plateau)
     if (this.phase === 'LOBBY') {
+      if (this.menuState.lobbyStep === 'SELECT_PRESET') {
+        if (direction === 'back') {
+          this.returnToHomeMenu(actor);
+          return true;
+        }
+        const presetCount = GAME_PRESETS.length;
+        if (direction === 'up' || direction === 'left') {
+          this.menuState.lobbyFocusIndex = this.clampCycle(
+            this.menuState.lobbyFocusIndex,
+            -1,
+            presetCount,
+          );
+          this.onStateChange();
+          return true;
+        }
+        if (direction === 'down' || direction === 'right') {
+          this.menuState.lobbyFocusIndex = this.clampCycle(
+            this.menuState.lobbyFocusIndex,
+            1,
+            presetCount,
+          );
+          this.onStateChange();
+          return true;
+        }
+        if (direction === 'ok') {
+          const preset = GAME_PRESETS[this.menuState.lobbyFocusIndex] ?? GAME_PRESETS[0];
+          if (preset) {
+            this.applyPreset(preset.id);
+            return true;
+          }
+        }
+        return false;
+      }
+
       if (!actor?.isTv) {
         if (!actorCtrl || actorCtrl.status !== 'ready' || !actorCtrl.playerId) {
           return false;
@@ -773,8 +822,8 @@ export class GameEngine {
             onPlayerSeated?.(session);
             return true;
           }
-          if (direction === 'back' && this.playersById.size === 0) {
-            this.returnToHomeMenu(actor);
+          if (direction === 'back') {
+            this.returnToLobbyPresetSelection();
             return true;
           }
           return false;
@@ -783,7 +832,7 @@ export class GameEngine {
 
       const totalLobbyRows = LOBBY_MENU_ITEMS.length;
       if (direction === 'back') {
-        this.returnToHomeMenu(actor);
+        this.returnToLobbyPresetSelection();
         return true;
       }
       if (direction === 'up' || direction === 'left') {
@@ -807,22 +856,6 @@ export class GameEngine {
 
       const focusedItem = LOBBY_MENU_ITEMS[this.menuState.lobbyFocusIndex] ?? 'start';
       if (direction === 'ok') {
-        if (focusedItem === 'preset-quick') {
-          this.applyPreset('quick');
-          return true;
-        }
-        if (focusedItem === 'preset-classic') {
-          this.applyPreset('classic');
-          return true;
-        }
-        if (focusedItem === 'preset-marathon') {
-          this.applyPreset('marathon');
-          return true;
-        }
-        if (focusedItem === 'preset-solo') {
-          this.applyPreset('solo');
-          return true;
-        }
         if (focusedItem === 'start') {
           this.startGame(true);
           return true;
@@ -1144,6 +1177,13 @@ export class GameEngine {
       );
     }
 
+    if (this.menuState.lobbyStep !== 'SEATING') {
+      throw new GameEngineError(
+        'PRESET_NOT_SELECTED',
+        'L’hôte choisit d’abord le type de partie.',
+      );
+    }
+
     const devId = payload.deviceId ?? this.socketToDeviceId.get(socketId);
     const ctrl = devId ? this.controllersByDeviceId.get(devId) : undefined;
     if (!ctrl || ctrl.status !== 'ready' || !ctrl.playerId) {
@@ -1451,8 +1491,13 @@ export class GameEngine {
       }
     }
 
+    const matchedPreset = this.detectPresetId(config);
     this.config = config;
-    this.menuState.selectedPresetId = this.detectPresetId(config);
+    this.menuState.selectedPresetId = matchedPreset;
+    if (this.menuState.lobbyStep === 'SELECT_PRESET' && matchedPreset !== null) {
+      this.menuState.lobbyStep = 'SEATING';
+      this.menuState.lobbyFocusIndex = 0;
+    }
     this.onStateChange();
   }
 
@@ -2030,6 +2075,7 @@ export class GameEngine {
       player.lastResult = 'none';
     }
 
+    this.menuState.lobbyStep = this.playersById.size > 0 ? 'SEATING' : 'SELECT_PRESET';
     this.ensureHost();
     this.onStateChange();
   }

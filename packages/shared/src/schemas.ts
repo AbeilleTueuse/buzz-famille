@@ -10,6 +10,7 @@ import {
   HOST_ACTIONS,
   HOME_MENU_ITEMS,
   LOBBY_MENU_ITEMS,
+  LOBBY_STEPS,
   MAX_PLAYERS,
   MENU_NAV_DIRECTIONS,
   MENU_VIEWS,
@@ -31,6 +32,9 @@ export type HomeMenuItem = z.infer<typeof HomeMenuItemSchema>;
 
 export const LobbyMenuItemSchema = z.enum(LOBBY_MENU_ITEMS);
 export type LobbyMenuItem = z.infer<typeof LobbyMenuItemSchema>;
+
+export const LobbyStepSchema = z.enum(LOBBY_STEPS);
+export type LobbyStep = z.infer<typeof LobbyStepSchema>;
 
 export const ControllerStatusSchema = z.enum(CONTROLLER_STATUSES);
 export type ControllerStatus = z.infer<typeof ControllerStatusSchema>;
@@ -77,6 +81,7 @@ export type ReigningChampion = z.infer<typeof ReigningChampionSchema>;
 export const MenuStateSchema = z.object({
   activeView: MenuViewSchema,
   focusIndex: z.number().int().min(0),
+  lobbyStep: LobbyStepSchema,
   lobbyFocusIndex: z.number().int().min(0),
   selectedPresetId: GamePresetIdSchema.nullable(),
   qrModalOpen: z.boolean(),

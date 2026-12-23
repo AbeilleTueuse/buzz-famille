@@ -557,12 +557,11 @@ export function TvPage() {
         )}
 
         {phase === 'LOBBY' && snapshot && (() => {
-          const seatedIds = new Set(players.map((p) => p.playerId));
-          const waitingControllers = readyControllers.filter(
-            (c) => c.playerId && !seatedIds.has(c.playerId),
-          );
+          const lobbyStep = snapshot.menuState.lobbyStep;
           const lobbyFocus = snapshot.menuState.lobbyFocusIndex;
           const selectedPresetId = snapshot.menuState.selectedPresetId;
+          const activePreset =
+            GAME_PRESETS.find((preset) => preset.id === selectedPresetId) ?? GAME_PRESETS[0];
 
           const selectPreset = (preset: GamePresetDescriptor): void => {
             const firstRoundId =
@@ -582,12 +581,57 @@ export function TvPage() {
             });
           };
 
+          if (lobbyStep === 'SELECT_PRESET') {
+            return (
+              <div className="tv-phase-card flex w-full max-w-4xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
+                <h1 className="cartoon-outline text-center text-4xl font-black text-white">
+                  Type de <span className="text-buzz-yellow">partie</span>
+                </h1>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {GAME_PRESETS.map((preset, idx) => {
+                    const focused = lobbyFocus === idx;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => selectPreset(preset)}
+                        className={`flex flex-col items-start gap-1 rounded-2xl border-4 px-6 py-5 text-left shadow-cartoon transition ${
+                          focused
+                            ? 'scale-[1.03] border-buzz-yellow bg-buzz-yellow/20 ring-2 ring-white'
+                            : 'border-buzz-navy bg-black/25 hover:bg-white/10'
+                        }`}
+                      >
+                        <span className="text-2xl font-black text-white">{preset.label}</span>
+                        <span className="text-sm font-bold text-buzz-yellow">
+                          {formatFrenchTypography(preset.detail)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          }
+
+          const seatedIds = new Set(players.map((p) => p.playerId));
+          const waitingControllers = readyControllers.filter(
+            (c) => c.playerId && !seatedIds.has(c.playerId),
+          );
+
           return (
             <div className="tv-phase-card flex w-full max-w-5xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="cartoon-outline text-4xl font-black text-white">
-                  Salon de <span className="text-buzz-yellow">partie</span>
-                </h1>
+                <div>
+                  <h1 className="cartoon-outline text-4xl font-black text-white">
+                    Salon de <span className="text-buzz-yellow">partie</span>
+                  </h1>
+                  {activePreset && (
+                    <span className="mt-1 inline-block rounded-full bg-buzz-cyan/20 px-3 py-0.5 text-xs font-black uppercase text-buzz-cyan">
+                      {formatFrenchTypography(`${activePreset.label} · ${activePreset.detail}`)}
+                    </span>
+                  )}
+                </div>
                 <span className="rounded-xl border-2 border-white/15 bg-black/30 px-3 py-1 text-sm font-black text-buzz-cyan">
                   {players.length} / 8 joueurs
                 </span>
@@ -613,47 +657,13 @@ export function TvPage() {
                 </div>
               )}
 
-              {/* Sélection simple d'un type de partie prédéfini */}
-              <div className="grid gap-3 sm:grid-cols-2">
-                {GAME_PRESETS.map((preset, idx) => {
-                  const focused = lobbyFocus === idx;
-                  const active = selectedPresetId === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => selectPreset(preset)}
-                      className={`flex flex-col items-start gap-1 rounded-2xl border-4 px-5 py-4 text-left shadow-cartoon transition ${
-                        focused
-                          ? 'scale-[1.02] border-buzz-yellow bg-buzz-yellow/20 ring-2 ring-white'
-                          : active
-                            ? 'border-buzz-cyan bg-buzz-cyan/15'
-                            : 'border-buzz-navy bg-black/25 hover:bg-white/10'
-                      }`}
-                    >
-                      <div className="flex w-full items-center justify-between gap-2">
-                        <span className="text-xl font-black text-white">{preset.label}</span>
-                        {active && (
-                          <span className="rounded-full bg-buzz-cyan px-2.5 py-0.5 text-[10px] font-black uppercase text-buzz-navy">
-                            Actif
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-sm font-bold text-buzz-yellow">
-                        {formatFrenchTypography(preset.detail)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
               <div className="grid gap-3 sm:grid-cols-2">
                 <button
                   type="button"
                   disabled={!canStartFromTv}
                   onClick={connection.startGame}
                   className={`rounded-2xl border-4 border-buzz-navy px-5 py-3.5 text-center text-lg font-black uppercase shadow-cartoon transition ${
-                    lobbyFocus === 4
+                    lobbyFocus === 0
                       ? 'scale-[1.02] bg-buzz-green text-buzz-navy ring-4 ring-white'
                       : canStartFromTv
                         ? 'bg-buzz-green/90 text-buzz-navy hover:brightness-110'
@@ -665,7 +675,7 @@ export function TvPage() {
 
                 <div
                   className={`rounded-2xl border-4 border-buzz-navy px-5 py-3.5 text-center text-base font-black uppercase shadow-cartoon transition ${
-                    lobbyFocus === 5
+                    lobbyFocus === 1
                       ? 'scale-[1.02] bg-buzz-coral text-white ring-4 ring-white'
                       : 'bg-white/10 text-white'
                   }`}
@@ -896,8 +906,9 @@ export function TvPage() {
         )}
       </main>
 
-      {/* Rangée des pupitres joueurs (masquée dans HOME_MENU) */}
-      {phase !== 'HOME_MENU' && (
+      {/* Rangée des pupitres joueurs (masquée dans HOME_MENU et pendant le choix du type de partie) */}
+      {phase !== 'HOME_MENU' &&
+        !(phase === 'LOBBY' && snapshot?.menuState.lobbyStep === 'SELECT_PRESET') && (
       <footer className="relative z-10 px-4 pb-3 pt-2 md:px-16 xl:px-24">
         {players.length > 0 ? (
           <div className={`grid gap-2.5 md:gap-3 ${gridColsClass}`}>
