@@ -35,6 +35,7 @@ import {
   type Question,
   type QuestionReveal,
   type ReigningChampion,
+  type ThemeSelection,
 } from '@buzz/shared';
 import type Database from 'better-sqlite3';
 import { persistCompletedGame, type CompletedRoundEventRecord } from '../db/games.js';
@@ -46,7 +47,9 @@ import {
   getPlayerById,
   getReigningChampion,
   listPlayers,
+  pickRandomThemeCategories,
   selectQuestionsForMatch,
+  selectQuestionsForRoundTheme,
   updatePlayerAvatar,
 } from '../db/players.js';
 import { getAppSettings, updateAppSettings } from '../db/settings.js';
@@ -55,6 +58,8 @@ import type { RoundRuntimeContext } from '../rounds/types.js';
 
 export interface GameEngineTimings {
   roundIntroMs: number;
+  themeSelectMs: number;
+  themePickedDelayMs: number;
   questionReadingMinMs: number;
   questionReadingMaxMs: number;
   readingMsPerChar: number;
@@ -70,6 +75,8 @@ export interface GameEngineTimings {
 
 const DEFAULT_TIMINGS: GameEngineTimings = {
   roundIntroMs: 3200,
+  themeSelectMs: 12000,
+  themePickedDelayMs: 1200,
   questionReadingMinMs: 2500,
   questionReadingMaxMs: 7500,
   readingMsPerChar: 42,
@@ -103,7 +110,7 @@ export interface MenuActorContext {
   isTv?: boolean;
 }
 
-const SETTINGS_ROW_COUNT = 6; // 0: autoOpenQr, 1: hostVol, 2: musicVol, 3: sfxVol, 4: muted, 5: back
+const SETTINGS_ROW_COUNT = 5; // 0: autoOpenQr, 1: hostVol, 2: musicVol, 3: sfxVol, 4: muted
 
 interface InternalPlayerState {
   playerId: string;
@@ -197,6 +204,11 @@ export class GameEngine {
   private pendingAnswers = new Map<string, PendingAnswer>();
   private currentReveal: QuestionReveal | null = null;
   private awards: GameAward[] = [];
+  private themeSelection: ThemeSelection | null = null;
+  private currentRoundTheme: string | null = null;
+  private usedThemesInMatch: string[] = [];
+  private themeChooserHistory: string[] = [];
+  private usedQuestionIdsInMatch = new Set<string>();
 
   private paused = false;
   private pausedBy: string | null = null;
@@ -298,6 +310,7 @@ export class GameEngine {
   isActiveMatchPhase(): boolean {
     return (
       this.phase === 'ROUND_INTRO' ||
+      this.phase === 'THEME_SELECT' ||
       this.phase === 'QUESTION_READING' ||
       this.phase === 'ANSWERING' ||
       this.phase === 'REVEAL' ||
@@ -643,6 +656,11 @@ export class GameEngine {
     this.pendingAnswers.clear();
     this.currentReveal = null;
     this.awards = [];
+    this.themeSelection = null;
+    this.currentRoundTheme = null;
+    this.usedThemesInMatch = [];
+    this.themeChooserHistory = [];
+    this.usedQuestionIdsInMatch.clear();
     this.paused = false;
     this.pausedBy = null;
     this.remainingMsWhenPaused = null;
@@ -777,14 +795,9 @@ export class GameEngine {
 
     const actorCtrl = this.resolveActorController(actor);
 
-    // Si le modal QR est ouvert : fermeture explicite uniquement (dès >= 1 manette ready ou action TV)
+    // Si le modal QR est ouvert : fermeture par bouton Retour uniquement (dès >= 1 manette ready ou TV)
     if (this.menuState.qrModalOpen) {
-      if (direction === 'back') {
-        this.menuState.qrModalOpen = false;
-        this.onStateChange();
-        return true;
-      }
-      if (direction === 'ok' && (this.getReadyControllersCount() > 0 || actor?.isTv)) {
+      if (direction === 'back' && (this.getReadyControllersCount() > 0 || actor?.isTv)) {
         this.menuState.qrModalOpen = false;
         this.onStateChange();
         return true;
@@ -947,16 +960,6 @@ export class GameEngine {
         }
       }
       if (direction === 'ok') {
-        if (this.menuState.focusIndex === 5) {
-          this.menuState.activeView = 'HOME';
-          this.menuState.focusIndex = HOME_MENU_ITEMS.indexOf('settings');
-          this.onStateChange();
-          return true;
-        }
-        if (this.menuState.focusIndex === 0 || this.menuState.focusIndex === 4) {
-          this.adjustSettingByRow(this.menuState.focusIndex, 1, actor);
-          return true;
-        }
         this.adjustSettingByRow(this.menuState.focusIndex, 1, actor);
         return true;
       }
@@ -965,7 +968,7 @@ export class GameEngine {
 
     if (view === 'FAMILY') {
       const profiles = listPlayers(this.db);
-      const totalRows = profiles.length + 1; // 0..N-1: profils, N: Retour
+      const totalRows = Math.max(1, profiles.length);
       if (direction === 'back') {
         this.menuState.activeView = 'HOME';
         this.menuState.focusIndex = HOME_MENU_ITEMS.indexOf('family');
@@ -998,19 +1001,13 @@ export class GameEngine {
           return true;
         }
       }
-      if (direction === 'ok' && this.menuState.focusIndex === profiles.length) {
-        this.menuState.activeView = 'HOME';
-        this.menuState.focusIndex = HOME_MENU_ITEMS.indexOf('family');
-        this.onStateChange();
-        return true;
-      }
       return false;
     }
 
     if (view === 'TROPHIES') {
       const lb = getLeaderboard(this.db);
       const count = Math.max(1, lb.length);
-      if (direction === 'back' || direction === 'ok') {
+      if (direction === 'back') {
         this.menuState.activeView = 'HOME';
         this.menuState.focusIndex = HOME_MENU_ITEMS.indexOf('trophies');
         this.onStateChange();
@@ -1535,30 +1532,14 @@ export class GameEngine {
       );
     }
 
-    const totalQuestionsNeeded = this.config.rounds.reduce(
-      (sum, round) => sum + round.questionCount,
-      0,
-    );
-    const pool = selectQuestionsForMatch(
-      this.db,
-      totalQuestionsNeeded,
-      this.config.selectedCategories,
-    );
+    const hasAnyQuestions =
+      selectQuestionsForMatch(this.db, 1, this.config.selectedCategories).length > 0;
 
-    if (pool.length === 0) {
+    if (!hasAnyQuestions) {
       throw new GameEngineError('NO_QUESTIONS', 'Aucune question disponible en base SQLite.');
     }
 
-    this.roundQuestions = [];
-    let cursor = 0;
-    for (const round of this.config.rounds) {
-      const slice = pool.slice(cursor, cursor + round.questionCount);
-      cursor += slice.length;
-      if (slice.length > 0) {
-        this.roundQuestions.push(slice);
-      }
-    }
-
+    this.roundQuestions = this.config.rounds.map(() => []);
     this.gameId = crypto.randomUUID();
     this.gameCode = generateGameCode();
     this.gameStartedAt = new Date().toISOString();
@@ -1570,6 +1551,11 @@ export class GameEngine {
     this.pendingAnswers.clear();
     this.currentReveal = null;
     this.awards = [];
+    this.themeSelection = null;
+    this.currentRoundTheme = null;
+    this.usedThemesInMatch = [];
+    this.themeChooserHistory = [];
+    this.usedQuestionIdsInMatch.clear();
     this.paused = false;
     this.pausedBy = null;
     this.remainingMsWhenPaused = null;
@@ -1615,8 +1601,143 @@ export class GameEngine {
     this.questionIndex = 0;
     this.pendingAnswers.clear();
     this.currentReveal = null;
+    this.themeSelection = null;
+    this.currentRoundTheme = null;
     this.phaseStartedAt = Date.now();
-    this.schedulePhaseAdvance(this.timings.roundIntroMs, () => this.enterQuestionReading());
+    this.schedulePhaseAdvance(this.timings.roundIntroMs, () => this.enterThemeSelect());
+    this.onStateChange();
+  }
+
+  private pickThemeChooser(): InternalPlayerState | null {
+    const seated = this.getSortedPlayersBySeat();
+    if (seated.length === 0) {
+      return null;
+    }
+    const connected = seated.filter((p) => p.connected);
+    const basePool = connected.length > 0 ? connected : seated;
+    const freshPool = basePool.filter((p) => !this.themeChooserHistory.includes(p.playerId));
+    const candidates = freshPool.length > 0 ? freshPool : basePool;
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)] ?? candidates[0] ?? null;
+    if (chosen && !this.themeChooserHistory.includes(chosen.playerId)) {
+      this.themeChooserHistory.push(chosen.playerId);
+    }
+    return chosen;
+  }
+
+  private enterThemeSelect(): void {
+    const roundConfig = this.getCurrentRoundConfig();
+    if (!roundConfig) {
+      this.enterPodiumFinal();
+      return;
+    }
+
+    const categories = pickRandomThemeCategories(
+      this.db,
+      4,
+      roundConfig.questionCount,
+      this.usedThemesInMatch,
+    );
+    const chooser = this.pickThemeChooser();
+
+    if (categories.length === 0 || !chooser) {
+      const fallback = selectQuestionsForMatch(
+        this.db,
+        roundConfig.questionCount,
+        this.config.selectedCategories,
+      );
+      this.roundQuestions[this.roundIndex] = fallback;
+      this.enterQuestionReading();
+      return;
+    }
+
+    this.phase = 'THEME_SELECT';
+    this.phaseStartedAt = Date.now();
+    this.themeSelection = {
+      chooserPlayerId: chooser.playerId,
+      chooserName: chooser.name,
+      chooserAvatarId: chooser.avatarId,
+      categories,
+      selectedCategory: null,
+    };
+
+    this.schedulePhaseAdvance(this.timings.themeSelectMs, () => {
+      const currentCats = this.themeSelection?.categories ?? categories;
+      const autoPick =
+        currentCats[Math.floor(Math.random() * currentCats.length)] ?? currentCats[0];
+      if (autoPick) {
+        this.finalizeThemeSelection(autoPick, false);
+      } else {
+        this.enterQuestionReading();
+      }
+    });
+    this.onStateChange();
+  }
+
+  selectRoundTheme(socketId: string, categoryIndex: number, sessionToken?: string): void {
+    if (
+      this.phase !== 'THEME_SELECT' ||
+      this.paused ||
+      !this.themeSelection ||
+      this.themeSelection.selectedCategory !== null
+    ) {
+      throw new GameEngineError('INVALID_PHASE', 'Impossible de choisir un thème à ce moment.');
+    }
+
+    const playerId = this.resolvePlayerIdForSocket(socketId, sessionToken);
+    if (!playerId) {
+      throw new GameEngineError('NOT_JOINED', 'Vous devez rejoindre la partie.');
+    }
+
+    if (playerId !== this.themeSelection.chooserPlayerId) {
+      throw new GameEngineError(
+        'NOT_THEME_CHOOSER',
+        'Ce n’est pas à toi de choisir le thème de cette manche.',
+      );
+    }
+
+    const category = this.themeSelection.categories[categoryIndex];
+    if (!category) {
+      throw new GameEngineError('INVALID_THEME', 'Thème invalide.');
+    }
+
+    this.finalizeThemeSelection(category, false);
+  }
+
+  private finalizeThemeSelection(category: string, immediate: boolean): void {
+    const roundConfig = this.getCurrentRoundConfig();
+    if (!roundConfig) {
+      this.enterPodiumFinal();
+      return;
+    }
+
+    const questionsForRound = selectQuestionsForRoundTheme(
+      this.db,
+      category,
+      roundConfig.questionCount,
+      this.usedQuestionIdsInMatch,
+    );
+    for (const q of questionsForRound) {
+      this.usedQuestionIdsInMatch.add(q.id);
+    }
+    this.roundQuestions[this.roundIndex] = questionsForRound;
+    this.currentRoundTheme = category;
+    if (!this.usedThemesInMatch.includes(category)) {
+      this.usedThemesInMatch.push(category);
+    }
+    if (this.themeSelection) {
+      this.themeSelection = {
+        ...this.themeSelection,
+        selectedCategory: category,
+      };
+    }
+
+    if (immediate) {
+      this.enterQuestionReading();
+      return;
+    }
+
+    this.phaseStartedAt = Date.now();
+    this.schedulePhaseAdvance(this.timings.themePickedDelayMs, () => this.enterQuestionReading());
     this.onStateChange();
   }
 
@@ -1962,7 +2083,19 @@ export class GameEngine {
   private getAdvanceHandlerForCurrentPhase(): (() => void) | null {
     switch (this.phase) {
       case 'ROUND_INTRO':
-        return () => this.enterQuestionReading();
+        return () => this.enterThemeSelect();
+      case 'THEME_SELECT':
+        return () => {
+          if (this.themeSelection && !this.themeSelection.selectedCategory) {
+            const cats = this.themeSelection.categories;
+            const autoPick = cats[Math.floor(Math.random() * cats.length)] ?? cats[0];
+            if (autoPick) {
+              this.finalizeThemeSelection(autoPick, true);
+              return;
+            }
+          }
+          this.enterQuestionReading();
+        };
       case 'QUESTION_READING':
         return () => this.enterAnswering();
       case 'ANSWERING':
@@ -2088,6 +2221,11 @@ export class GameEngine {
     this.pendingAnswers.clear();
     this.currentReveal = null;
     this.awards = [];
+    this.themeSelection = null;
+    this.currentRoundTheme = null;
+    this.usedThemesInMatch = [];
+    this.themeChooserHistory = [];
+    this.usedQuestionIdsInMatch.clear();
     this.paused = false;
     this.pausedBy = null;
     this.remainingMsWhenPaused = null;
@@ -2246,6 +2384,7 @@ export class GameEngine {
 
     const canSkip =
       this.phase === 'ROUND_INTRO' ||
+      this.phase === 'THEME_SELECT' ||
       this.phase === 'QUESTION_READING' ||
       this.phase === 'ANSWERING' ||
       this.phase === 'REVEAL' ||
@@ -2266,6 +2405,8 @@ export class GameEngine {
       roundIndex: this.roundIndex,
       totalRounds: this.roundQuestions.length || this.config.rounds.length,
       currentRound: this.phase === 'HOME_MENU' || this.phase === 'LOBBY' ? null : currentRound,
+      themeSelection: this.phase === 'THEME_SELECT' ? this.themeSelection : null,
+      currentRoundTheme: this.currentRoundTheme,
       questionIndex: this.questionIndex,
       currentQuestion: this.buildPublicQuestion(),
       reveal: this.phase === 'REVEAL' ? this.currentReveal : null,

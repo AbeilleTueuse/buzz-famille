@@ -33,7 +33,8 @@ stateDiagram-v2
     HOME_MENU --> LOBBY : Menu JOUER
     LOBBY --> HOME_MENU : Retour
     LOBBY --> ROUND_INTRO : Démarrer la partie
-    ROUND_INTRO --> QUESTION_READING : Fin intro manche
+    ROUND_INTRO --> THEME_SELECT : Fin intro manche
+    THEME_SELECT --> QUESTION_READING : Thème choisi (ou chrono)
     QUESTION_READING --> ANSWERING : Fin lecture TTS / délai
     ANSWERING --> REVEAL : Tous ont répondu ou timer écoulé
     REVEAL --> ACTION_PHASE : Manche avec action (ex. tarte, bombe, vol)
@@ -89,6 +90,7 @@ Tous les événements transitent par les constantes `SOCKET_EVENTS` et les types
 | `system:pong` | Serveur → Client | Réponse horodatée permettant le calcul du RTT côté client |
 | `game:state` | Serveur → Tous | Diffusion du `GameStateSnapshot` autoritaire (`hostControllerId`, `hostPlayerName`, `menuState`, `settings`, `connectedControllers`, `reigningChampion`) |
 | `host:control` | Hôte / Admin / TV → Serveur | Intention hôte (`pause`, `resume`, `skip`, `replay_audio`) |
+| `player:select_theme` | Joueur désigné → Serveur | Sélectionne la catégorie de la manche pendant `THEME_SELECT` |
 | `system:error` | Serveur → Client | Notification d'erreur validée (payload invalide, action refusée) |
 
 ### Hôte unique & transfert automatique (failover)

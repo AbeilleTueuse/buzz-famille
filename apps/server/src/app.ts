@@ -18,6 +18,7 @@ import {
   PlayerJoinPayloadSchema,
   PlayerReconnectPayloadSchema,
   PlayerSelectAvatarPayloadSchema,
+  PlayerSelectThemePayloadSchema,
   QrTogglePayloadSchema,
   SettingsUpdatePayloadSchema,
   SOCKET_EVENTS,
@@ -488,6 +489,31 @@ export async function createServerApp(
         gameEngine.resetToLobby(isSocketAuthorizedAsHost());
       } catch (error) {
         emitSocketError(socket, error, 'GAME_RESET_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.PLAYER_SELECT_THEME, (rawPayload) => {
+      const parsed = PlayerSelectThemePayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_THEME',
+          message: 'Choix de thème invalide.',
+        });
+        return;
+      }
+
+      try {
+        const token = parsed.data.sessionToken ?? socket.data.sessionToken;
+        gameEngine.selectRoundTheme(socket.id, parsed.data.categoryIndex, token);
+        const boundPlayerId = gameEngine.getPlayerIdBySocket(socket.id);
+        if (boundPlayerId) {
+          socket.data.playerId = boundPlayerId;
+        }
+        if (token) {
+          socket.data.sessionToken = token;
+        }
+      } catch (error) {
+        emitSocketError(socket, error, 'SELECT_THEME_FAILED');
       }
     });
 

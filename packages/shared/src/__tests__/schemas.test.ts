@@ -13,6 +13,7 @@ import {
   LobbyToggleSeatPayloadSchema,
   PlayerJoinPayloadSchema,
   PlayerProfileSchema,
+  PlayerSelectThemePayloadSchema,
   RoundDefinitionSchema,
   SeedQuestionsFileSchema,
 } from '../index.js';
@@ -71,6 +72,8 @@ describe('@buzz/shared schemas', () => {
     );
     expect(HostActionSchema.parse('restart')).toBe('restart');
     expect(HostActionSchema.parse('quit')).toBe('quit');
+    expect(PlayerSelectThemePayloadSchema.parse({ categoryIndex: 2 }).categoryIndex).toBe(2);
+    expect(() => PlayerSelectThemePayloadSchema.parse({ categoryIndex: 4 })).toThrow();
   });
 
   it('validates RoundDefinition, GameConfig, and GameStateSnapshot', () => {
@@ -101,6 +104,8 @@ describe('@buzz/shared schemas', () => {
       roundIndex: 0,
       totalRounds: 1,
       currentRound: null,
+      themeSelection: null,
+      currentRoundTheme: null,
       questionIndex: 0,
       currentQuestion: null,
       reveal: null,

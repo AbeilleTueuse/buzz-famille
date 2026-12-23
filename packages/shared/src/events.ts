@@ -18,6 +18,7 @@ import type {
   PlayerJoinPayload,
   PlayerReconnectPayload,
   PlayerSelectAvatarPayload,
+  PlayerSelectThemePayload,
   PlayerSessionPayload,
   PongPayload,
   QrTogglePayload,
@@ -46,6 +47,7 @@ export interface ClientToServerEvents {
   [SOCKET_EVENTS.LOBBY_TOGGLE_SEAT]: (payload: LobbyToggleSeatPayload) => void;
   [SOCKET_EVENTS.GAME_START]: () => void;
   [SOCKET_EVENTS.GAME_RESET]: () => void;
+  [SOCKET_EVENTS.PLAYER_SELECT_THEME]: (payload: PlayerSelectThemePayload) => void;
   [SOCKET_EVENTS.PLAYER_ANSWER]: (payload: PlayerAnswerPayload) => void;
   [SOCKET_EVENTS.TV_QUESTION_AUDIO_ENDED]: (payload: TvQuestionAudioEndedPayload) => void;
 }

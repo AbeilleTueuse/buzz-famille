@@ -121,9 +121,9 @@ async function run(): Promise<void> {
 
     await new Promise((r) => setTimeout(r, 200));
 
-    // Fermeture explicite du modal QR puis entrée dans le LOBBY par l'hôte unique
+    // Fermeture explicite du modal QR par Retour puis entrée dans le LOBBY par l'hôte unique
     hostBot.socket.emit(SOCKET_EVENTS.MENU_NAVIGATE, {
-      direction: 'ok',
+      direction: 'back',
       deviceId: hostBot.deviceId,
     });
     await new Promise((r) => setTimeout(r, 180));
@@ -167,6 +167,7 @@ async function run(): Promise<void> {
       const timeout = setTimeout(() => {
         reject(new Error(`Simulation interrompue : PODIUM_FINAL non atteint après ${TIMEOUT_MS}ms.`));
       }, TIMEOUT_MS);
+      const pickedThemeRounds = new Set<number>();
 
       const onState = (snapshot: GameStateSnapshot): void => {
         if (snapshot.phase !== lastPhase) {
@@ -183,6 +184,31 @@ async function run(): Promise<void> {
           }
           hostBot.socket.emit(SOCKET_EVENTS.MENU_SELECT_VIEW, { enterLobby: true });
           return;
+        }
+
+        if (
+          snapshot.phase === 'THEME_SELECT' &&
+          snapshot.themeSelection &&
+          !snapshot.themeSelection.selectedCategory &&
+          !pickedThemeRounds.has(snapshot.roundIndex)
+        ) {
+          const chooser = bots.find(
+            (b) => b.session?.playerId === snapshot.themeSelection?.chooserPlayerId,
+          );
+          if (chooser) {
+            pickedThemeRounds.add(snapshot.roundIndex);
+            const categoryIndex = Math.floor(
+              Math.random() * snapshot.themeSelection.categories.length,
+            );
+            setTimeout(() => {
+              if (chooser.socket.connected) {
+                console.log(
+                  `[sim:bots] ${chooser.name} choisit le thème : ${snapshot.themeSelection?.categories[categoryIndex] ?? '?'}`,
+                );
+                chooser.socket.emit(SOCKET_EVENTS.PLAYER_SELECT_THEME, { categoryIndex });
+              }
+            }, 300);
+          }
         }
 
         if (snapshot.phase === 'ANSWERING' && snapshot.currentQuestion) {

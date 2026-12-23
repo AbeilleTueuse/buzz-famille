@@ -131,6 +131,7 @@ export function TvPage() {
     phase: string;
     settingsSavedAt: number | null;
     paused: boolean;
+    selectedTheme: string | null;
   } | null>(null);
 
   const snapshot = connection.gameState;
@@ -348,10 +349,16 @@ export function TvPage() {
       phase: snapshot.phase,
       settingsSavedAt: snapshot.menuState.settingsSavedAt,
       paused: snapshot.hostControls.paused,
+      selectedTheme: snapshot.themeSelection?.selectedCategory ?? null,
     };
     const prev = lastNavStateRef.current;
     lastNavStateRef.current = next;
     if (!prev) {
+      return;
+    }
+
+    if (prev.selectedTheme === null && next.selectedTheme !== null) {
+      audioEngine.playMenuConfirm();
       return;
     }
 
@@ -732,6 +739,76 @@ export function TvPage() {
           </div>
         )}
 
+        {phase === 'THEME_SELECT' && snapshot?.themeSelection && (
+          <div className="tv-phase-card flex w-full max-w-5xl flex-col gap-5">
+            <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-center gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 px-6 py-4 shadow-cartoon">
+              <div className="flex min-w-0 items-center gap-4">
+                <CharacterAvatar
+                  avatarId={snapshot.themeSelection.chooserAvatarId}
+                  pose={snapshot.themeSelection.selectedCategory ? 'happy' : 'thinking'}
+                  size={78}
+                />
+                <h2 className="cartoon-outline text-pretty text-3xl font-black text-white md:text-4xl">
+                  {snapshot.themeSelection.selectedCategory ? (
+                    <>
+                      Thème :{' '}
+                      <span className="text-buzz-yellow">
+                        {formatFrenchTypography(snapshot.themeSelection.selectedCategory)}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-buzz-yellow">
+                        {snapshot.themeSelection.chooserName}
+                      </span>{' '}
+                      choisit le thème !
+                    </>
+                  )}
+                </h2>
+              </div>
+
+              <div
+                className={`h-24 w-24 shrink-0 transition-opacity duration-300 ${
+                  snapshot.themeSelection.selectedCategory
+                    ? 'pointer-events-none invisible opacity-0'
+                    : 'visible opacity-100'
+                }`}
+              >
+                <CircularTimer
+                  phaseEndsAt={snapshot.phaseEndsAt}
+                  phaseStartedAt={snapshot.phaseStartedAt}
+                  paused={snapshot.hostControls.paused}
+                  remainingMsWhenPaused={snapshot.remainingMsWhenPaused}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {snapshot.themeSelection.categories.map((category, idx) => {
+                const style = CHOICE_STYLES[idx] ?? CHOICE_STYLES[0];
+                const selectedCat = snapshot.themeSelection?.selectedCategory ?? null;
+                const isPicked = selectedCat === category;
+                const dimClass =
+                  selectedCat && !isPicked
+                    ? 'opacity-30 grayscale-[40%]'
+                    : isPicked
+                      ? 'scale-[1.03] ring-4 ring-white'
+                      : '';
+                return (
+                  <div
+                    key={category}
+                    className={`flex items-center justify-center rounded-2xl border-4 border-buzz-navy px-6 py-7 text-center shadow-cartoon transition-all duration-300 ${style.bg} ${style.text} ${dimClass}`}
+                  >
+                    <span className="text-pretty text-2xl font-black leading-tight md:text-3xl">
+                      {formatFrenchTypography(category)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {(phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL') &&
           snapshot?.currentQuestion && (
             <div className="tv-phase-card flex w-full max-w-5xl flex-col gap-4">
@@ -1047,11 +1124,7 @@ export function TvPage() {
 
       {/* Modal QR Code d'appairage */}
       {snapshot?.menuState.qrModalOpen && (phase === 'HOME_MENU' || phase === 'LOBBY') && (
-        <QrPairingModal
-          networkInfo={networkInfo}
-          controllers={connectedControllers}
-          onClose={() => connection.toggleQrModal(false)}
-        />
+        <QrPairingModal networkInfo={networkInfo} controllers={connectedControllers} />
       )}
     </div>
   );

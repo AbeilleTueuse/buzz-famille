@@ -4,13 +4,11 @@ import { CharacterAvatar } from './CharacterAvatar';
 interface QrPairingModalProps {
   networkInfo: NetworkInfo | null;
   controllers: readonly ControllerDevice[];
-  onClose: () => void;
 }
 
-export function QrPairingModal({ networkInfo, controllers, onClose }: QrPairingModalProps) {
+export function QrPairingModal({ networkInfo, controllers }: QrPairingModalProps) {
   const readyControllers = controllers.filter((c) => c.status === 'ready');
   const identifyingCount = controllers.length - readyControllers.length;
-  const hasReady = readyControllers.length > 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
@@ -36,53 +34,38 @@ export function QrPairingModal({ networkInfo, controllers, onClose }: QrPairingM
           <div className="h-56 w-56 animate-pulse rounded-2xl bg-white/10" />
         )}
 
-        <div className="w-full space-y-3">
-          <div className="flex min-h-[3rem] flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-white/10 bg-black/25 px-3 py-2">
-            {readyControllers.map((ctrl) => (
-              <span
-                key={ctrl.deviceId}
-                className="flex items-center gap-1.5 rounded-full border-2 border-buzz-navy py-0.5 pl-1 pr-3 text-xs font-black text-buzz-navy shadow"
-                style={{ backgroundColor: ctrl.color }}
-              >
-                <CharacterAvatar
-                  avatarId={ctrl.avatarId ?? 'char-1'}
-                  size={24}
-                  animated={false}
-                />
-                <span>{ctrl.playerName ?? ctrl.label}</span>
-                {ctrl.isHost && (
-                  <span className="rounded-full bg-buzz-navy px-1.5 py-0.5 text-[9px] font-black uppercase text-buzz-yellow">
-                    Hôte
-                  </span>
-                )}
-              </span>
-            ))}
-            {identifyingCount > 0 && (
-              <span className="animate-pulse rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-bold text-white/80">
-                {identifyingCount === 1
-                  ? 'Un joueur choisit son profil…'
-                  : `${identifyingCount} joueurs choisissent leur profil…`}
-              </span>
-            )}
-            {readyControllers.length === 0 && identifyingCount === 0 && (
-              <span className="text-xs font-semibold text-white/55">
-                En attente de joueurs…
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={!hasReady}
-            className={`w-full rounded-2xl border-4 border-buzz-navy px-6 py-3.5 text-lg font-black uppercase tracking-wide shadow-cartoon transition-all ${
-              hasReady
-                ? 'scale-[1.03] bg-buzz-green text-buzz-navy ring-4 ring-white hover:brightness-110'
-                : 'cursor-not-allowed bg-white/15 text-white/60'
-            }`}
-          >
-            {hasReady ? 'Accéder au menu' : 'En attente d’un joueur'}
-          </button>
+        <div className="flex min-h-[3rem] w-full flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-white/10 bg-black/25 px-3 py-2">
+          {readyControllers.map((ctrl) => (
+            <span
+              key={ctrl.deviceId}
+              className="flex items-center gap-1.5 rounded-full border-2 border-buzz-navy py-0.5 pl-1 pr-3 text-xs font-black text-buzz-navy shadow"
+              style={{ backgroundColor: ctrl.color }}
+            >
+              <CharacterAvatar
+                avatarId={ctrl.avatarId ?? 'char-1'}
+                size={24}
+                animated={false}
+              />
+              <span>{ctrl.playerName ?? ctrl.label}</span>
+              {ctrl.isHost && (
+                <span className="rounded-full bg-buzz-navy px-1.5 py-0.5 text-[9px] font-black uppercase text-buzz-yellow">
+                  Hôte
+                </span>
+              )}
+            </span>
+          ))}
+          {identifyingCount > 0 && (
+            <span className="animate-pulse rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-bold text-white/80">
+              {identifyingCount === 1
+                ? 'Un joueur choisit son profil…'
+                : `${identifyingCount} joueurs choisissent leur profil…`}
+            </span>
+          )}
+          {readyControllers.length === 0 && identifyingCount === 0 && (
+            <span className="text-xs font-semibold text-white/55">
+              En attente de joueurs…
+            </span>
+          )}
         </div>
       </div>
     </div>

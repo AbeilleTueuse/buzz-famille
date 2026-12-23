@@ -358,3 +358,108 @@ export function selectQuestionsForMatch(
 
   return selected.map(mapQuestionRowToQuestion);
 }
+
+export function pickRandomThemeCategories(
+  db: AppDatabase,
+  maxCategories = 4,
+  desiredQuestionCount = 5,
+  excludeCategories: readonly string[] = [],
+): string[] {
+  const allRows = db.select().from(questions).all();
+  if (allRows.length === 0) {
+    return [];
+  }
+
+  const playedRows = db
+    .select({ questionId: playedQuestions.questionId })
+    .from(playedQuestions)
+    .all();
+  const playedIds = new Set(playedRows.map((row) => row.questionId));
+
+  const statsByCategory = new Map<string, { total: number; unplayed: number }>();
+  for (const row of allRows) {
+    const prev = statsByCategory.get(row.category) ?? { total: 0, unplayed: 0 };
+    prev.total += 1;
+    if (!playedIds.has(row.id)) {
+      prev.unplayed += 1;
+    }
+    statsByCategory.set(row.category, prev);
+  }
+
+  const excludeSet = new Set(excludeCategories);
+  const allEntries = Array.from(statsByCategory.entries());
+  const nonExcluded = allEntries.filter(([cat]) => !excludeSet.has(cat));
+  const pool = nonExcluded.length >= maxCategories ? nonExcluded : allEntries;
+
+  const minPreferred = Math.min(desiredQuestionCount, 4);
+  const tierHigh = shuffleArray(pool.filter(([, s]) => s.unplayed >= minPreferred));
+  const tierMedium = shuffleArray(
+    pool.filter(([, s]) => s.unplayed < minPreferred && s.total >= minPreferred),
+  );
+  const tierLow = shuffleArray(pool.filter(([, s]) => s.total < minPreferred));
+
+  return [...tierHigh, ...tierMedium, ...tierLow]
+    .slice(0, maxCategories)
+    .map(([category]) => category);
+}
+
+export function selectQuestionsForRoundTheme(
+  db: AppDatabase,
+  category: string,
+  count: number,
+  excludeQuestionIds: ReadonlySet<string> = new Set(),
+): Question[] {
+  if (count <= 0) {
+    return [];
+  }
+
+  const categoryRows = db
+    .select()
+    .from(questions)
+    .where(eq(questions.category, category))
+    .all();
+
+  if (categoryRows.length === 0) {
+    return [];
+  }
+
+  const playedRows = db
+    .select({
+      questionId: playedQuestions.questionId,
+      playedAt: playedQuestions.playedAt,
+    })
+    .from(playedQuestions)
+    .orderBy(asc(playedQuestions.playedAt))
+    .all();
+
+  const lastPlayedByQuestion = new Map<string, string>();
+  for (const row of playedRows) {
+    lastPlayedByQuestion.set(row.questionId, row.playedAt);
+  }
+
+  const availableRows = categoryRows.filter((row) => !excludeQuestionIds.has(row.id));
+  const primaryPool = availableRows.length >= count ? availableRows : categoryRows;
+
+  const unplayedRows = shuffleArray(primaryPool.filter((row) => !lastPlayedByQuestion.has(row.id)));
+  const selected: QuestionRow[] = unplayedRows.slice(0, count);
+
+  if (selected.length < count) {
+    const usedIds = new Set(selected.map((row) => row.id));
+    const fallbackPlayed = primaryPool
+      .filter((row) => !usedIds.has(row.id))
+      .sort((a, b) => {
+        const playedA = lastPlayedByQuestion.get(a.id) ?? '';
+        const playedB = lastPlayedByQuestion.get(b.id) ?? '';
+        return playedA.localeCompare(playedB);
+      });
+
+    for (const row of fallbackPlayed) {
+      if (selected.length >= count) {
+        break;
+      }
+      selected.push(row);
+    }
+  }
+
+  return selected.map(mapQuestionRowToQuestion);
+}

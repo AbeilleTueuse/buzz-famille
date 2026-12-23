@@ -80,7 +80,7 @@ export function RemoteControllerView({
         <button
           type="button"
           onClick={() => press('back')}
-          className="w-full shrink-0 rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3.5 text-base font-black uppercase text-white shadow-cartoon transition active:translate-y-0.5"
+          className="mb-5 w-3/4 max-w-[14.5rem] shrink-0 rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3 text-base font-black uppercase text-white shadow-cartoon transition active:translate-y-0.5"
         >
           Retour
         </button>

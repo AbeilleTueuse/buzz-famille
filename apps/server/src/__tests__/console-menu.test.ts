@@ -83,7 +83,7 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
     engine.dispose();
   });
 
-  it('distinguishes identifying vs ready controllers in QR modal and keeps modal open until explicit host OK', () => {
+  it('distinguishes identifying vs ready controllers in QR modal and keeps modal open until explicit host Retour', () => {
     const engine = createEngine(connection);
     let snap = engine.getSnapshot(CLIENTS);
     expect(snap.phase).toBe('HOME_MENU');
@@ -93,7 +93,7 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
     const c1 = engine.registerController('sock-1', { deviceId: 'dev-1' });
     expect(c1.controllerNumber).toBe(1);
     expect(c1.status).toBe('identifying');
-    expect(engine.navigateMenu('ok', { deviceId: 'dev-1' })).toBe(false);
+    expect(engine.navigateMenu('back', { deviceId: 'dev-1' })).toBe(false);
     expect(engine.getSnapshot(CLIENTS).menuState.qrModalOpen).toBe(true);
 
     // Identifying transitions controller to 'ready' (and host) but modal MUST stay open
@@ -107,9 +107,13 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
     snap = engine.getSnapshot(CLIENTS);
     expect(snap.menuState.qrModalOpen).toBe(true);
 
-    // Explicit host OK closes the modal once >= 1 controller is ready
+    // OK no longer closes the QR modal; Retour closes it
     vi.advanceTimersByTime(150);
-    expect(engine.navigateMenu('ok', { deviceId: 'dev-1' })).toBe(true);
+    expect(engine.navigateMenu('ok', { deviceId: 'dev-1' })).toBe(false);
+    expect(engine.getSnapshot(CLIENTS).menuState.qrModalOpen).toBe(true);
+
+    vi.advanceTimersByTime(150);
+    expect(engine.navigateMenu('back', { deviceId: 'dev-1' })).toBe(true);
     expect(engine.getSnapshot(CLIENTS).menuState.qrModalOpen).toBe(false);
 
     engine.dispose();
@@ -123,13 +127,13 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
     engine.identifyController('sock-2', { deviceId: 'dev-2', name: 'Guest' });
 
     // Non-host cannot close QR modal
-    expect(engine.navigateMenu('ok', { deviceId: 'dev-2' })).toBe(false);
+    expect(engine.navigateMenu('back', { deviceId: 'dev-2' })).toBe(false);
     engine.toggleQrModal(false, { deviceId: 'dev-2' });
     expect(engine.getSnapshot(CLIENTS).menuState.qrModalOpen).toBe(true);
 
-    // Host closes QR modal
+    // Host closes QR modal via Retour
     vi.advanceTimersByTime(150);
-    expect(engine.navigateMenu('ok', { deviceId: 'dev-1' })).toBe(true);
+    expect(engine.navigateMenu('back', { deviceId: 'dev-1' })).toBe(true);
     expect(engine.getSnapshot(CLIENTS).menuState.qrModalOpen).toBe(false);
 
     // Non-host cannot move cursor, switch view, reopen QR, enter lobby, or change settings
@@ -400,6 +404,7 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
       true,
     );
     engine.startGame(true);
+    engine.handleHostControl('skip', true); // THEME_SELECT
     engine.handleHostControl('skip', true); // QUESTION_READING
     engine.handleHostControl('skip', true); // ANSWERING
     engine.handleHostControl('skip', true); // REVEAL
@@ -430,6 +435,7 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
     engine.toggleLobbySeat('sock-1', { deviceId: 'dev-1', seated: true });
     engine.toggleLobbySeat('sock-2', { deviceId: 'dev-2', seated: true });
     engine.startGame(true);
+    engine.handleHostControl('skip', true); // THEME_SELECT
     engine.handleHostControl('skip', true); // QUESTION_READING
     engine.handleHostControl('skip', true); // ANSWERING
 

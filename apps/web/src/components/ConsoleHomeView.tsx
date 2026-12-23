@@ -170,20 +170,11 @@ export function ConsoleHomeView({
       <div className="tv-phase-card w-full max-w-3xl rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="cartoon-outline text-3xl font-black text-buzz-yellow">Paramètres</h2>
-          <div className="flex items-center gap-2">
-            {showSavedToast && (
-              <span className="rounded-xl bg-buzz-green px-3 py-1 text-xs font-black text-buzz-navy">
-                Enregistré
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => onSelectView('HOME', 4)}
-              className="rounded-xl border-2 border-white/20 bg-white/10 px-3 py-1.5 text-xs font-black hover:bg-white/20"
-            >
-              Retour
-            </button>
-          </div>
+          {showSavedToast && (
+            <span className="rounded-xl bg-buzz-green px-3 py-1 text-xs font-black text-buzz-navy">
+              Enregistré
+            </span>
+          )}
         </div>
 
         <div className="space-y-2.5">
@@ -296,18 +287,6 @@ export function ConsoleHomeView({
               </div>
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={() => onSelectView('HOME', 4)}
-            className={`w-full rounded-2xl border-2 px-4 py-2.5 text-sm font-black ${
-              menuState.focusIndex === 5
-                ? 'border-white bg-buzz-cyan text-buzz-navy'
-                : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
-            }`}
-          >
-            Retour au menu principal
-          </button>
         </div>
       </div>
     );
@@ -328,19 +307,8 @@ export function ConsoleHomeView({
 
     return (
       <div className="tv-phase-card flex max-h-[76vh] w-full max-w-4xl flex-col gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
-        <div className="flex items-center justify-between">
+        <div>
           <h2 className="cartoon-outline text-3xl font-black text-buzz-cyan">La Famille</h2>
-          <button
-            type="button"
-            onClick={() => onSelectView('HOME', 1)}
-            className={`rounded-xl border-2 px-3 py-1.5 text-xs font-black ${
-              menuState.focusIndex === profiles.length
-                ? 'border-white bg-buzz-cyan text-buzz-navy'
-                : 'border-white/20 bg-white/10 hover:bg-white/20'
-            }`}
-          >
-            Retour
-          </button>
         </div>
 
         <div className="rounded-2xl border border-buzz-cyan/30 bg-buzz-cyan/10 px-4 py-2.5 text-xs font-bold text-buzz-cyan">
@@ -413,17 +381,10 @@ export function ConsoleHomeView({
   // TROPHIES
   return (
     <div className="tv-phase-card flex max-h-[78vh] w-full max-w-5xl flex-col gap-4 overflow-y-auto rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
-      <div className="flex items-center justify-between">
+      <div>
         <h2 className="cartoon-outline text-3xl font-black text-buzz-yellow">
           Statistiques
         </h2>
-        <button
-          type="button"
-          onClick={() => onSelectView('HOME', 2)}
-          className="rounded-xl border-2 border-white/20 bg-white/10 px-3 py-1.5 text-xs font-black hover:bg-white/20"
-        >
-          Retour
-        </button>
       </div>
 
       {reigningChampion && (

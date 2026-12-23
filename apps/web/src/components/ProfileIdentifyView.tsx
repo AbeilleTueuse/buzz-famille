@@ -148,7 +148,7 @@ export function ProfileIdentifyView({
             <button
               type="button"
               onClick={onCancel}
-              className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+              className="mx-auto mb-3 w-3/4 max-w-[14.5rem] rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
             >
               Retour
             </button>
@@ -360,7 +360,7 @@ export function ProfileIdentifyView({
         )}
       </div>
 
-      <div className={`grid shrink-0 gap-2.5 ${canGoBack ? 'grid-cols-2' : 'grid-cols-1'}`}>
+      <div className={`mb-3 grid shrink-0 gap-2.5 ${canGoBack ? 'grid-cols-2' : 'grid-cols-1'}`}>
         {canGoBack && (
           <button
             type="button"

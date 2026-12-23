@@ -292,6 +292,15 @@ export const ConnectedClientsCountSchema = z.object({
 });
 export type ConnectedClientsCount = z.infer<typeof ConnectedClientsCountSchema>;
 
+export const ThemeSelectionSchema = z.object({
+  chooserPlayerId: z.string().min(1),
+  chooserName: z.string().min(1).max(24),
+  chooserAvatarId: z.string().min(1),
+  categories: z.array(z.string().min(1)).min(1).max(4),
+  selectedCategory: z.string().min(1).nullable(),
+});
+export type ThemeSelection = z.infer<typeof ThemeSelectionSchema>;
+
 export const GameStateSnapshotSchema = z.object({
   gameId: z.string().min(1).nullable(),
   phase: GamePhaseSchema,
@@ -300,6 +309,8 @@ export const GameStateSnapshotSchema = z.object({
   roundIndex: z.number().int().min(0),
   totalRounds: z.number().int().min(0),
   currentRound: RoundDefinitionSchema.nullable(),
+  themeSelection: ThemeSelectionSchema.nullable(),
+  currentRoundTheme: z.string().min(1).nullable(),
   questionIndex: z.number().int().min(0),
   currentQuestion: PublicQuestionSchema.nullable(),
   reveal: QuestionRevealSchema.nullable(),
@@ -433,6 +444,12 @@ export const LobbyToggleSeatPayloadSchema = z.object({
   seated: z.boolean().optional(),
 });
 export type LobbyToggleSeatPayload = z.infer<typeof LobbyToggleSeatPayloadSchema>;
+
+export const PlayerSelectThemePayloadSchema = z.object({
+  categoryIndex: z.number().int().min(0).max(3),
+  sessionToken: z.string().min(1).optional(),
+});
+export type PlayerSelectThemePayload = z.infer<typeof PlayerSelectThemePayloadSchema>;
 
 export const PlayerAnswerPayloadSchema = z.object({
   choiceIndex: z.number().int().min(0).max(3),

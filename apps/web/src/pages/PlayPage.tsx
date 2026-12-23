@@ -180,8 +180,8 @@ export function PlayPage() {
 
   const canGoBackOnRemote =
     Boolean(snapshot) &&
-    !snapshot?.menuState.qrModalOpen &&
-    !(phase === 'HOME_MENU' && snapshot?.menuState.activeView === 'HOME');
+    (Boolean(snapshot?.menuState.qrModalOpen) ||
+      !(phase === 'HOME_MENU' && snapshot?.menuState.activeView === 'HOME'));
 
   const showIdentifyScreen = !isControllerReady || editingProfile;
 
@@ -452,6 +452,73 @@ export function PlayPage() {
             )}
           </p>
         </section>
+      ) : phase === 'THEME_SELECT' && snapshot.themeSelection ? (
+        /* MODE 2 : Sélection aléatoire du thème de la manche */
+        me.playerId === snapshot.themeSelection.chooserPlayerId ? (
+          snapshot.themeSelection.selectedCategory ? (
+            <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
+              <CharacterAvatar avatarId={me.avatarId} pose="happy" size={92} />
+              <h2 className="text-2xl font-black text-buzz-yellow">
+                {formatFrenchTypography(snapshot.themeSelection.selectedCategory)}
+              </h2>
+            </section>
+          ) : (
+            <section className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+              <h2 className="shrink-0 text-center text-xl font-black uppercase text-buzz-yellow">
+                Choisis le thème
+              </h2>
+              <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-3">
+                {snapshot.themeSelection.categories.map((category, idx) => {
+                  const btn = BUZZER_BUTTONS[idx] ?? BUZZER_BUTTONS[0];
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      disabled={snapshot.hostControls.paused}
+                      onClick={() => {
+                        navigator.vibrate?.(30);
+                        connection.selectTheme(idx);
+                      }}
+                      className={`flex h-full min-h-0 w-full items-center justify-center rounded-3xl border-4 border-buzz-navy p-3 text-center ring-2 ring-inset ring-white/30 shadow-cartoon transition active:translate-y-0.5 active:brightness-95 disabled:opacity-45 ${btn.bg} ${btn.text}`}
+                    >
+                      <span className="text-pretty text-[clamp(1rem,4.5vw,1.35rem)] font-black leading-tight">
+                        {formatFrenchTypography(category)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )
+        ) : (
+          <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
+            <CharacterAvatar
+              avatarId={snapshot.themeSelection.chooserAvatarId}
+              pose="thinking"
+              size={96}
+            />
+            <h2 className="text-[clamp(1.2rem,5vw,1.55rem)] font-black leading-snug text-buzz-yellow">
+              {formatFrenchTypography(
+                snapshot.themeSelection.selectedCategory
+                  ? snapshot.themeSelection.selectedCategory
+                  : `${snapshot.themeSelection.chooserName} choisit le thème`,
+              )}
+            </h2>
+            {!snapshot.themeSelection.selectedCategory && (
+              <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
+                <span className="h-2.5 w-2.5 animate-bounce rounded-full bg-buzz-cyan" />
+                <span
+                  className="h-2.5 w-2.5 animate-bounce rounded-full bg-buzz-yellow"
+                  style={{ animationDelay: '0.15s' }}
+                />
+                <span
+                  className="h-2.5 w-2.5 animate-bounce rounded-full bg-buzz-green"
+                  style={{ animationDelay: '0.3s' }}
+                />
+              </div>
+            )}
+          </section>
+        )
       ) : phase === 'ROUND_INTRO' || phase === 'QUESTION_READING' || phase === 'SCOREBOARD' ? (
         /* MODE 2A : Lecture / Intro / Scoreboard */
         <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">

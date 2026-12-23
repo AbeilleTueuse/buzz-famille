@@ -100,6 +100,7 @@ export interface SocketConnectionState {
   updateConfig: (config: GameConfig) => void;
   startGame: () => void;
   resetGame: () => void;
+  selectTheme: (categoryIndex: number) => void;
   submitAnswer: (choiceIndex: number) => void;
   sendHostControl: (action: HostAction) => void;
   notifyQuestionAudioEnded: (questionId: string) => void;
@@ -166,6 +167,11 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
 
   const resetGame = useCallback(() => {
     socketRef.current?.emit(SOCKET_EVENTS.GAME_RESET);
+  }, []);
+
+  const selectTheme = useCallback((categoryIndex: number) => {
+    const sessionToken = sessionRef.current?.sessionToken ?? readStoredSessionToken() ?? undefined;
+    socketRef.current?.emit(SOCKET_EVENTS.PLAYER_SELECT_THEME, { categoryIndex, sessionToken });
   }, []);
 
   const submitAnswer = useCallback((choiceIndex: number) => {
@@ -383,6 +389,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     updateConfig,
     startGame,
     resetGame,
+    selectTheme,
     submitAnswer,
     sendHostControl,
     notifyQuestionAudioEnded,
