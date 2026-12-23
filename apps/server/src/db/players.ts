@@ -376,12 +376,24 @@ export function pickRandomThemeCategories(
     .all();
   const playedIds = new Set(playedRows.map((row) => row.questionId));
 
-  const statsByCategory = new Map<string, { total: number; unplayed: number }>();
+  const statsByCategory = new Map<
+    string,
+    { total: number; unplayed: number; voicedUnplayed: number }
+  >();
   for (const row of allRows) {
-    const prev = statsByCategory.get(row.category) ?? { total: 0, unplayed: 0 };
+    const prev = statsByCategory.get(row.category) ?? {
+      total: 0,
+      unplayed: 0,
+      voicedUnplayed: 0,
+    };
+    const isUnplayed = !playedIds.has(row.id);
+    const isVoiced = Boolean(row.ttsFilename && row.ttsDurationMs);
     prev.total += 1;
-    if (!playedIds.has(row.id)) {
+    if (isUnplayed) {
       prev.unplayed += 1;
+      if (isVoiced) {
+        prev.voicedUnplayed += 1;
+      }
     }
     statsByCategory.set(row.category, prev);
   }
@@ -392,13 +404,16 @@ export function pickRandomThemeCategories(
   const pool = nonExcluded.length >= maxCategories ? nonExcluded : allEntries;
 
   const minPreferred = Math.min(desiredQuestionCount, 4);
-  const tierHigh = shuffleArray(pool.filter(([, s]) => s.unplayed >= minPreferred));
+  const tierVoiced = shuffleArray(pool.filter(([, s]) => s.voicedUnplayed >= minPreferred));
+  const tierHigh = shuffleArray(
+    pool.filter(([, s]) => s.voicedUnplayed < minPreferred && s.unplayed >= minPreferred),
+  );
   const tierMedium = shuffleArray(
     pool.filter(([, s]) => s.unplayed < minPreferred && s.total >= minPreferred),
   );
   const tierLow = shuffleArray(pool.filter(([, s]) => s.total < minPreferred));
 
-  return [...tierHigh, ...tierMedium, ...tierLow]
+  return [...tierVoiced, ...tierHigh, ...tierMedium, ...tierLow]
     .slice(0, maxCategories)
     .map(([category]) => category);
 }
@@ -440,8 +455,14 @@ export function selectQuestionsForRoundTheme(
   const availableRows = categoryRows.filter((row) => !excludeQuestionIds.has(row.id));
   const primaryPool = availableRows.length >= count ? availableRows : categoryRows;
 
-  const unplayedRows = shuffleArray(primaryPool.filter((row) => !lastPlayedByQuestion.has(row.id)));
-  const selected: QuestionRow[] = unplayedRows.slice(0, count);
+  const allUnplayed = primaryPool.filter((row) => !lastPlayedByQuestion.has(row.id));
+  const voicedUnplayed = shuffleArray(
+    allUnplayed.filter((row) => Boolean(row.ttsFilename && row.ttsDurationMs)),
+  );
+  const unvoicedUnplayed = shuffleArray(
+    allUnplayed.filter((row) => !(row.ttsFilename && row.ttsDurationMs)),
+  );
+  const selected: QuestionRow[] = [...voicedUnplayed, ...unvoicedUnplayed].slice(0, count);
 
   if (selected.length < count) {
     const usedIds = new Set(selected.map((row) => row.id));

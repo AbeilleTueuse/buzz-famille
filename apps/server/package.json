@@ -11,8 +11,10 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
+    "db:import-csv": "tsx src/scripts/import-openquizzdb.ts",
     "sim:bots": "tsx src/scripts/sim-bots.ts",
-    "tts:generate": "tsx src/scripts/generate-tts.ts"
+    "tts:generate": "tsx src/scripts/generate-tts.ts",
+    "tts:batch": "tsx src/scripts/tts-batch.ts"
   },
   "dependencies": {
     "@buzz/shared": "*",
