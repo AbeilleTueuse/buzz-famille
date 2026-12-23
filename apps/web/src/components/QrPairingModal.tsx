@@ -15,14 +15,6 @@ export function QrPairingModal({ networkInfo, controllers, onClose }: QrPairingM
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
       <div className="relative flex w-full max-w-2xl flex-col items-center gap-5 rounded-3xl border-4 border-buzz-yellow bg-buzz-surface/95 p-6 text-center shadow-cartoon sm:p-8">
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute right-4 top-4 rounded-xl border-2 border-white/20 bg-white/10 px-3 py-1 text-xs font-black text-white/80 hover:bg-white/20"
-        >
-          Fermer
-        </button>
-
         <h2 className="cartoon-outline text-3xl font-black text-white sm:text-4xl">
           Connectez vos <span className="text-buzz-yellow">téléphones</span>
         </h2>

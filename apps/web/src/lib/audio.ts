@@ -12,6 +12,7 @@ export interface PlayTtsCallbacks {
 
 class AudioEngine {
   private currentTts: Howl | null = null;
+  private ttsPaused = false;
   private preloadedCache = new Map<string, Howl>();
   private audioContext: AudioContext | null = null;
   private bgMusic: Howl | null = null;
@@ -256,6 +257,7 @@ class AudioEngine {
 
   playTts(filename: string | null, callbacks: PlayTtsCallbacks = {}): void {
     this.stopTts();
+    this.ttsPaused = false;
     if (!filename) {
       callbacks.onUnavailable?.();
       return;
@@ -309,7 +311,28 @@ class AudioEngine {
     howl.play();
   }
 
+  pauseTts(): boolean {
+    if (this.currentTts && this.currentTts.playing()) {
+      this.currentTts.pause();
+      this.ttsPaused = true;
+      this.duckBackground(false);
+      return true;
+    }
+    return false;
+  }
+
+  resumeTts(): boolean {
+    if (this.currentTts && this.ttsPaused) {
+      this.ttsPaused = false;
+      this.duckBackground(true);
+      this.currentTts.play();
+      return true;
+    }
+    return false;
+  }
+
   stopTts(): void {
+    this.ttsPaused = false;
     if (this.currentTts) {
       this.currentTts.stop();
       this.currentTts.unload();

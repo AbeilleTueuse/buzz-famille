@@ -305,16 +305,29 @@ export function PlayPage() {
 
       {/* Menu pause universel en partie (accessible à tous les joueurs) */}
       {showPauseMenu && snapshot && isActiveGameMode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="flex w-full max-w-sm flex-col gap-2.5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 shadow-cartoon">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => {
+            setConfirmQuit(false);
+            setShowPauseMenu(false);
+          }}
+        >
+          <div
+            className="flex w-full max-w-sm flex-col gap-2.5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 shadow-cartoon"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h2 className="text-center text-2xl font-black uppercase text-buzz-yellow">Menu</h2>
 
             <button
               type="button"
               onClick={() => {
                 navigator.vibrate?.(15);
-                connection.sendHostControl(snapshot.hostControls.paused ? 'resume' : 'pause');
-                setShowPauseMenu(false);
+                if (snapshot.hostControls.paused) {
+                  connection.sendHostControl('resume');
+                  setShowPauseMenu(false);
+                } else {
+                  connection.sendHostControl('pause');
+                }
               }}
               className="rounded-2xl border-4 border-buzz-navy bg-buzz-yellow py-3 text-base font-black uppercase text-buzz-navy shadow-cartoon active:translate-y-0.5"
             >
@@ -348,30 +361,6 @@ export function PlayPage() {
                 Passer la question
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => {
-                navigator.vibrate?.(15);
-                connection.updateSettings({ muted: !snapshot.settings.muted });
-              }}
-              className="rounded-2xl border-2 border-white/15 bg-black/30 py-2.5 text-sm font-black uppercase text-white"
-            >
-              {snapshot.settings.muted ? 'Son TV : Muet' : 'Son TV : Actif'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                navigator.vibrate?.(20);
-                connection.sendHostControl('restart');
-                setShowPauseMenu(false);
-                setConfirmQuit(false);
-              }}
-              className="rounded-2xl border-2 border-white/15 bg-white/10 py-2.5 text-sm font-black uppercase text-white hover:bg-white/20"
-            >
-              Recommencer
-            </button>
 
             {!confirmQuit ? (
               <button
@@ -407,17 +396,6 @@ export function PlayPage() {
                 </button>
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmQuit(false);
-                setShowPauseMenu(false);
-              }}
-              className="mt-1 rounded-2xl border-2 border-white/15 bg-white/10 py-2.5 text-sm font-black uppercase text-white/85"
-            >
-              Fermer
-            </button>
           </div>
         </div>
       )}

@@ -287,6 +287,31 @@ export function TvPage() {
     }
   }, [connection.audioReplay, muted, snapshot?.phase, connection]);
 
+  // Synchronise la pause / reprise de la voix TTS avec la pause du jeu
+  const isPaused = Boolean(snapshot?.hostControls.paused);
+  useEffect(() => {
+    if (isPaused) {
+      audioEngine.pauseTts();
+      setIsHostSpeaking(false);
+    } else if (audioEngine.resumeTts()) {
+      setIsHostSpeaking(true);
+    }
+  }, [isPaused]);
+
+  // Stoppe immédiatement la voix TTS lorsqu'on quitte une question (skip / quit / scoreboard)
+  useEffect(() => {
+    if (
+      phase === 'HOME_MENU' ||
+      phase === 'LOBBY' ||
+      phase === 'PODIUM_FINAL' ||
+      phase === 'SCOREBOARD' ||
+      phase === 'ROUND_INTRO'
+    ) {
+      audioEngine.stopTts();
+      setIsHostSpeaking(false);
+    }
+  }, [phase]);
+
   // Synchronise les paramètres audio persistés en SQLite
   useEffect(() => {
     if (snapshot?.settings) {
@@ -535,42 +560,6 @@ export function TvPage() {
             </span>
           </button>
 
-          {snapshot &&
-            phase !== 'HOME_MENU' &&
-            phase !== 'LOBBY' &&
-            phase !== 'PODIUM_FINAL' && (
-            <div className="hidden items-center gap-1.5 rounded-xl border-2 border-white/15 bg-black/35 p-1 sm:flex">
-              <button
-                type="button"
-                onClick={() =>
-                  connection.sendHostControl(snapshot.hostControls.paused ? 'resume' : 'pause')
-                }
-                className="rounded-lg bg-buzz-yellow px-2.5 py-1 text-xs font-black text-buzz-navy hover:brightness-110"
-                title="Pause / Reprendre"
-              >
-                {snapshot.hostControls.paused ? '▶ Reprendre' : '⏸ Pause'}
-              </button>
-              <button
-                type="button"
-                onClick={() => connection.sendHostControl('skip')}
-                className="rounded-lg bg-buzz-cyan px-2.5 py-1 text-xs font-black text-buzz-navy hover:brightness-110"
-                title="Passer l'étape"
-              >
-                ⏭ Passer
-              </button>
-              {snapshot.hostControls.canReplayAudio && (
-                <button
-                  type="button"
-                  onClick={() => connection.sendHostControl('replay_audio')}
-                  className="rounded-lg bg-buzz-violet px-2.5 py-1 text-xs font-black text-white hover:brightness-110"
-                  title="Relire l'audio"
-                >
-                  🔊 Relire
-                </button>
-              )}
-            </div>
-          )}
-
           <span
             className={`h-3 w-3 rounded-full ${
               connection.status === 'connected' ? 'bg-buzz-green' : 'bg-buzz-coral'
@@ -767,7 +756,7 @@ export function TvPage() {
                   </h2>
                 </div>
 
-                {/* Emplacement permanent du chrono (zéro layout shift entre QUESTION_READING, ANSWERING et REVEAL) */}
+                {/* Emplacement permanent (animation de lecture puis chrono, zéro layout shift) */}
                 <div
                   className={`h-24 w-24 shrink-0 transition-opacity duration-300 ${
                     phase !== 'REVEAL'
@@ -776,13 +765,36 @@ export function TvPage() {
                   }`}
                   aria-hidden={phase === 'REVEAL'}
                 >
-                  <CircularTimer
-                    phaseEndsAt={snapshot.phaseEndsAt}
-                    phaseStartedAt={snapshot.phaseStartedAt}
-                    paused={snapshot.hostControls.paused}
-                    remainingMsWhenPaused={snapshot.remainingMsWhenPaused}
-                    playTicks={phase === 'ANSWERING'}
-                  />
+                  {phase === 'QUESTION_READING' ? (
+                    <div
+                      className={`flex h-24 w-24 items-center justify-center gap-1.5 rounded-full border-4 border-buzz-navy bg-buzz-surface shadow-cartoon ${
+                        snapshot.hostControls.paused ? 'opacity-60' : 'ring-4 ring-buzz-cyan/40'
+                      }`}
+                      aria-label="Lecture en cours"
+                    >
+                      {[0, 0.12, 0.24, 0.12, 0].map((delay, barIdx) => (
+                        <span
+                          key={barIdx}
+                          className={`h-10 w-2 rounded-full ${
+                            barIdx % 2 === 0 ? 'bg-buzz-cyan' : 'bg-buzz-yellow'
+                          } ${snapshot.hostControls.paused ? '' : 'eq-bar'}`}
+                          style={
+                            snapshot.hostControls.paused
+                              ? { transform: 'scaleY(0.35)' }
+                              : { animationDelay: `${delay}s` }
+                          }
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <CircularTimer
+                      phaseEndsAt={snapshot.phaseEndsAt}
+                      phaseStartedAt={snapshot.phaseStartedAt}
+                      paused={snapshot.hostControls.paused}
+                      remainingMsWhenPaused={snapshot.remainingMsWhenPaused}
+                      playTicks={phase === 'ANSWERING'}
+                    />
+                  )}
                 </div>
               </div>
 
@@ -1046,13 +1058,6 @@ export function TvPage() {
                   {formatFrenchTypography(`Mis en pause par ${snapshot.hostControls.pausedBy}`)}
                 </p>
               )}
-              <button
-                type="button"
-                onClick={() => connection.sendHostControl('resume')}
-                className="rounded-2xl border-4 border-buzz-navy bg-buzz-green px-8 py-3 text-lg font-black uppercase text-buzz-navy shadow-cartoon hover:brightness-110"
-              >
-                Reprendre
-              </button>
             </div>
           </div>
         )}
