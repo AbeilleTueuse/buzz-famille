@@ -4,6 +4,7 @@ import {
   type AudioReplayPayload,
   type ClientRole,
   type ClientToServerEvents,
+  type ControllerIdentifyPayload,
   type GameConfig,
   type GameStateSnapshot,
   type HostAction,
@@ -106,10 +107,9 @@ export interface SocketConnectionState {
   selectMenuView: (payload: MenuSelectViewPayload) => void;
   toggleQrModal: (open?: boolean) => void;
   updateSettings: (patch: AppSettingsPatch) => void;
-  createFamilyProfile: (name: string, avatarId?: string) => void;
+  identifyController: (payload: Omit<ControllerIdentifyPayload, 'deviceId'>) => void;
   deleteFamilyProfile: (playerId: string) => void;
   updateFamilyAvatar: (playerId: string, avatarId: string) => void;
-  cancelProfileInput: () => void;
 }
 
 export function useSocketConnection(role: ClientRole): SocketConnectionState {
@@ -208,13 +208,17 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     });
   }, []);
 
-  const createFamilyProfile = useCallback((name: string, avatarId?: string) => {
-    socketRef.current?.emit(SOCKET_EVENTS.FAMILY_CREATE_PROFILE, {
-      name,
-      avatarId,
-      deviceId: deviceIdRef.current ?? undefined,
-    });
-  }, []);
+  const identifyController = useCallback(
+    (payload: Omit<ControllerIdentifyPayload, 'deviceId'>) => {
+      const deviceId = deviceIdRef.current ?? getOrCreateDeviceId();
+      deviceIdRef.current = deviceId;
+      socketRef.current?.emit(SOCKET_EVENTS.CONTROLLER_IDENTIFY, {
+        ...payload,
+        deviceId,
+      });
+    },
+    [],
+  );
 
   const deleteFamilyProfile = useCallback((playerId: string) => {
     socketRef.current?.emit(SOCKET_EVENTS.FAMILY_DELETE_PROFILE, { playerId });
@@ -222,10 +226,6 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
 
   const updateFamilyAvatar = useCallback((playerId: string, avatarId: string) => {
     socketRef.current?.emit(SOCKET_EVENTS.FAMILY_UPDATE_AVATAR, { playerId, avatarId });
-  }, []);
-
-  const cancelProfileInput = useCallback(() => {
-    socketRef.current?.emit(SOCKET_EVENTS.FAMILY_CANCEL_INPUT);
   }, []);
 
   useEffect(() => {
@@ -346,6 +346,17 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     }
   }, [role, status, session, gameState]);
 
+  // Mémorise automatiquement le dernier playerId validé sur cette manette
+  useEffect(() => {
+    if (role !== 'player' || !gameState || !deviceIdRef.current) {
+      return;
+    }
+    const mine = gameState.connectedControllers.find((c) => c.deviceId === deviceIdRef.current);
+    if (mine?.status === 'ready' && mine.playerId) {
+      writeRememberedPlayerId(mine.playerId);
+    }
+  }, [role, gameState]);
+
   return {
     status,
     socketId,
@@ -371,9 +382,8 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     selectMenuView,
     toggleQrModal,
     updateSettings,
-    createFamilyProfile,
+    identifyController,
     deleteFamilyProfile,
     updateFamilyAvatar,
-    cancelProfileInput,
   };
 }

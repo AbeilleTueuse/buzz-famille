@@ -13,9 +13,12 @@
 - **2 à 8 joueurs** simultanés.
   - Affichage TV optimisé pour **2 à 6 joueurs sur une seule ligne**.
   - Disposition responsive automatique jusqu'à **8 joueurs**.
-- **Profils sans mot de passe** :
-  - Depuis son téléphone, un joueur choisit un profil familial existant ou saisit simplement son prénom pour créer un nouveau profil.
+- **Profils sans mot de passe & manette 2 modes** :
+  - À l'ouverture de `/play`, un nouveau téléphone choisit un profil familial existant ou saisit simplement son prénom (+ avatar cartoon, doublons autorisés — distingués sur la TV par la couleur du pupitre et le prénom).
+  - Un téléphone déjà reconnu affiche un accueil rapide en 1 tap (*« Rebonjour [Prénom] ! »* → **Valider** ou **Changer de profil / Modifier mon avatar**).
+  - Une fois validé, le téléphone n'a plus que **2 modes purs** : **Mode Manette** (`HOME_MENU`, modal QR, `LOBBY`, `PODIUM_FINAL`) et **Mode Réponse / Jeu** (`ROUND_INTRO` à `SCOREBOARD`).
   - Les prénoms sont normalisés (insensible à la casse et aux espaces en début/fin) pour éviter les doublons accidentels (`Léa` / `léa`).
+  - Une icône discrète **Profil** en haut à gauche de la télécommande permet à tout moment de changer de profil ou d'avatar localement sans perturber la TV ni les autres joueurs.
 - **Statistiques à vie persistées en SQLite** :
   - Parties jouées (`gamesPlayed`) et victoires (`wins`).
   - Bonnes réponses (`correctAnswers`) et total de réponses (`totalAnswers`).

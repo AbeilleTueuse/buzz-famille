@@ -2,11 +2,13 @@ import { z } from 'zod';
 import {
   CHARACTER_POSES,
   CLIENT_ROLES,
+  CONTROLLER_STATUSES,
   DIFFICULTIES,
   EFFECT_OVERLAYS,
   GAME_PHASES,
   HOST_ACTIONS,
   HOME_MENU_ITEMS,
+  LOBBY_MENU_ITEMS,
   MAX_PLAYERS,
   MENU_NAV_DIRECTIONS,
   MENU_VIEWS,
@@ -22,6 +24,12 @@ export type MenuView = z.infer<typeof MenuViewSchema>;
 
 export const HomeMenuItemSchema = z.enum(HOME_MENU_ITEMS);
 export type HomeMenuItem = z.infer<typeof HomeMenuItemSchema>;
+
+export const LobbyMenuItemSchema = z.enum(LOBBY_MENU_ITEMS);
+export type LobbyMenuItem = z.infer<typeof LobbyMenuItemSchema>;
+
+export const ControllerStatusSchema = z.enum(CONTROLLER_STATUSES);
+export type ControllerStatus = z.infer<typeof ControllerStatusSchema>;
 
 export const MenuNavDirectionSchema = z.enum(MENU_NAV_DIRECTIONS);
 export type MenuNavDirection = z.infer<typeof MenuNavDirectionSchema>;
@@ -41,10 +49,12 @@ export type AppSettingsPatch = z.infer<typeof AppSettingsPatchSchema>;
 export const ControllerDeviceSchema = z.object({
   deviceId: z.string().min(1),
   controllerNumber: z.number().int().min(1),
+  status: ControllerStatusSchema,
   label: z.string().min(1).max(32),
   color: z.string().min(1),
-  rememberedPlayerId: z.string().min(1).nullable(),
-  rememberedPlayerName: z.string().min(1).max(24).nullable(),
+  playerId: z.string().min(1).nullable(),
+  playerName: z.string().min(1).max(24).nullable(),
+  avatarId: z.string().min(1).nullable(),
   connectedAt: z.number().int().positive(),
 });
 export type ControllerDevice = z.infer<typeof ControllerDeviceSchema>;
@@ -70,11 +80,11 @@ export type MenuLastActor = z.infer<typeof MenuLastActorSchema>;
 export const MenuStateSchema = z.object({
   activeView: MenuViewSchema,
   focusIndex: z.number().int().min(0),
+  lobbyFocusIndex: z.number().int().min(0),
   qrModalOpen: z.boolean(),
   lastActor: MenuLastActorSchema.nullable(),
   settingsSavedAt: z.number().int().positive().nullable(),
   familyRevision: z.number().int().min(0),
-  profileInputTargetDeviceId: z.string().min(1).nullable(),
 });
 export type MenuState = z.infer<typeof MenuStateSchema>;
 
@@ -248,6 +258,7 @@ export const PlayerInGameSchema = z.object({
   name: z.string().min(1).max(24),
   avatarId: z.string().min(1),
   seatIndex: z.number().int().min(0).max(MAX_PLAYERS - 1),
+  podiumColor: z.string().min(1),
   score: z.number().int(),
   connected: z.boolean(),
   isHost: z.boolean(),
@@ -429,6 +440,18 @@ export const ControllerRegisterPayloadSchema = z.object({
 });
 export type ControllerRegisterPayload = z.infer<typeof ControllerRegisterPayloadSchema>;
 
+export const ControllerIdentifyPayloadSchema = z
+  .object({
+    deviceId: z.string().min(1).max(128),
+    playerId: z.string().min(1).optional(),
+    name: z.string().trim().min(1).max(24).optional(),
+    avatarId: z.string().min(1).optional(),
+  })
+  .refine((data) => Boolean(data.playerId || data.name), {
+    message: 'Un profil existant ou un prénom est requis.',
+  });
+export type ControllerIdentifyPayload = z.infer<typeof ControllerIdentifyPayloadSchema>;
+
 export const MenuNavigatePayloadSchema = z.object({
   direction: MenuNavDirectionSchema,
   deviceId: z.string().min(1).optional(),
@@ -455,13 +478,6 @@ export const SettingsUpdatePayloadSchema = z.object({
   deviceId: z.string().min(1).optional(),
 });
 export type SettingsUpdatePayload = z.infer<typeof SettingsUpdatePayloadSchema>;
-
-export const FamilyCreateProfilePayloadSchema = z.object({
-  name: z.string().trim().min(1).max(24),
-  avatarId: z.string().min(1).optional(),
-  deviceId: z.string().min(1).optional(),
-});
-export type FamilyCreateProfilePayload = z.infer<typeof FamilyCreateProfilePayloadSchema>;
 
 export const FamilyDeleteProfilePayloadSchema = z.object({
   playerId: z.string().min(1),

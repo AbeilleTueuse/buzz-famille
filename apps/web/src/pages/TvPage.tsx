@@ -1,4 +1,4 @@
-import { DEFAULT_CHARACTERS, formatFrenchTypography, type NetworkInfo } from '@buzz/shared';
+import { formatFrenchTypography, type NetworkInfo } from '@buzz/shared';
 import confetti from 'canvas-confetti';
 import gsap from 'gsap';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -117,13 +117,18 @@ export function TvPage() {
   const lastPhaseRef = useRef<string | null>(null);
   const lastReadQuestionIdRef = useRef<string | null>(null);
   const lastReplayCounterRef = useRef<number>(0);
-  const lastControllerCountRef = useRef<number>(0);
+  const lastReadyControllerCountRef = useRef<number>(0);
+  const lastSeatedCountRef = useRef<number>(0);
 
   const snapshot = connection.gameState;
   const phase = snapshot?.phase ?? 'HOME_MENU';
   const connectedControllers = useMemo(
     () => snapshot?.connectedControllers ?? [],
     [snapshot?.connectedControllers],
+  );
+  const readyControllers = useMemo(
+    () => connectedControllers.filter((c) => c.status === 'ready'),
+    [connectedControllers],
   );
   const phaseGroup =
     phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL'
@@ -276,13 +281,20 @@ export function TvPage() {
     }
   }, [snapshot?.settings]);
 
-  // Petit son agréable façon Switch quand une nouvelle manette se connecte
+  // Petit son agréable façon Switch quand une manette est validée (ready) ou monte sur un pupitre
   useEffect(() => {
-    if (connectedControllers.length > lastControllerCountRef.current) {
+    if (readyControllers.length > lastReadyControllerCountRef.current) {
       audioEngine.playControllerJoin();
     }
-    lastControllerCountRef.current = connectedControllers.length;
-  }, [connectedControllers.length]);
+    lastReadyControllerCountRef.current = readyControllers.length;
+  }, [readyControllers.length]);
+
+  useEffect(() => {
+    if (phase === 'LOBBY' && players.length > lastSeatedCountRef.current) {
+      audioEngine.playControllerJoin();
+    }
+    lastSeatedCountRef.current = players.length;
+  }, [phase, players.length]);
 
   // Navigation clavier PC sur /tv (Flèches, Entrée, Échap, Q)
   useEffect(() => {
@@ -302,35 +314,39 @@ export function TvPage() {
         return;
       }
 
-      if (event.key === 'ArrowUp') {
+      const navActive =
+        Boolean(snapshot?.menuState.qrModalOpen) ||
+        phase === 'HOME_MENU' ||
+        phase === 'LOBBY' ||
+        phase === 'PODIUM_FINAL';
+
+      if (event.key === 'ArrowUp' && navActive) {
         event.preventDefault();
         audioEngine.playMenuMove();
         connection.navigateMenu('up');
-      } else if (event.key === 'ArrowDown') {
+      } else if (event.key === 'ArrowDown' && navActive) {
         event.preventDefault();
         audioEngine.playMenuMove();
         connection.navigateMenu('down');
-      } else if (event.key === 'ArrowLeft') {
+      } else if (event.key === 'ArrowLeft' && navActive) {
         event.preventDefault();
         audioEngine.playMenuMove();
         connection.navigateMenu('left');
-      } else if (event.key === 'ArrowRight') {
+      } else if (event.key === 'ArrowRight' && navActive) {
         event.preventDefault();
         audioEngine.playMenuMove();
         connection.navigateMenu('right');
-      } else if (event.key === 'Enter') {
-        if (snapshot?.menuState.qrModalOpen || phase === 'HOME_MENU') {
-          event.preventDefault();
-          audioEngine.playClick();
-          connection.navigateMenu('ok');
-        }
+      } else if (event.key === 'Enter' && navActive) {
+        event.preventDefault();
+        audioEngine.playClick();
+        connection.navigateMenu('ok');
       } else if (event.key === 'Escape') {
         if (showStatsModal) {
           setShowStatsModal(false);
         } else if (snapshot?.menuState.qrModalOpen) {
           event.preventDefault();
           connection.toggleQrModal(false);
-        } else if (phase === 'HOME_MENU' || phase === 'LOBBY') {
+        } else if (phase === 'HOME_MENU' || phase === 'LOBBY' || phase === 'PODIUM_FINAL') {
           event.preventDefault();
           connection.navigateMenu('back');
         }
@@ -523,95 +539,224 @@ export function TvPage() {
             onEnterLobby={() => connection.selectMenuView({ enterLobby: true })}
             onOpenQr={() => connection.toggleQrModal(true)}
             onUpdateSettings={connection.updateSettings}
-            onCreateProfile={connection.createFamilyProfile}
             onDeleteProfile={connection.deleteFamilyProfile}
             onUpdateAvatar={connection.updateFamilyAvatar}
           />
         )}
 
-        {phase === 'LOBBY' && (
-          <div className="tv-phase-card grid w-full max-w-5xl items-center gap-6 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon lg:grid-cols-2 lg:p-8">
-            <div className="flex flex-col items-center text-center">
-              <span className="rounded-full bg-buzz-cyan/20 px-3 py-1 text-xs font-black uppercase text-buzz-cyan">
-                Scannez avec vos téléphones
-              </span>
-              {networkInfo ? (
-                <>
-                  <div className="mt-4 rounded-2xl border-4 border-buzz-navy bg-white p-3 shadow-lg">
-                    <img
-                      src={networkInfo.qrCodeDataUrl}
-                      alt="QR Code Buzz Famille"
-                      className="h-44 w-44 md:h-52 md:w-52"
-                    />
-                  </div>
-                  <p className="mt-3 rounded-xl bg-black/35 px-4 py-1.5 font-mono text-sm font-bold text-buzz-yellow">
-                    {networkInfo.joinUrl}
+        {phase === 'LOBBY' && snapshot && (() => {
+          const seatedIds = new Set(players.map((p) => p.playerId));
+          const waitingControllers = readyControllers.filter(
+            (c) => c.playerId && !seatedIds.has(c.playerId),
+          );
+          const firstRound = snapshot.config.rounds[0];
+          const lobbyFocus = snapshot.menuState.lobbyFocusIndex;
+
+          const updateFirstRound = (patch: { questionCount?: number; timeLimitSec?: number }): void => {
+            connection.updateConfig({
+              ...snapshot.config,
+              rounds: snapshot.config.rounds.map((r, i) =>
+                i === 0 ? { ...r, ...patch } : r,
+              ),
+            });
+          };
+
+          return (
+            <div className="tv-phase-card flex w-full max-w-5xl flex-col gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="cartoon-outline text-4xl font-black text-white">
+                    Salon de <span className="text-buzz-yellow">partie</span>
+                  </h1>
+                  <p className="text-sm text-white/75">
+                    {formatFrenchTypography(
+                      `${players.length}/8 joueurs sur le plateau · Pilotez les options à la manette`,
+                    )}
                   </p>
-                </>
-              ) : (
-                <div className="mt-6 h-48 w-48 animate-pulse rounded-2xl bg-white/10" />
-              )}
-            </div>
+                </div>
+                <div className="flex items-center gap-2 rounded-2xl border-2 border-white/15 bg-black/30 px-3 py-1.5 text-xs font-bold text-buzz-cyan">
+                  <span>Manches actives :</span>
+                  <span className="text-white">
+                    {snapshot.config.rounds
+                      .map((r) => snapshot.availableRounds.find((a) => a.id === r.roundTypeId)?.name ?? r.roundTypeId)
+                      .join(', ')}
+                  </span>
+                </div>
+              </div>
 
-            <div className="space-y-4">
-              <h1 className="cartoon-outline text-4xl font-black text-white">
-                Prêts à <span className="text-buzz-yellow">buzzer</span>{'\u00A0'}?
-              </h1>
-              <p className="text-sm text-white/80">
-                Choisissez votre prénom et un personnage cartoon.{' '}
-                {players.length}/8 joueurs connectés.
-              </p>
-
-              {snapshot && (
-                <div className="rounded-2xl border-2 border-white/15 bg-black/25 p-4 text-sm">
-                  <div className="text-xs font-black uppercase text-buzz-cyan">
-                    Programme de la partie
-                  </div>
-                  <ul className="mt-2 space-y-1.5">
-                    {snapshot.config.rounds.map((r, i) => {
-                      const def = snapshot.availableRounds.find((a) => a.id === r.roundTypeId);
-                      return (
-                        <li key={`${r.roundTypeId}-${i}`} className="flex justify-between font-bold">
-                          <span>
-                            {i + 1}. {def?.name ?? r.roundTypeId}
-                          </span>
-                          <span className="text-buzz-yellow">
-                            {r.questionCount} Q · {r.timeLimitSec}s
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {snapshot.config.soloTestMode && (
-                    <span className="mt-2 inline-block rounded-lg bg-buzz-green/20 px-2 py-0.5 text-xs font-bold text-buzz-green">
-                      Mode solo / test actif
+              {/* Bandeau des manettes prêtes en attente de monter sur le plateau */}
+              {waitingControllers.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-buzz-yellow/40 bg-buzz-yellow/10 px-4 py-2.5">
+                  {waitingControllers.map((ctrl) => (
+                    <span
+                      key={ctrl.deviceId}
+                      className="flex items-center gap-1.5 rounded-full border-2 border-buzz-navy py-0.5 pl-1 pr-3 text-xs font-black text-buzz-navy shadow"
+                      style={{ backgroundColor: ctrl.color }}
+                    >
+                      <CharacterAvatar avatarId={ctrl.avatarId ?? 'char-1'} size={22} animated={false} />
+                      {ctrl.playerName ?? ctrl.label} : appuie sur OK pour rejoindre
                     </span>
-                  )}
+                  ))}
                 </div>
               )}
 
-              <div className="flex gap-2">
+              {/* Grille des contrôles LOBBY 100 % navigables à la manette / clavier / souris */}
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={!canStartFromTv}
+                  onClick={connection.startGame}
+                  className={`flex items-center justify-between rounded-2xl border-4 border-buzz-navy px-5 py-3.5 text-left text-lg font-black uppercase shadow-cartoon transition sm:col-span-2 ${
+                    lobbyFocus === 0
+                      ? 'scale-[1.01] bg-buzz-green text-buzz-navy ring-4 ring-white'
+                      : canStartFromTv
+                        ? 'bg-buzz-green/90 text-buzz-navy'
+                        : 'bg-white/15 text-white/55'
+                  }`}
+                >
+                  <span>
+                    {canStartFromTv
+                      ? formatFrenchTypography('🚀 Lancer la partie !')
+                      : formatFrenchTypography(
+                          snapshot.config.soloTestMode
+                            ? 'En attente d’au moins 1 joueur…'
+                            : 'En attente d’au moins 2 joueurs…',
+                        )}
+                  </span>
+                  <span className="text-xs font-black opacity-80">OK</span>
+                </button>
+
+                <div
+                  className={`flex items-center justify-between rounded-2xl border-2 px-4 py-3 ${
+                    lobbyFocus === 1
+                      ? 'border-buzz-yellow bg-buzz-yellow/15 ring-2 ring-buzz-yellow/50'
+                      : 'border-white/10 bg-black/25'
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs font-black uppercase text-white/70">Questions</div>
+                    <div className="text-xl font-black text-buzz-yellow">
+                      {firstRound?.questionCount ?? 5} / manche
+                    </div>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateFirstRound({
+                          questionCount: Math.max(1, (firstRound?.questionCount ?? 5) - 1),
+                        })
+                      }
+                      className="rounded-lg bg-white/15 px-3 py-1 font-black hover:bg-white/25"
+                    >
+                      ◀
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateFirstRound({
+                          questionCount: Math.min(15, (firstRound?.questionCount ?? 5) + 1),
+                        })
+                      }
+                      className="rounded-lg bg-white/15 px-3 py-1 font-black hover:bg-white/25"
+                    >
+                      ▶
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  className={`flex items-center justify-between rounded-2xl border-2 px-4 py-3 ${
+                    lobbyFocus === 2
+                      ? 'border-buzz-yellow bg-buzz-yellow/15 ring-2 ring-buzz-yellow/50'
+                      : 'border-white/10 bg-black/25'
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs font-black uppercase text-white/70">Chrono</div>
+                    <div className="text-xl font-black text-buzz-cyan">
+                      {firstRound?.timeLimitSec ?? 15} s
+                    </div>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateFirstRound({
+                          timeLimitSec: Math.max(5, (firstRound?.timeLimitSec ?? 15) - 5),
+                        })
+                      }
+                      className="rounded-lg bg-white/15 px-3 py-1 font-black hover:bg-white/25"
+                    >
+                      ◀
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateFirstRound({
+                          timeLimitSec: Math.min(30, (firstRound?.timeLimitSec ?? 15) + 5),
+                        })
+                      }
+                      className="rounded-lg bg-white/15 px-3 py-1 font-black hover:bg-white/25"
+                    >
+                      ▶
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    connection.updateConfig({
+                      ...snapshot.config,
+                      soloTestMode: !snapshot.config.soloTestMode,
+                    })
+                  }
+                  className={`flex items-center justify-between rounded-2xl border-2 px-4 py-3 text-left ${
+                    lobbyFocus === 3
+                      ? 'border-buzz-yellow bg-buzz-yellow/15 ring-2 ring-buzz-yellow/50'
+                      : 'border-white/10 bg-black/25'
+                  }`}
+                >
+                  <span className="text-sm font-black">Mode solo / test</span>
+                  <span
+                    className={`rounded-lg px-2.5 py-0.5 text-xs font-black ${
+                      snapshot.config.soloTestMode
+                        ? 'bg-buzz-green text-buzz-navy'
+                        : 'bg-white/15 text-white/70'
+                    }`}
+                  >
+                    {snapshot.config.soloTestMode ? 'ACTIF' : 'OFF'}
+                  </span>
+                </button>
+
+                <div
+                  className={`flex items-center justify-between rounded-2xl border-2 px-4 py-3 text-sm font-black ${
+                    lobbyFocus === 4
+                      ? 'border-buzz-yellow bg-buzz-yellow/15 ring-2 ring-buzz-yellow/50'
+                      : 'border-white/10 bg-black/25 text-white/75'
+                  }`}
+                >
+                  <span>Descendre du pupitre</span>
+                  <span className="text-[11px] font-bold text-white/55">Manette</span>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => connection.selectMenuView({ returnHome: true })}
-                  className="rounded-2xl border-4 border-buzz-navy bg-white/15 px-4 py-3.5 text-sm font-black uppercase text-white shadow-cartoon transition hover:bg-white/25"
+                  className={`flex items-center justify-between rounded-2xl border-2 px-4 py-3 text-sm font-black sm:col-span-2 ${
+                    lobbyFocus === 5
+                      ? 'border-white bg-buzz-coral text-white ring-2 ring-white'
+                      : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
+                  }`}
                 >
-                  ← Menu
-                </button>
-                <button
-                  type="button"
-                  onClick={connection.startGame}
-                  disabled={!canStartFromTv}
-                  className="flex-1 rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3.5 text-xl font-black uppercase text-buzz-navy shadow-cartoon transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  {canStartFromTv
-                    ? formatFrenchTypography('🚀 Démarrer le show !')
-                    : 'En attente des joueurs…'}
+                  <span>← Retour au menu principal</span>
+                  <span className="text-xs opacity-75">Échap / Retour</span>
                 </button>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {phase === 'ROUND_INTRO' && snapshot?.currentRound && (
           <div className="tv-phase-card flex flex-col items-center rounded-3xl border-4 border-buzz-navy bg-gradient-to-br from-buzz-violet to-indigo-900 px-12 py-10 text-center shadow-cartoon">
@@ -805,14 +950,18 @@ export function TvPage() {
               <button
                 type="button"
                 onClick={connection.resetGame}
-                className="rounded-2xl border-4 border-buzz-navy bg-buzz-green px-6 py-2.5 text-lg font-black text-buzz-navy shadow-cartoon hover:brightness-110"
+                className={`rounded-2xl border-4 border-buzz-navy bg-buzz-green px-6 py-2.5 text-lg font-black text-buzz-navy shadow-cartoon hover:brightness-110 ${
+                  snapshot?.menuState.focusIndex === 0 ? 'scale-105 ring-4 ring-white' : ''
+                }`}
               >
                 Nouvelle partie
               </button>
               <button
                 type="button"
                 onClick={() => connection.selectMenuView({ returnHome: true })}
-                className="rounded-2xl border-4 border-buzz-navy bg-buzz-yellow px-6 py-2.5 text-lg font-black text-buzz-navy shadow-cartoon hover:brightness-110"
+                className={`rounded-2xl border-4 border-buzz-navy bg-buzz-yellow px-6 py-2.5 text-lg font-black text-buzz-navy shadow-cartoon hover:brightness-110 ${
+                  snapshot?.menuState.focusIndex === 1 ? 'scale-105 ring-4 ring-white' : ''
+                }`}
               >
                 Menu principal
               </button>
@@ -834,9 +983,7 @@ export function TvPage() {
         {players.length > 0 ? (
           <div className={`grid gap-2.5 md:gap-3 ${gridColsClass}`}>
             {players.map((player) => {
-              const char =
-                DEFAULT_CHARACTERS.find((c) => c.id === player.avatarId) ?? DEFAULT_CHARACTERS[0];
-              const accent = char?.accentColor ?? '#00C2FF';
+              const accent = player.podiumColor;
               const buzzerGlow =
                 phase === 'ANSWERING' && player.hasAnswered
                   ? 'bg-buzz-green shadow-[0_0_16px_#06D6A0]'

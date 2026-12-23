@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  ControllerIdentifyPayloadSchema,
   CreatePlayerInputSchema,
   DEFAULT_CHARACTERS,
   GameConfigSchema,
@@ -44,6 +45,10 @@ describe('@buzz/shared schemas', () => {
     expect(() => CreatePlayerInputSchema.parse({ name: '   ' })).toThrow();
     expect(() => PlayerJoinPayloadSchema.parse({})).toThrow();
     expect(PlayerJoinPayloadSchema.parse({ name: 'Léa' }).name).toBe('Léa');
+    expect(() => ControllerIdentifyPayloadSchema.parse({ deviceId: 'dev-1' })).toThrow();
+    expect(ControllerIdentifyPayloadSchema.parse({ deviceId: 'dev-1', name: 'Tom' }).name).toBe(
+      'Tom',
+    );
   });
 
   it('validates RoundDefinition, GameConfig, and GameStateSnapshot', () => {
@@ -95,11 +100,11 @@ describe('@buzz/shared schemas', () => {
       menuState: {
         activeView: 'HOME',
         focusIndex: 0,
+        lobbyFocusIndex: 0,
         qrModalOpen: true,
         lastActor: null,
         settingsSavedAt: null,
         familyRevision: 0,
-        profileInputTargetDeviceId: null,
       },
       reigningChampion: null,
       players: [],

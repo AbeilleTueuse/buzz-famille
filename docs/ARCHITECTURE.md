@@ -78,8 +78,9 @@ Tous les événements transitent par les constantes `SOCKET_EVENTS` et les types
 | Événement | Direction | Rôle |
 | --- | --- | --- |
 | `client:register` | Client → Serveur | Enregistre le rôle du socket (`tv`, `player`, `admin`) et met à jour les compteurs |
-| `controller:register` | Téléphone → Serveur | Enregistre la manette (`deviceId`, `rememberedPlayerId?`) indépendamment des profils joueurs |
-| `menu:navigate` | Client → Serveur | Navigation télécommande / clavier (`up`, `down`, `left`, `right`, `ok`, `back`, anti-spam 120 ms) |
+| `controller:register` | Téléphone → Serveur | Enregistre la manette (`deviceId`, `rememberedPlayerId?`) en statut `identifying` (ou `ready` si déjà assise en partie active) |
+| `controller:identify` | Téléphone → Serveur | Associe un profil validé (`playerId` ou `name`, `avatarId?`) à la manette (`status: 'ready'`, doublons d'avatar autorisés, doublons de `playerId` bloqués) |
+| `menu:navigate` | Client → Serveur | Navigation télécommande / clavier (`up`, `down`, `left`, `right`, `ok`, `back`, anti-spam 120 ms) : menus, modal QR, `LOBBY` 2 temps et `PODIUM_FINAL` |
 | `menu:select_view` | Client → Serveur | Accès direct à une vue (`HOME`, `FAMILY`, `TROPHIES`, `SETTINGS`), entrée en `LOBBY` ou retour `HOME_MENU` |
 | `qr:toggle` | Client → Serveur | Ouvre ou ferme explicitement le modal QR Code (délai de grâce 3 s à la déconnexion du dernier appareil en menu) |
 | `settings:update` | Client → Serveur | Met à jour et persiste `app_settings` (`autoOpenQrOnLaunch`, volumes, `muted`) |

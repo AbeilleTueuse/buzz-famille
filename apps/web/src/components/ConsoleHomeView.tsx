@@ -19,7 +19,6 @@ interface ConsoleHomeViewProps {
   onEnterLobby: () => void;
   onOpenQr: () => void;
   onUpdateSettings: (patch: AppSettingsPatch) => void;
-  onCreateProfile: (name: string, avatarId?: string) => void;
   onDeleteProfile: (playerId: string) => void;
   onUpdateAvatar: (playerId: string, avatarId: string) => void;
 }
@@ -39,13 +38,11 @@ export function ConsoleHomeView({
   onEnterLobby,
   onOpenQr,
   onUpdateSettings,
-  onCreateProfile,
   onDeleteProfile,
   onUpdateAvatar,
 }: ConsoleHomeViewProps) {
   const { menuState, settings, reigningChampion } = snapshot;
   const [profiles, setProfiles] = useState<PlayerProfile[]>([]);
-  const [newName, setNewName] = useState('');
   const [showSavedToast, setShowSavedToast] = useState(false);
 
   useEffect(() => {
@@ -328,12 +325,11 @@ export function ConsoleHomeView({
   }
 
   if (menuState.activeView === 'FAMILY') {
-    const handleCreate = (e: React.FormEvent): void => {
-      e.preventDefault();
-      if (!newName.trim()) return;
-      onCreateProfile(newName.trim());
-      setNewName('');
-    };
+    const activePlayerIds = new Set(
+      snapshot.connectedControllers
+        .filter((c) => c.status === 'ready' && c.playerId)
+        .map((c) => c.playerId as string),
+    );
 
     const cycleAvatar = (profile: PlayerProfile): void => {
       const idx = DEFAULT_CHARACTERS.findIndex((c) => c.id === profile.avatarId);
@@ -348,34 +344,26 @@ export function ConsoleHomeView({
           <button
             type="button"
             onClick={() => onSelectView('HOME', 1)}
-            className="rounded-xl border-2 border-white/20 bg-white/10 px-3 py-1.5 text-xs font-black hover:bg-white/20"
+            className={`rounded-xl border-2 px-3 py-1.5 text-xs font-black ${
+              menuState.focusIndex === profiles.length
+                ? 'border-white bg-buzz-cyan text-buzz-navy'
+                : 'border-white/20 bg-white/10 hover:bg-white/20'
+            }`}
           >
             ← Retour
           </button>
         </div>
 
-        <form onSubmit={handleCreate} className="flex gap-2">
-          <input
-            type="text"
-            maxLength={24}
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="Nouveau prénom…"
-            className={`flex-1 rounded-2xl border-2 bg-black/35 px-4 py-2.5 text-sm font-bold text-white outline-none focus:border-buzz-yellow ${
-              menuState.focusIndex === 0 ? 'border-buzz-yellow' : 'border-white/15'
-            }`}
-          />
-          <button
-            type="submit"
-            className="rounded-2xl border-2 border-buzz-navy bg-buzz-green px-5 py-2.5 text-sm font-black text-buzz-navy shadow-cartoon"
-          >
-            + Ajouter
-          </button>
-        </form>
+        <div className="rounded-2xl border border-buzz-cyan/30 bg-buzz-cyan/10 px-4 py-2.5 text-xs font-bold text-buzz-cyan">
+          {formatFrenchTypography(
+            'Pour créer ou modifier ton personnage, appuie sur ton icône Profil en haut à gauche de ta manette.',
+          )}
+        </div>
 
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
           {profiles.map((profile, idx) => {
-            const focused = menuState.focusIndex === idx + 1;
+            const focused = menuState.focusIndex === idx;
+            const isConnected = activePlayerIds.has(profile.id);
             const acc =
               profile.stats.totalAnswers > 0
                 ? Math.round((profile.stats.correctAnswers / profile.stats.totalAnswers) * 100)
@@ -383,6 +371,7 @@ export function ConsoleHomeView({
             return (
               <div
                 key={profile.id}
+                onMouseEnter={() => onSelectView('FAMILY', idx)}
                 className={`flex items-center gap-3 rounded-2xl border-2 px-3 py-2.5 ${
                   focused ? 'border-buzz-yellow bg-buzz-yellow/15' : 'border-white/10 bg-black/25'
                 }`}
@@ -396,7 +385,14 @@ export function ConsoleHomeView({
                   <CharacterAvatar avatarId={profile.avatarId} size={52} animated={false} />
                 </button>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-black">{profile.name}</div>
+                  <div className="flex items-center gap-2">
+                    <span className="truncate font-black">{profile.name}</span>
+                    {isConnected && (
+                      <span className="rounded-full bg-buzz-green px-2 py-0.5 text-[10px] font-black text-buzz-navy">
+                        En ligne
+                      </span>
+                    )}
+                  </div>
                   <div className="text-xs text-white/65">
                     {formatFrenchTypography(
                       `${profile.stats.wins} vict. · ${profile.stats.gamesPlayed} part. · ${acc} %`,
@@ -405,8 +401,10 @@ export function ConsoleHomeView({
                 </div>
                 <button
                   type="button"
+                  disabled={isConnected}
+                  title={isConnected ? 'Profil actuellement connecté' : 'Supprimer le profil'}
                   onClick={() => onDeleteProfile(profile.id)}
-                  className="rounded-lg bg-buzz-coral/20 px-2 py-1 text-xs font-bold text-buzz-coral hover:bg-buzz-coral/40"
+                  className="rounded-lg bg-buzz-coral/20 px-2 py-1 text-xs font-bold text-buzz-coral hover:bg-buzz-coral/40 disabled:cursor-not-allowed disabled:opacity-30"
                 >
                   Suppr.
                 </button>
@@ -415,7 +413,9 @@ export function ConsoleHomeView({
           })}
           {profiles.length === 0 && (
             <p className="col-span-full py-6 text-center text-sm text-white/60">
-              Aucun profil familial pour le moment. Ajoutez le premier prénom ci-dessus !
+              {formatFrenchTypography(
+                'Aucun profil familial pour le moment. Connectez un téléphone pour créer le premier !',
+              )}
             </p>
           )}
         </div>

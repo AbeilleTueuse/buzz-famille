@@ -12,6 +12,7 @@ import { io, type Socket } from 'socket.io-client';
 type BotSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 interface BotInstance {
+  deviceId: string;
   name: string;
   avatarId: string;
   socket: BotSocket;
@@ -82,6 +83,7 @@ async function run(): Promise<void> {
 
   try {
     for (let i = 0; i < BOT_COUNT; i += 1) {
+      const deviceId = `sim-bot-device-${i + 1}`;
       const name = BOT_NAMES[i] ?? `Bot${i + 1}`;
       const avatarId = DEFAULT_CHARACTERS[i % DEFAULT_CHARACTERS.length]?.id ?? 'char-1';
       const socket: BotSocket = io(SERVER_URL, {
@@ -91,6 +93,7 @@ async function run(): Promise<void> {
       await waitForConnect(socket);
 
       const bot: BotInstance = {
+        deviceId,
         name,
         avatarId,
         socket,
@@ -101,26 +104,43 @@ async function run(): Promise<void> {
         console.error(`[sim:bots][${name}] Erreur serveur (${err.code}): ${err.message}`);
       });
 
-      const sessionPromise = waitForSession(bot);
-      socket.emit(SOCKET_EVENTS.CONTROLLER_REGISTER, {
-        deviceId: `sim-bot-device-${i + 1}`,
-      });
-      if (i === 0) {
-        socket.emit(SOCKET_EVENTS.QR_TOGGLE, { open: false });
-        socket.emit(SOCKET_EVENTS.MENU_SELECT_VIEW, { enterLobby: true });
-        await new Promise((r) => setTimeout(r, 150));
-      }
-      socket.emit(SOCKET_EVENTS.PLAYER_JOIN, { name, avatarId });
-      const session = await sessionPromise;
-      console.log(
-        `[sim:bots] ${name} rejoint la partie (avatar=${session.avatarId}, host=${session.isHost})`,
-      );
+      socket.emit(SOCKET_EVENTS.CONTROLLER_REGISTER, { deviceId });
+      socket.emit(SOCKET_EVENTS.CONTROLLER_IDENTIFY, { deviceId, name, avatarId });
+      console.log(`[sim:bots] ${name} identifié (device=${deviceId}, avatar=${avatarId})`);
       bots.push(bot);
     }
 
     const hostBot = bots[0];
     if (!hostBot) {
       throw new Error('Aucun bot hôte créé.');
+    }
+
+    await new Promise((r) => setTimeout(r, 200));
+
+    // Fermeture explicite du modal QR puis entrée dans le LOBBY
+    hostBot.socket.emit(SOCKET_EVENTS.MENU_NAVIGATE, {
+      direction: 'ok',
+      deviceId: hostBot.deviceId,
+    });
+    await new Promise((r) => setTimeout(r, 180));
+    hostBot.socket.emit(SOCKET_EVENTS.MENU_SELECT_VIEW, {
+      enterLobby: true,
+      deviceId: hostBot.deviceId,
+    });
+    await new Promise((r) => setTimeout(r, 180));
+
+    // Chaque bot appuie sur OK dans le LOBBY pour monter sur un pupitre
+    for (const bot of bots) {
+      const sessionPromise = waitForSession(bot);
+      bot.socket.emit(SOCKET_EVENTS.MENU_NAVIGATE, {
+        direction: 'ok',
+        deviceId: bot.deviceId,
+      });
+      const session = await sessionPromise;
+      console.log(
+        `[sim:bots] ${bot.name} est monté sur le plateau (avatar=${session.avatarId}, host=${session.isHost})`,
+      );
+      await new Promise((r) => setTimeout(r, 180));
     }
 
     await new Promise<void>((resolve, reject) => {
@@ -183,9 +203,6 @@ async function run(): Promise<void> {
       };
 
       hostBot.socket.on(SOCKET_EVENTS.GAME_STATE, onState);
-
-      hostBot.socket.emit(SOCKET_EVENTS.QR_TOGGLE, { open: false });
-      hostBot.socket.emit(SOCKET_EVENTS.MENU_SELECT_VIEW, { enterLobby: true });
 
       setTimeout(() => {
         hostBot.socket.emit(SOCKET_EVENTS.LOBBY_UPDATE_CONFIG, {

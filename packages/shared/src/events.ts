@@ -3,8 +3,8 @@ import type {
   AudioReplayPayload,
   ClientRegisterPayload,
   ClientRole,
+  ControllerIdentifyPayload,
   ControllerRegisterPayload,
-  FamilyCreateProfilePayload,
   FamilyDeleteProfilePayload,
   FamilyUpdateAvatarPayload,
   GameStateSnapshot,
@@ -28,16 +28,15 @@ import type {
 export interface ClientToServerEvents {
   [SOCKET_EVENTS.CLIENT_REGISTER]: (payload: ClientRegisterPayload) => void;
   [SOCKET_EVENTS.CONTROLLER_REGISTER]: (payload: ControllerRegisterPayload) => void;
+  [SOCKET_EVENTS.CONTROLLER_IDENTIFY]: (payload: ControllerIdentifyPayload) => void;
   [SOCKET_EVENTS.SYSTEM_PING]: (payload: PingPayload) => void;
   [SOCKET_EVENTS.HOST_CONTROL]: (payload: HostControlPayload) => void;
   [SOCKET_EVENTS.MENU_NAVIGATE]: (payload: MenuNavigatePayload) => void;
   [SOCKET_EVENTS.MENU_SELECT_VIEW]: (payload: MenuSelectViewPayload) => void;
   [SOCKET_EVENTS.QR_TOGGLE]: (payload: QrTogglePayload) => void;
   [SOCKET_EVENTS.SETTINGS_UPDATE]: (payload: SettingsUpdatePayload) => void;
-  [SOCKET_EVENTS.FAMILY_CREATE_PROFILE]: (payload: FamilyCreateProfilePayload) => void;
   [SOCKET_EVENTS.FAMILY_DELETE_PROFILE]: (payload: FamilyDeleteProfilePayload) => void;
   [SOCKET_EVENTS.FAMILY_UPDATE_AVATAR]: (payload: FamilyUpdateAvatarPayload) => void;
-  [SOCKET_EVENTS.FAMILY_CANCEL_INPUT]: () => void;
   [SOCKET_EVENTS.PLAYER_JOIN]: (payload: PlayerJoinPayload) => void;
   [SOCKET_EVENTS.PLAYER_RECONNECT]: (payload: PlayerReconnectPayload) => void;
   [SOCKET_EVENTS.PLAYER_LEAVE]: () => void;

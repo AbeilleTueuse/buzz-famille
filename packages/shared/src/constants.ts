@@ -18,6 +18,17 @@ export const MENU_VIEWS = ['HOME', 'FAMILY', 'TROPHIES', 'SETTINGS'] as const;
 
 export const HOME_MENU_ITEMS = ['play', 'family', 'trophies', 'pair', 'settings'] as const;
 
+export const LOBBY_MENU_ITEMS = [
+  'start',
+  'questions',
+  'timeLimit',
+  'soloMode',
+  'leaveSeat',
+  'backHome',
+] as const;
+
+export const CONTROLLER_STATUSES = ['identifying', 'ready'] as const;
+
 export const MENU_NAV_DIRECTIONS = ['up', 'down', 'left', 'right', 'ok', 'back'] as const;
 
 export const CONTROLLER_COLORS = [
@@ -83,6 +94,7 @@ export const DEFAULT_CHARACTERS: readonly CharacterDescriptor[] = [
 export const SOCKET_EVENTS = {
   CLIENT_REGISTER: 'client:register',
   CONTROLLER_REGISTER: 'controller:register',
+  CONTROLLER_IDENTIFY: 'controller:identify',
   SYSTEM_PING: 'system:ping',
   SYSTEM_PONG: 'system:pong',
   SYSTEM_ERROR: 'system:error',
@@ -92,10 +104,8 @@ export const SOCKET_EVENTS = {
   MENU_SELECT_VIEW: 'menu:select_view',
   QR_TOGGLE: 'qr:toggle',
   SETTINGS_UPDATE: 'settings:update',
-  FAMILY_CREATE_PROFILE: 'family:create_profile',
   FAMILY_DELETE_PROFILE: 'family:delete_profile',
   FAMILY_UPDATE_AVATAR: 'family:update_avatar',
-  FAMILY_CANCEL_INPUT: 'family:cancel_input',
   PLAYER_JOIN: 'player:join',
   PLAYER_RECONNECT: 'player:reconnect',
   PLAYER_LEAVE: 'player:leave',
