@@ -407,7 +407,7 @@ export function PlayPage() {
                 />
               )}
               <div className="min-w-0 leading-tight">
-                <div className="truncate text-sm font-black">Buzz Play</div>
+                <div className="truncate text-sm font-black">Buzz Family</div>
                 <div className="truncate text-[10px] font-bold uppercase text-buzz-cyan">
                   {showIdentifyScreen ? 'Identification' : currentViewLabel}
                 </div>
