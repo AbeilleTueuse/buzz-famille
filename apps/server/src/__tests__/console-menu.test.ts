@@ -194,7 +194,8 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
     expect(leaveRes.seated).toBe(false);
     expect(engine.getSnapshot(CLIENTS).players).toHaveLength(0);
 
-    // Host Alice mounts via OK, navigates to leaveSeat (4), leaves, then presses back -> HOME_MENU
+    // Host Alice mounts via OK, selects classic preset (index 1), solo preset (index 3),
+    // navigates to leaveSeat (index 5), leaves, then presses back -> HOME_MENU
     vi.advanceTimersByTime(150);
     let seatedHostPlayerId: string | null = null;
     expect(
@@ -205,7 +206,26 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
     expect(seatedHostPlayerId).not.toBeNull();
     expect(engine.getSnapshot(CLIENTS).players[0]?.isHost).toBe(true);
 
-    for (let i = 0; i < 4; i += 1) {
+    // Move to preset-classic (index 1) and apply it
+    vi.advanceTimersByTime(150);
+    expect(engine.navigateMenu('down', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
+    vi.advanceTimersByTime(150);
+    expect(engine.navigateMenu('ok', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
+    expect(engine.getSnapshot(CLIENTS).menuState.selectedPresetId).toBe('classic');
+    expect(engine.getSnapshot(CLIENTS).config.rounds[0]?.questionCount).toBe(10);
+
+    // Move to preset-solo (index 3) and apply it
+    vi.advanceTimersByTime(150);
+    expect(engine.navigateMenu('down', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
+    vi.advanceTimersByTime(150);
+    expect(engine.navigateMenu('down', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
+    vi.advanceTimersByTime(150);
+    expect(engine.navigateMenu('ok', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
+    expect(engine.getSnapshot(CLIENTS).menuState.selectedPresetId).toBe('solo');
+    expect(engine.getSnapshot(CLIENTS).config.soloTestMode).toBe(true);
+
+    // Move to leaveSeat (index 5) and leave podium
+    for (let i = 0; i < 2; i += 1) {
       vi.advanceTimersByTime(150);
       expect(engine.navigateMenu('down', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
     }

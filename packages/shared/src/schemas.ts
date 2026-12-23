@@ -6,6 +6,7 @@ import {
   DIFFICULTIES,
   EFFECT_OVERLAYS,
   GAME_PHASES,
+  GAME_PRESET_IDS,
   HOST_ACTIONS,
   HOME_MENU_ITEMS,
   LOBBY_MENU_ITEMS,
@@ -18,6 +19,9 @@ import {
 
 export const GamePhaseSchema = z.enum(GAME_PHASES);
 export type GamePhase = z.infer<typeof GamePhaseSchema>;
+
+export const GamePresetIdSchema = z.enum(GAME_PRESET_IDS);
+export type GamePresetId = z.infer<typeof GamePresetIdSchema>;
 
 export const MenuViewSchema = z.enum(MENU_VIEWS);
 export type MenuView = z.infer<typeof MenuViewSchema>;
@@ -74,6 +78,7 @@ export const MenuStateSchema = z.object({
   activeView: MenuViewSchema,
   focusIndex: z.number().int().min(0),
   lobbyFocusIndex: z.number().int().min(0),
+  selectedPresetId: GamePresetIdSchema.nullable(),
   qrModalOpen: z.boolean(),
   settingsSavedAt: z.number().int().positive().nullable(),
   familyRevision: z.number().int().min(0),

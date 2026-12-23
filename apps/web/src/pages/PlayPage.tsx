@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { ProfileIdentifyView } from '../components/ProfileIdentifyView';
 import { RemoteControllerView } from '../components/RemoteControllerView';
-import { WaitingHostView } from '../components/WaitingHostView';
+import { JoinPodiumView, WaitingHostView } from '../components/WaitingHostView';
 import { readRememberedPlayerId, useSocketConnection } from '../lib/socket';
 import { useWakeLock } from '../lib/useWakeLock';
 
@@ -156,41 +156,26 @@ export function PlayPage() {
   const readyControllersCount =
     snapshot?.connectedControllers.filter((c) => c.status === 'ready').length ?? 0;
 
-  const waitingStatusLabel = snapshot?.menuState.qrModalOpen
-    ? 'Appairage en cours'
-    : phase === 'HOME_MENU'
-      ? snapshot?.menuState.activeView === 'FAMILY'
-        ? 'La Famille'
-        : snapshot?.menuState.activeView === 'TROPHIES'
-          ? 'Salle des trophées'
-          : snapshot?.menuState.activeView === 'SETTINGS'
-            ? 'Paramètres'
-            : 'Menu principal'
-      : phase === 'PODIUM_FINAL'
-        ? 'Podium final'
-        : 'Salon de partie';
-
   const currentViewLabel = snapshot?.menuState.qrModalOpen
-    ? 'Modal QR Code'
+    ? 'QR Code'
     : phase === 'HOME_MENU'
       ? snapshot?.menuState.activeView === 'FAMILY'
         ? 'La Famille'
         : snapshot?.menuState.activeView === 'TROPHIES'
-          ? 'Salle des Trophées'
+          ? 'Trophées'
           : snapshot?.menuState.activeView === 'SETTINGS'
             ? 'Paramètres'
-            : 'Menu Principal'
+            : 'Accueil'
       : phase === 'LOBBY'
-        ? isHostController
-          ? me
-            ? 'Lobby — Pilote la TV'
-            : 'Appuie sur OK pour rejoindre'
-          : me
-            ? 'Sur le plateau'
-            : 'Salon de partie'
+        ? 'Salon'
         : phase === 'PODIUM_FINAL'
-          ? 'Podium final'
+          ? 'Podium'
           : 'En jeu';
+
+  const canGoBackOnRemote =
+    Boolean(snapshot) &&
+    !snapshot?.menuState.qrModalOpen &&
+    !(phase === 'HOME_MENU' && snapshot?.menuState.activeView === 'HOME');
 
   const showIdentifyScreen = !isControllerReady || editingProfile;
 
@@ -227,7 +212,6 @@ export function PlayPage() {
                       Hôte
                     </span>
                   )}
-                  <span className="text-[10px] text-white/60">✎</span>
                 </div>
                 <div className="truncate text-[10px] font-bold uppercase text-buzz-cyan">
                   {currentViewLabel}
@@ -308,7 +292,7 @@ export function PlayPage() {
       {/* Notification de promotion d'hôte */}
       {hostPromotedToast && (
         <div className="shrink-0 animate-bounce rounded-2xl border-2 border-buzz-navy bg-buzz-yellow px-3 py-1.5 text-center text-xs font-black text-buzz-navy shadow-cartoon">
-          {formatFrenchTypography('👑 Tu es maintenant l’hôte !')}
+          {formatFrenchTypography('Tu es maintenant l’hôte !')}
         </div>
       )}
 
@@ -378,31 +362,25 @@ export function PlayPage() {
           onIdentify={handleIdentify}
         />
       ) : isRemoteMode ? (
-        /* MODE 1 : MANETTE (Hôte unique) ou VUE D'ATTENTE (Non-hôtes) */
+        /* MODE 1 : MANETTE (Hôte unique), BOUTON UNIFIÉ (LOBBY non assis), ou ATTENTE (Non-hôtes) */
         <section className="flex min-h-0 flex-1 flex-col rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-4 shadow-cartoon">
-          {isHostController ? (
+          {phase === 'LOBBY' && !snapshot.menuState.qrModalOpen && !me ? (
+            <JoinPodiumView
+              avatarId={myController?.avatarId ?? 'char-1'}
+              onJoin={() => connection.toggleLobbySeat(true)}
+              onBack={isHostController ? () => connection.navigateMenu('back') : undefined}
+            />
+          ) : isHostController ? (
             <RemoteControllerView
               onNavigate={connection.navigateMenu}
               qrModalOpen={snapshot.menuState.qrModalOpen}
               canCloseQrModal={readyControllersCount > 0}
-              seatPromptOnly={phase === 'LOBBY' && !snapshot.menuState.qrModalOpen && !me}
-              modeHint={
-                snapshot.menuState.qrModalOpen
-                  ? 'Appuyez sur OK pour accéder au menu TV'
-                  : phase === 'LOBBY'
-                    ? me
-                      ? 'Lobby — Pilote la TV avec la croix'
-                      : 'Appuie sur OK pour monter sur le plateau'
-                    : phase === 'PODIUM_FINAL'
-                      ? 'Podium — Choisis Rejouer ou Menu principal sur la TV'
-                      : 'Utilise la croix pour piloter l’écran TV'
-              }
+              canGoBack={canGoBackOnRemote}
             />
           ) : (
             <WaitingHostView
               hostPlayerName={snapshot.hostPlayerName}
               phase={snapshot.menuState.qrModalOpen ? 'HOME_MENU' : phase}
-              statusLabel={waitingStatusLabel}
               avatarId={myController?.avatarId ?? 'char-1'}
               isSeated={Boolean(me)}
               onToggleSeat={connection.toggleLobbySeat}

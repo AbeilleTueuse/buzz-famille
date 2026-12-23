@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {
   CONTROLLER_COLORS,
   DEFAULT_CHARACTERS,
+  GAME_PRESETS,
   HOME_MENU_ITEMS,
   LOBBY_MENU_ITEMS,
   MAX_PLAYERS,
@@ -19,6 +20,7 @@ import {
   type GameAward,
   type GameConfig,
   type GamePhase,
+  type GamePresetId,
   type GameStateSnapshot,
   type HostAction,
   type LobbyRoundConfig,
@@ -237,6 +239,7 @@ export class GameEngine {
       activeView: 'HOME',
       focusIndex: 0,
       lobbyFocusIndex: 0,
+      selectedPresetId: 'quick',
       qrModalOpen: this.settings.autoOpenQrOnLaunch,
       settingsSavedAt: null,
       familyRevision: 0,
@@ -661,33 +664,42 @@ export class GameEngine {
     }
   }
 
-  private adjustLobbyConfig(row: 'questions' | 'timeLimit' | 'soloMode', delta: number): void {
-    const firstRound = this.config.rounds[0];
-    if (!firstRound) {
+  private detectPresetId(config: GameConfig): GamePresetId | null {
+    if (config.rounds.length !== 1) {
+      return null;
+    }
+    const round = config.rounds[0];
+    if (!round || round.roundTypeId !== 'classic') {
+      return null;
+    }
+    const match = GAME_PRESETS.find(
+      (preset) =>
+        preset.questionCount === round.questionCount &&
+        preset.timeLimitSec === round.timeLimitSec &&
+        preset.soloTestMode === config.soloTestMode,
+    );
+    return match?.id ?? null;
+  }
+
+  private applyPreset(presetId: GamePresetId): void {
+    const preset = GAME_PRESETS.find((item) => item.id === presetId);
+    if (!preset) {
       return;
     }
-    if (row === 'questions') {
-      const nextCount = Math.max(1, Math.min(15, firstRound.questionCount + delta));
-      this.config = {
-        ...this.config,
-        rounds: this.config.rounds.map((round, index) =>
-          index === 0 ? { ...round, questionCount: nextCount } : round,
-        ),
-      };
-    } else if (row === 'timeLimit') {
-      const nextTime = Math.max(5, Math.min(30, firstRound.timeLimitSec + delta * 5));
-      this.config = {
-        ...this.config,
-        rounds: this.config.rounds.map((round, index) =>
-          index === 0 ? { ...round, timeLimitSec: nextTime } : round,
-        ),
-      };
-    } else {
-      this.config = {
-        ...this.config,
-        soloTestMode: !this.config.soloTestMode,
-      };
-    }
+    const firstRound = this.roundRegistry.listDefinitions()[0];
+    const roundTypeId = firstRound?.id ?? 'classic';
+    this.config = {
+      rounds: [
+        {
+          roundTypeId,
+          questionCount: preset.questionCount,
+          timeLimitSec: preset.timeLimitSec,
+        },
+      ],
+      soloTestMode: preset.soloTestMode,
+      selectedCategories: this.config.selectedCategories,
+    };
+    this.menuState.selectedPresetId = preset.id;
     this.onStateChange();
   }
 
@@ -774,7 +786,7 @@ export class GameEngine {
         this.returnToHomeMenu(actor);
         return true;
       }
-      if (direction === 'up') {
+      if (direction === 'up' || direction === 'left') {
         this.menuState.lobbyFocusIndex = this.clampCycle(
           this.menuState.lobbyFocusIndex,
           -1,
@@ -783,7 +795,7 @@ export class GameEngine {
         this.onStateChange();
         return true;
       }
-      if (direction === 'down') {
+      if (direction === 'down' || direction === 'right') {
         this.menuState.lobbyFocusIndex = this.clampCycle(
           this.menuState.lobbyFocusIndex,
           1,
@@ -794,40 +806,25 @@ export class GameEngine {
       }
 
       const focusedItem = LOBBY_MENU_ITEMS[this.menuState.lobbyFocusIndex] ?? 'start';
-      if (direction === 'left' || direction === 'right') {
-        const delta = direction === 'right' ? 1 : -1;
-        if (focusedItem === 'questions') {
-          this.adjustLobbyConfig('questions', delta);
-          return true;
-        }
-        if (focusedItem === 'timeLimit') {
-          this.adjustLobbyConfig('timeLimit', delta);
-          return true;
-        }
-        if (focusedItem === 'soloMode') {
-          this.adjustLobbyConfig('soloMode', delta);
-          return true;
-        }
-        return false;
-      }
-
       if (direction === 'ok') {
+        if (focusedItem === 'preset-quick') {
+          this.applyPreset('quick');
+          return true;
+        }
+        if (focusedItem === 'preset-classic') {
+          this.applyPreset('classic');
+          return true;
+        }
+        if (focusedItem === 'preset-marathon') {
+          this.applyPreset('marathon');
+          return true;
+        }
+        if (focusedItem === 'preset-solo') {
+          this.applyPreset('solo');
+          return true;
+        }
         if (focusedItem === 'start') {
           this.startGame(true);
-          return true;
-        }
-        if (focusedItem === 'questions') {
-          const currentCount = this.config.rounds[0]?.questionCount ?? 5;
-          this.adjustLobbyConfig('questions', currentCount >= 15 ? -14 : 1);
-          return true;
-        }
-        if (focusedItem === 'timeLimit') {
-          const currentTime = this.config.rounds[0]?.timeLimitSec ?? 15;
-          this.adjustLobbyConfig('timeLimit', currentTime >= 30 ? -5 : 1);
-          return true;
-        }
-        if (focusedItem === 'soloMode') {
-          this.adjustLobbyConfig('soloMode', 1);
           return true;
         }
         if (focusedItem === 'leaveSeat') {
@@ -836,10 +833,6 @@ export class GameEngine {
             return true;
           }
           return false;
-        }
-        if (focusedItem === 'backHome') {
-          this.returnToHomeMenu(actor);
-          return true;
         }
       }
       return false;
@@ -1459,6 +1452,7 @@ export class GameEngine {
     }
 
     this.config = config;
+    this.menuState.selectedPresetId = this.detectPresetId(config);
     this.onStateChange();
   }
 

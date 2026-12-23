@@ -122,6 +122,7 @@ describe('@buzz/shared schemas', () => {
         activeView: 'HOME',
         focusIndex: 0,
         lobbyFocusIndex: 0,
+        selectedPresetId: 'quick',
         qrModalOpen: true,
         settingsSavedAt: null,
         familyRevision: 0,

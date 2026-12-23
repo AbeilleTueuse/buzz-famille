@@ -33,11 +33,17 @@ export function ProfileIdentifyView({
   onIdentify,
 }: ProfileIdentifyViewProps) {
   const [editing, setEditing] = useState(startInEditor || !rememberedProfile);
-  const [activeCategory, setActiveCategory] = useState<ActiveCategory>('none');
+  const [activeCategory, setActiveCategory] = useState<ActiveCategory>(
+    startInEditor && rememberedProfile ? 'existing' : 'none',
+  );
   const [nameInput, setNameInput] = useState('');
   const [createAvatarId, setCreateAvatarId] = useState<string | null>(null);
-  const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
-  const [existingAvatarId, setExistingAvatarId] = useState<string | null>(null);
+  const [selectedProfileId, setSelectedProfileId] = useState<string | null>(
+    startInEditor && rememberedProfile ? rememberedProfile.id : null,
+  );
+  const [existingAvatarId, setExistingAvatarId] = useState<string | null>(
+    startInEditor && rememberedProfile ? rememberedProfile.avatarId : null,
+  );
 
   const resetSelection = useCallback((): void => {
     setActiveCategory('none');
@@ -45,6 +51,14 @@ export function ProfileIdentifyView({
     setCreateAvatarId(null);
     setSelectedProfileId(null);
     setExistingAvatarId(null);
+  }, []);
+
+  const selectExistingProfile = useCallback((profile: PlayerProfile): void => {
+    setActiveCategory('existing');
+    setSelectedProfileId(profile.id);
+    setExistingAvatarId(profile.avatarId);
+    setNameInput('');
+    setCreateAvatarId(null);
   }, []);
 
   const activateCreate = useCallback((): void => {
@@ -56,11 +70,15 @@ export function ProfileIdentifyView({
   useEffect(() => {
     if (startInEditor) {
       setEditing(true);
-      resetSelection();
+      if (rememberedProfile) {
+        selectExistingProfile(rememberedProfile);
+      } else {
+        resetSelection();
+      }
     } else if (rememberedProfile) {
       setEditing(false);
     }
-  }, [startInEditor, rememberedProfile, resetSelection]);
+  }, [startInEditor, rememberedProfile, resetSelection, selectExistingProfile]);
 
   const activePlayerIdsByOthers = useMemo(() => {
     const ids = new Set<string>();
@@ -89,33 +107,16 @@ export function ProfileIdentifyView({
   if (!editing && rememberedProfile) {
     return (
       <section className="flex min-h-0 flex-1 flex-col items-center justify-between gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
-        <div className="flex w-full items-center justify-between">
-          <span className="rounded-full bg-buzz-cyan/20 px-3 py-1 text-[11px] font-black uppercase text-buzz-cyan">
-            Connexion rapide
-          </span>
-          {allowCancel && onCancel && (
-            <button
-              type="button"
-              onClick={onCancel}
-              className="rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white/80"
-            >
-              Annuler
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-col items-center gap-3">
+        <div className="flex flex-1 flex-col items-center justify-center gap-3">
           <CharacterAvatar avatarId={rememberedProfile.avatarId} pose="happy" size={112} />
           <h1 className="text-[clamp(1.4rem,6vw,1.9rem)] font-black text-buzz-yellow">
             {formatFrenchTypography(`Rebonjour ${rememberedProfile.name} !`)}
           </h1>
-          <p className="text-xs font-semibold text-white/70">
-            {rememberedTakenByOther
-              ? formatFrenchTypography(
-                  'Ce profil est déjà actif sur un autre téléphone. Choisissez-en un autre.',
-                )
-              : formatFrenchTypography('Ton téléphone est prêt à devenir ta manette.')}
-          </p>
+          {rememberedTakenByOther && (
+            <p className="text-xs font-semibold text-buzz-coral">
+              {formatFrenchTypography('Ce profil est déjà utilisé sur un autre téléphone.')}
+            </p>
+          )}
         </div>
 
         <div className="flex w-full shrink-0 flex-col gap-2.5">
@@ -129,26 +130,35 @@ export function ProfileIdentifyView({
                 avatarId: rememberedProfile.avatarId,
               });
             }}
-            className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3.5 text-base font-black text-buzz-navy shadow-cartoon active:translate-y-0.5 disabled:opacity-45"
+            className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3.5 text-base font-black uppercase text-buzz-navy shadow-cartoon active:translate-y-0.5 disabled:opacity-45"
           >
-            Valider (Passer en manette)
+            Valider
           </button>
           <button
             type="button"
             onClick={() => {
-              resetSelection();
+              selectExistingProfile(rememberedProfile);
               setEditing(true);
             }}
-            className="w-full rounded-2xl border-2 border-white/15 bg-white/10 py-2.5 text-xs font-black text-white/90 hover:bg-white/20"
+            className="w-full rounded-2xl border-2 border-white/15 bg-white/10 py-2.5 text-xs font-black uppercase text-white/90 hover:bg-white/20"
           >
-            Changer de profil / Modifier mon avatar
+            Changer de profil
           </button>
+          {allowCancel && onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+            >
+              Retour
+            </button>
+          )}
         </div>
       </section>
     );
   }
 
-  // Cas A — Nouveau téléphone ou édition : deux catégories indépendantes, rien sélectionné par défaut
+  // Cas A — Création ou sélection d'un profil (deux catégories indépendantes)
   const handleSubmit = (e: React.FormEvent): void => {
     e.preventDefault();
     navigator.vibrate?.(25);
@@ -176,12 +186,14 @@ export function ProfileIdentifyView({
         ? selectedProfileId !== null && !activePlayerIdsByOthers.has(selectedProfileId)
         : false);
 
-  const submitLabel =
-    activeCategory === 'create'
-      ? 'Créer et valider'
-      : activeCategory === 'existing'
-        ? 'Valider ce profil'
-        : 'Sélectionne ou crée un profil';
+  const canGoBack = Boolean((allowCancel && onCancel) || rememberedProfile);
+  const handleBack = (): void => {
+    if (allowCancel && onCancel) {
+      onCancel();
+    } else if (rememberedProfile) {
+      setEditing(false);
+    }
+  };
 
   const createCardClass =
     activeCategory === 'create'
@@ -202,40 +214,18 @@ export function ProfileIdentifyView({
       onSubmit={handleSubmit}
       className="flex min-h-0 flex-1 flex-col gap-2.5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-3.5 shadow-cartoon"
     >
-      <div className="flex shrink-0 items-center justify-between gap-2">
+      <div className="shrink-0">
         <h1 className="text-lg font-black text-buzz-yellow">
           {allowCancel ? 'Mon profil' : 'Qui joue ?'}
         </h1>
-        {allowCancel && onCancel ? (
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white/80"
-          >
-            Annuler
-          </button>
-        ) : (
-          rememberedProfile && (
-            <button
-              type="button"
-              onClick={() => setEditing(false)}
-              className="rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white/80"
-            >
-              ← Retour
-            </button>
-          )
-        )}
       </div>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-0.5">
         {/* Catégorie 1 — Créer un nouveau profil */}
         <div className={`space-y-2.5 rounded-2xl border-2 p-3 transition ${createCardClass}`}>
-          <div className="flex items-center justify-between">
-            <h2 className="text-[11px] font-black uppercase text-buzz-yellow">
-              Créer un nouveau profil
-            </h2>
-            <span className="text-[10px] font-semibold text-white/50">Doublons autorisés</span>
-          </div>
+          <h2 className="text-[11px] font-black uppercase text-buzz-yellow">
+            Créer un nouveau profil
+          </h2>
 
           <input
             type="text"
@@ -251,14 +241,12 @@ export function ProfileIdentifyView({
                 setActiveCategory('none');
               }
             }}
-            placeholder="Ton prénom (ex. Léa, Lucas…)"
+            placeholder="Prénom"
             className="w-full rounded-2xl border-2 border-buzz-navy bg-black/35 px-3.5 py-2 text-sm font-bold text-white outline-none focus:border-buzz-yellow sm:text-base"
           />
 
           <div>
-            <div className="mb-1 text-[10px] font-bold uppercase text-white/65">
-              Choisis ton avatar cartoon
-            </div>
+            <div className="mb-1 text-[10px] font-bold uppercase text-white/65">Avatar</div>
             <div className="grid grid-cols-4 gap-1.5">
               {DEFAULT_CHARACTERS.map((char) => {
                 const isSelected = activeCategory === 'create' && createAvatarId === char.id;
@@ -313,11 +301,7 @@ export function ProfileIdentifyView({
                         resetSelection();
                         return;
                       }
-                      setActiveCategory('existing');
-                      setSelectedProfileId(profile.id);
-                      setExistingAvatarId(profile.avatarId);
-                      setNameInput('');
-                      setCreateAvatarId(null);
+                      selectExistingProfile(profile);
                     }}
                     className={`flex items-center gap-2 rounded-2xl border-2 p-1.5 text-left transition ${
                       isTaken
@@ -331,7 +315,7 @@ export function ProfileIdentifyView({
                     <div className="min-w-0">
                       <div className="truncate text-xs font-black">{profile.name}</div>
                       <div className="text-[10px] text-white/60">
-                        {isTaken ? 'Déjà connecté' : `${profile.stats.wins} vict.`}
+                        {isTaken ? 'En ligne' : `${profile.stats.wins} vict.`}
                       </div>
                     </div>
                   </button>
@@ -341,9 +325,7 @@ export function ProfileIdentifyView({
 
             {activeCategory === 'existing' && selectedProfileId !== null && (
               <div className="border-t border-white/10 pt-2">
-                <div className="mb-1 text-[10px] font-bold uppercase text-white/65">
-                  Modifier son avatar (optionnel)
-                </div>
+                <div className="mb-1 text-[10px] font-bold uppercase text-white/65">Avatar</div>
                 <div className="grid grid-cols-4 gap-1.5">
                   {DEFAULT_CHARACTERS.map((char) => {
                     const isSelected = existingAvatarId === char.id;
@@ -378,13 +360,24 @@ export function ProfileIdentifyView({
         )}
       </div>
 
-      <button
-        type="submit"
-        disabled={!canValidate}
-        className="w-full shrink-0 rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3 text-base font-black text-buzz-navy shadow-cartoon transition active:translate-y-0.5 disabled:opacity-45"
-      >
-        {submitLabel}
-      </button>
+      <div className={`grid shrink-0 gap-2.5 ${canGoBack ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        {canGoBack && (
+          <button
+            type="button"
+            onClick={handleBack}
+            className="rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3 text-base font-black uppercase text-white shadow-cartoon transition active:translate-y-0.5"
+          >
+            Retour
+          </button>
+        )}
+        <button
+          type="submit"
+          disabled={!canValidate}
+          className="rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3 text-base font-black uppercase text-buzz-navy shadow-cartoon transition active:translate-y-0.5 disabled:opacity-45"
+        >
+          Valider
+        </button>
+      </div>
     </form>
   );
 }

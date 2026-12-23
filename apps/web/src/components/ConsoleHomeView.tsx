@@ -24,11 +24,11 @@ interface ConsoleHomeViewProps {
 }
 
 const HOME_ITEMS_META = [
-  { id: 'play', label: 'JOUER', desc: 'Créer une partie & choisir les manches', icon: '🎮', color: 'bg-buzz-green text-buzz-navy' },
-  { id: 'family', label: 'LA FAMILLE', desc: 'Profils, avatars cartoon & stats', icon: '👨‍👩‍👧‍👦', color: 'bg-buzz-cyan text-buzz-navy' },
-  { id: 'trophies', label: 'SALLE DES TROPHÉES', desc: 'Hall of Fame & records à vie', icon: '🏆', color: 'bg-buzz-yellow text-buzz-navy' },
-  { id: 'pair', label: 'APPAIRER DES APPAREILS', desc: 'Ouvrir le QR Code Wi-Fi', icon: '📱', color: 'bg-buzz-violet text-white' },
-  { id: 'settings', label: 'PARAMÈTRES', desc: 'QR au lancement & volumes audio', icon: '⚙️', color: 'bg-buzz-coral text-white' },
+  { id: 'play', label: 'JOUER', desc: 'Choisir une partie et lancer', color: 'bg-buzz-green text-buzz-navy' },
+  { id: 'family', label: 'LA FAMILLE', desc: 'Profils et statistiques', color: 'bg-buzz-cyan text-buzz-navy' },
+  { id: 'trophies', label: 'SALLE DES TROPHÉES', desc: 'Classement et records', color: 'bg-buzz-yellow text-buzz-navy' },
+  { id: 'pair', label: 'APPAIRER', desc: 'Ouvrir le QR Code', color: 'bg-buzz-violet text-white' },
+  { id: 'settings', label: 'PARAMÈTRES', desc: 'QR Code et audio', color: 'bg-buzz-coral text-white' },
 ] as const;
 
 export function ConsoleHomeView({
@@ -97,7 +97,6 @@ export function ConsoleHomeView({
                     : 'bg-buzz-surface/95 text-white hover:bg-buzz-surface'
                 }`}
               >
-                <span className="text-3xl">{item.icon}</span>
                 <div className="min-w-0 flex-1">
                   <div className="text-xl font-black tracking-wide sm:text-2xl">{item.label}</div>
                   <div className={`text-xs font-bold ${focused ? 'opacity-85' : 'text-white/65'}`}>
@@ -112,7 +111,7 @@ export function ConsoleHomeView({
         {/* Mise en avant du Champion en titre */}
         <div className="flex flex-col items-center rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 text-center shadow-cartoon">
           <span className="rounded-full bg-buzz-yellow px-4 py-1 text-xs font-black uppercase tracking-wider text-buzz-navy">
-            {reigningChampion ? '👑 Champion en titre' : '✨ Nouveau plateau'}
+            {reigningChampion ? 'Champion en titre' : 'Nouveau plateau'}
           </span>
 
           {reigningChampion ? (
@@ -130,7 +129,7 @@ export function ConsoleHomeView({
               </h2>
               <p className="mt-1 text-sm font-bold text-buzz-cyan">
                 {formatFrenchTypography(
-                  `Dernier score : ${reigningChampion.score} pts · ${reigningChampion.wins} victoire(s)`,
+                  `${reigningChampion.score} pts · ${reigningChampion.wins} ${reigningChampion.wins > 1 ? 'victoires' : 'victoire'}`,
                 )}
               </p>
             </>
@@ -158,23 +157,23 @@ export function ConsoleHomeView({
   if (menuState.activeView === 'SETTINGS') {
     const rows = [
       {
-        label: 'Ouvrir le QR Code automatiquement au lancement',
-        desc: 'Si désactivé, le jeu démarre directement sur le menu principal.',
+        label: 'Ouvrir le QR Code au lancement',
+        desc: 'Si désactivé, le jeu ouvre directement le menu.',
       },
-      { label: 'Volume Animateur (voix TTS)', desc: 'Ajuste le volume des questions lues.' },
-      { label: 'Volume Musique', desc: 'Volume d’ambiance du plateau TV.' },
-      { label: 'Volume Bruitages (SFX)', desc: 'Clics, bonnes/mauvaises réponses, fanfare.' },
-      { label: 'Couper tout le son (Mute)', desc: 'Met en sourdine la TV immédiatement.' },
+      { label: 'Voix de l’animateur', desc: 'Volume des questions lues.' },
+      { label: 'Musique', desc: 'Volume d’ambiance du plateau.' },
+      { label: 'Bruitages', desc: 'Clics, réponses et fanfare.' },
+      { label: 'Sourdine', desc: 'Coupe tout le son.' },
     ];
 
     return (
       <div className="tv-phase-card w-full max-w-3xl rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="cartoon-outline text-3xl font-black text-buzz-yellow">⚙️ Paramètres</h2>
+          <h2 className="cartoon-outline text-3xl font-black text-buzz-yellow">Paramètres</h2>
           <div className="flex items-center gap-2">
             {showSavedToast && (
               <span className="rounded-xl bg-buzz-green px-3 py-1 text-xs font-black text-buzz-navy">
-                ✓ Enregistré
+                Enregistré
               </span>
             )}
             <button
@@ -182,7 +181,7 @@ export function ConsoleHomeView({
               onClick={() => onSelectView('HOME', 4)}
               className="rounded-xl border-2 border-white/20 bg-white/10 px-3 py-1.5 text-xs font-black hover:bg-white/20"
             >
-              ← Retour
+              Retour
             </button>
           </div>
         </div>
@@ -291,9 +290,7 @@ export function ConsoleHomeView({
 
           {networkInfo && (
             <div className="rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-xs">
-              <div className="font-black uppercase text-buzz-cyan">
-                URL locale (à ajouter en favori / écran d’accueil)
-              </div>
+              <div className="font-black uppercase text-buzz-cyan">Adresse locale</div>
               <div className="mt-1 font-mono text-sm font-bold text-buzz-yellow">
                 {networkInfo.joinUrl}
               </div>
@@ -309,7 +306,7 @@ export function ConsoleHomeView({
                 : 'border-white/15 bg-white/10 text-white hover:bg-white/20'
             }`}
           >
-            ← Retour au menu principal
+            Retour au menu principal
           </button>
         </div>
       </div>
@@ -332,7 +329,7 @@ export function ConsoleHomeView({
     return (
       <div className="tv-phase-card flex max-h-[76vh] w-full max-w-4xl flex-col gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
         <div className="flex items-center justify-between">
-          <h2 className="cartoon-outline text-3xl font-black text-buzz-cyan">👨‍👩‍👧‍👦 La Famille</h2>
+          <h2 className="cartoon-outline text-3xl font-black text-buzz-cyan">La Famille</h2>
           <button
             type="button"
             onClick={() => onSelectView('HOME', 1)}
@@ -342,14 +339,12 @@ export function ConsoleHomeView({
                 : 'border-white/20 bg-white/10 hover:bg-white/20'
             }`}
           >
-            ← Retour
+            Retour
           </button>
         </div>
 
         <div className="rounded-2xl border border-buzz-cyan/30 bg-buzz-cyan/10 px-4 py-2.5 text-xs font-bold text-buzz-cyan">
-          {formatFrenchTypography(
-            'Pour créer ou modifier ton personnage, appuie sur ton icône Profil en haut à gauche de ta manette.',
-          )}
+          {formatFrenchTypography('Modifie ton profil depuis ton téléphone.')}
         </div>
 
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
@@ -420,14 +415,14 @@ export function ConsoleHomeView({
     <div className="tv-phase-card flex max-h-[78vh] w-full max-w-5xl flex-col gap-4 overflow-y-auto rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-6 shadow-cartoon">
       <div className="flex items-center justify-between">
         <h2 className="cartoon-outline text-3xl font-black text-buzz-yellow">
-          🏆 Salle des Trophées
+          Salle des Trophées
         </h2>
         <button
           type="button"
           onClick={() => onSelectView('HOME', 2)}
           className="rounded-xl border-2 border-white/20 bg-white/10 px-3 py-1.5 text-xs font-black hover:bg-white/20"
         >
-          ← Retour
+          Retour
         </button>
       </div>
 
@@ -445,7 +440,7 @@ export function ConsoleHomeView({
             <div className="text-2xl font-black">{reigningChampion.name}</div>
             <div className="text-xs font-bold text-buzz-cyan">
               {formatFrenchTypography(
-                `${reigningChampion.score} pts lors de la dernière partie · ${reigningChampion.wins} victoire(s)`,
+                `${reigningChampion.score} pts · ${reigningChampion.wins} ${reigningChampion.wins > 1 ? 'victoires' : 'victoire'}`,
               )}
             </div>
           </div>

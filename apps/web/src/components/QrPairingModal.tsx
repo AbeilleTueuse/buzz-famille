@@ -20,20 +20,15 @@ export function QrPairingModal({ networkInfo, controllers, onClose }: QrPairingM
           onClick={onClose}
           className="absolute right-4 top-4 rounded-xl border-2 border-white/20 bg-white/10 px-3 py-1 text-xs font-black text-white/80 hover:bg-white/20"
         >
-          Fermer (Échap)
+          Fermer
         </button>
 
         <div className="space-y-1">
-          <span className="inline-block rounded-full bg-buzz-cyan/20 px-3 py-1 text-xs font-black uppercase tracking-wider text-buzz-cyan">
-            Appairage Wi-Fi local
-          </span>
           <h2 className="cartoon-outline text-3xl font-black text-white sm:text-4xl">
             Connectez vos <span className="text-buzz-yellow">téléphones</span>
           </h2>
           <p className="text-sm text-white/75">
-            {formatFrenchTypography(
-              'Scannez le QR Code avec votre appareil photo — vous pouvez connecter toute la famille avant d’entrer.',
-            )}
+            {formatFrenchTypography('Scannez le QR Code pour rejoindre.')}
           </p>
         </div>
 
@@ -54,8 +49,7 @@ export function QrPairingModal({ networkInfo, controllers, onClose }: QrPairingM
           <div className="h-56 w-56 animate-pulse rounded-2xl bg-white/10" />
         )}
 
-        {/* Badges Switch des manettes connectées */}
-        <div className="w-full space-y-2">
+        <div className="w-full space-y-2.5">
           <div className="flex min-h-[3rem] flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-white/10 bg-black/25 px-3 py-2">
             {readyControllers.map((ctrl) => (
               <span
@@ -71,7 +65,7 @@ export function QrPairingModal({ networkInfo, controllers, onClose }: QrPairingM
                 <span>{ctrl.playerName ?? ctrl.label}</span>
                 {ctrl.isHost && (
                   <span className="rounded-full bg-buzz-navy px-1.5 py-0.5 text-[9px] font-black uppercase text-buzz-yellow">
-                    👑 Hôte
+                    Hôte
                   </span>
                 )}
               </span>
@@ -85,7 +79,7 @@ export function QrPairingModal({ networkInfo, controllers, onClose }: QrPairingM
             )}
             {readyControllers.length === 0 && identifyingCount === 0 && (
               <span className="text-xs font-semibold text-white/55">
-                Aucun téléphone connecté pour le moment…
+                En attente de joueurs…
               </span>
             )}
           </div>
@@ -100,9 +94,7 @@ export function QrPairingModal({ networkInfo, controllers, onClose }: QrPairingM
                 : 'cursor-not-allowed bg-white/15 text-white/60'
             }`}
           >
-            {hasReady
-              ? 'Accéder au menu (OK)'
-              : 'Scannez et validez au moins un profil'}
+            {hasReady ? 'Accéder au menu' : 'En attente d’un joueur'}
           </button>
         </div>
       </div>

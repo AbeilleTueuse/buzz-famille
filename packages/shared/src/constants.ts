@@ -19,13 +19,59 @@ export const MENU_VIEWS = ['HOME', 'FAMILY', 'TROPHIES', 'SETTINGS'] as const;
 export const HOME_MENU_ITEMS = ['play', 'family', 'trophies', 'pair', 'settings'] as const;
 
 export const LOBBY_MENU_ITEMS = [
+  'preset-quick',
+  'preset-classic',
+  'preset-marathon',
+  'preset-solo',
   'start',
-  'questions',
-  'timeLimit',
-  'soloMode',
   'leaveSeat',
-  'backHome',
 ] as const;
+
+export const GAME_PRESET_IDS = ['quick', 'classic', 'marathon', 'solo'] as const;
+
+export interface GamePresetDescriptor {
+  id: (typeof GAME_PRESET_IDS)[number];
+  label: string;
+  detail: string;
+  questionCount: number;
+  timeLimitSec: number;
+  soloTestMode: boolean;
+}
+
+export const GAME_PRESETS: readonly GamePresetDescriptor[] = [
+  {
+    id: 'quick',
+    label: 'Partie rapide',
+    detail: '5 questions · 15 s',
+    questionCount: 5,
+    timeLimitSec: 15,
+    soloTestMode: false,
+  },
+  {
+    id: 'classic',
+    label: 'Partie classique',
+    detail: '10 questions · 15 s',
+    questionCount: 10,
+    timeLimitSec: 15,
+    soloTestMode: false,
+  },
+  {
+    id: 'marathon',
+    label: 'Grand quiz',
+    detail: '15 questions · 20 s',
+    questionCount: 15,
+    timeLimitSec: 20,
+    soloTestMode: false,
+  },
+  {
+    id: 'solo',
+    label: 'Mode solo',
+    detail: '5 questions · 15 s',
+    questionCount: 5,
+    timeLimitSec: 15,
+    soloTestMode: true,
+  },
+];
 
 export const CONTROLLER_STATUSES = ['identifying', 'ready'] as const;
 
