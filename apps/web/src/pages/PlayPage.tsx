@@ -4,7 +4,9 @@ import { CharacterAvatar } from '../components/CharacterAvatar';
 import { ProfileIdentifyView } from '../components/ProfileIdentifyView';
 import { RemoteControllerView } from '../components/RemoteControllerView';
 import { JoinPodiumView, WaitingHostView } from '../components/WaitingHostView';
+import { resolvePlayBackAction, type PlayBackContext } from '../lib/playBackNavigation';
 import { readRememberedPlayerId, useSocketConnection } from '../lib/socket';
+import { useFullscreen } from '../lib/useFullscreen';
 import { useWakeLock } from '../lib/useWakeLock';
 
 const BUZZER_BUTTONS = [
@@ -16,6 +18,7 @@ const BUZZER_BUTTONS = [
 
 export function PlayPage() {
   useWakeLock(true);
+  const fullscreen = useFullscreen();
   const connection = useSocketConnection('player');
 
   const [existingProfiles, setExistingProfiles] = useState<PlayerProfile[]>([]);
@@ -25,8 +28,12 @@ export function PlayPage() {
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [hostPromotedToast, setHostPromotedToast] = useState(false);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [showFullscreenTip, setShowFullscreenTip] = useState(false);
   const wasReadyRef = useRef(false);
   const prevIsHostRef = useRef(false);
+  const isLeavingRef = useRef(false);
+  const showLeaveConfirmRef = useRef(false);
 
   const snapshot = connection.gameState;
   const phase = snapshot?.phase ?? 'HOME_MENU';
@@ -185,6 +192,155 @@ export function PlayPage() {
 
   const showIdentifyScreen = !isControllerReady || editingProfile;
 
+  const ensureHistoryGuard = (): void => {
+    const currentState = window.history.state as { buzzPlayGuard?: boolean } | null;
+    if (currentState?.buzzPlayGuard === true) {
+      return;
+    }
+    const nextState = { ...(currentState ?? {}), buzzPlayGuard: true };
+    window.history.pushState(nextState, '', window.location.href);
+  };
+
+  const backContextRef = useRef<{
+    ctx: PlayBackContext;
+    navigateMenu: typeof connection.navigateMenu;
+    toggleLobbySeat: typeof connection.toggleLobbySeat;
+  }>({
+    ctx: {
+      showFullscreenTip: false,
+      showPauseMenu: false,
+      confirmQuit: false,
+      showIdentifyScreen: true,
+      editingProfile: false,
+      isControllerReady: false,
+      isRemoteMode: true,
+      isHostController: false,
+      phase: 'HOME_MENU',
+      lobbyStep: 'SELECT_PRESET',
+      qrModalOpen: false,
+      isSeated: false,
+      canGoBackOnRemote: false,
+      readyControllersCount: 0,
+    },
+    navigateMenu: connection.navigateMenu,
+    toggleLobbySeat: connection.toggleLobbySeat,
+  });
+
+  backContextRef.current = {
+    ctx: {
+      showFullscreenTip,
+      showPauseMenu,
+      confirmQuit,
+      showIdentifyScreen,
+      editingProfile,
+      isControllerReady,
+      isRemoteMode,
+      isHostController,
+      phase,
+      lobbyStep: snapshot?.menuState.lobbyStep ?? 'SELECT_PRESET',
+      qrModalOpen: Boolean(snapshot?.menuState.qrModalOpen),
+      isSeated: Boolean(me),
+      canGoBackOnRemote,
+      readyControllersCount,
+    },
+    navigateMenu: connection.navigateMenu,
+    toggleLobbySeat: connection.toggleLobbySeat,
+  };
+
+  showLeaveConfirmRef.current = showLeaveConfirm;
+
+  // Intercepte le bouton retour matériel du téléphone + avertissement avant de quitter la page
+  useEffect(() => {
+    ensureHistoryGuard();
+
+    const onPointerDown = (): void => {
+      if (!showLeaveConfirmRef.current && !isLeavingRef.current) {
+        ensureHistoryGuard();
+      }
+    };
+
+    const onPopState = (): void => {
+      if (isLeavingRef.current || showLeaveConfirmRef.current) {
+        return;
+      }
+
+      const { ctx, navigateMenu, toggleLobbySeat } = backContextRef.current;
+      const action = resolvePlayBackAction(ctx);
+
+      if (action === 'confirm_leave') {
+        navigator.vibrate?.(15);
+        setShowLeaveConfirm(true);
+        return;
+      }
+
+      ensureHistoryGuard();
+      navigator.vibrate?.(15);
+
+      switch (action) {
+        case 'close_fullscreen_tip':
+          setShowFullscreenTip(false);
+          break;
+        case 'cancel_quit_confirm':
+          setConfirmQuit(false);
+          break;
+        case 'close_pause_menu':
+          setShowPauseMenu(false);
+          break;
+        case 'cancel_profile_edit':
+          setEditingProfile(false);
+          break;
+        case 'navigate_back':
+          navigateMenu('back');
+          break;
+        case 'unseat_lobby':
+          toggleLobbySeat(false);
+          break;
+      }
+    };
+
+    const onBeforeUnload = (event: BeforeUnloadEvent): void => {
+      if (isLeavingRef.current) {
+        return;
+      }
+      event.preventDefault();
+      event.returnValue = '';
+    };
+
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('beforeunload', onBeforeUnload);
+
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, []);
+
+  const handleToggleFullscreen = async (): Promise<void> => {
+    navigator.vibrate?.(15);
+    const ok = await fullscreen.toggleFullscreen();
+    if (!ok && !fullscreen.isSupported) {
+      setShowFullscreenTip(true);
+    }
+  };
+
+  const handleStayOnPage = (): void => {
+    navigator.vibrate?.(15);
+    setShowLeaveConfirm(false);
+    ensureHistoryGuard();
+  };
+
+  const handleLeavePage = (): void => {
+    navigator.vibrate?.(25);
+    isLeavingRef.current = true;
+    setShowLeaveConfirm(false);
+    window.history.back();
+    window.setTimeout(() => {
+      window.close();
+    }, 120);
+  };
+
   return (
     <main className="play-safe-area fixed inset-0 mx-auto flex h-dvh w-full max-w-md flex-col gap-2.5 overflow-hidden overscroll-none">
       {/* En-tête compacte mobile */}
@@ -261,6 +417,53 @@ export function PlayPage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {!fullscreen.isStandalone && (
+            <button
+              type="button"
+              onClick={() => {
+                void handleToggleFullscreen();
+              }}
+              aria-label={
+                fullscreen.isFullscreen ? 'Quitter le plein écran' : 'Passer en plein écran'
+              }
+              title={fullscreen.isFullscreen ? 'Quitter le plein écran' : 'Passer en plein écran'}
+              className="flex h-8 w-8 items-center justify-center rounded-xl border-2 border-white/20 bg-white/10 text-white transition hover:bg-white/20 active:translate-y-0.5"
+            >
+              {fullscreen.isFullscreen ? (
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 4v5H4" />
+                  <path d="M15 4v5h5" />
+                  <path d="M9 20v-5H4" />
+                  <path d="M15 20v-5h5" />
+                </svg>
+              ) : (
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 9V4h5" />
+                  <path d="M20 9V4h-5" />
+                  <path d="M4 15v5h5" />
+                  <path d="M20 15v5h-5" />
+                </svg>
+              )}
+            </button>
+          )}
           {snapshot && isActiveGameMode && (
             <button
               type="button"
@@ -300,6 +503,75 @@ export function PlayPage() {
           >
             OK
           </button>
+        </div>
+      )}
+
+      {/* Modal de confirmation avant de quitter la page via le bouton retour */}
+      {showLeaveConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={handleStayOnPage}
+        >
+          <div
+            className="flex w-full max-w-sm flex-col gap-3 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-xl font-black uppercase text-buzz-yellow">
+              {formatFrenchTypography('Quitter Buzz Family ?')}
+            </h2>
+            <p className="text-sm font-semibold text-white/80">
+              {formatFrenchTypography(
+                isActiveGameMode
+                  ? 'Tu vas être déconnecté de la partie en cours.'
+                  : 'Tu vas quitter la manette.',
+              )}
+            </p>
+            <div className="mt-1 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleStayOnPage}
+                className="rounded-2xl border-4 border-buzz-navy bg-buzz-green py-2.5 text-sm font-black uppercase text-buzz-navy shadow-cartoon active:translate-y-0.5"
+              >
+                Rester
+              </button>
+              <button
+                type="button"
+                onClick={handleLeavePage}
+                className="rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-2.5 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+              >
+                Quitter
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Aide plein écran pour navigateurs mobiles sans Fullscreen API (ex. Safari iOS) */}
+      {showFullscreenTip && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => setShowFullscreenTip(false)}
+        >
+          <div
+            className="flex w-full max-w-sm flex-col gap-3 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-xl font-black uppercase text-buzz-yellow">
+              {formatFrenchTypography('Plein écran')}
+            </h2>
+            <p className="text-sm font-semibold text-white/80">
+              {formatFrenchTypography(
+                'Sur iPhone, utilise le bouton Partager de Safari puis « Sur l’écran d’accueil » pour jouer en plein écran.',
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowFullscreenTip(false)}
+              className="mt-1 rounded-2xl border-4 border-buzz-navy bg-buzz-cyan py-2.5 text-sm font-black uppercase text-buzz-navy shadow-cartoon active:translate-y-0.5"
+            >
+              Compris
+            </button>
+          </div>
         </div>
       )}
 
