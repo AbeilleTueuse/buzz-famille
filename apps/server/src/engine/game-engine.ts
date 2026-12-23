@@ -1,18 +1,32 @@
 import crypto from 'node:crypto';
 import {
+  CONTROLLER_COLORS,
   DEFAULT_CHARACTERS,
+  GAME_PRESETS,
+  HOME_MENU_ITEMS,
   MAX_PLAYERS,
+  type AppSettings,
+  type AppSettingsPatch,
   type AudioReplayPayload,
   type CategoryStat,
   type CharacterPose,
   type ConnectedClientsCount,
+  type ControllerDevice,
+  type ControllerIdentifyPayload,
+  type ControllerRegisterPayload,
+  type ControllerStatus,
   type EffectOverlay,
   type GameAward,
   type GameConfig,
   type GamePhase,
+  type GamePresetId,
   type GameStateSnapshot,
   type HostAction,
   type LobbyRoundConfig,
+  type LobbyToggleSeatPayload,
+  type MenuNavDirection,
+  type MenuSelectViewPayload,
+  type MenuState,
   type PlayerAnswerSummary,
   type PlayerInGame,
   type PlayerJoinPayload,
@@ -20,21 +34,32 @@ import {
   type PublicQuestion,
   type Question,
   type QuestionReveal,
+  type ReigningChampion,
+  type ThemeSelection,
 } from '@buzz/shared';
 import type Database from 'better-sqlite3';
 import { persistCompletedGame, type CompletedRoundEventRecord } from '../db/games.js';
 import type { AppDatabase } from '../db/index.js';
 import {
   createOrGetPlayer,
+  deletePlayer,
+  getLeaderboard,
   getPlayerById,
+  getReigningChampion,
+  listPlayers,
+  pickRandomThemeCategories,
   selectQuestionsForMatch,
+  selectQuestionsForRoundTheme,
   updatePlayerAvatar,
 } from '../db/players.js';
+import { getAppSettings, updateAppSettings } from '../db/settings.js';
 import type { RoundRegistry } from '../rounds/registry.js';
 import type { RoundRuntimeContext } from '../rounds/types.js';
 
 export interface GameEngineTimings {
   roundIntroMs: number;
+  themeSelectMs: number;
+  themePickedDelayMs: number;
   questionReadingMinMs: number;
   questionReadingMaxMs: number;
   readingMsPerChar: number;
@@ -43,10 +68,15 @@ export interface GameEngineTimings {
   revealMs: number;
   scoreboardMs: number;
   allAnsweredDelayMs: number;
+  qrDisconnectGraceMs: number;
+  hostDisconnectGraceMs: number;
+  menuNavThrottleMs: number;
 }
 
 const DEFAULT_TIMINGS: GameEngineTimings = {
   roundIntroMs: 3200,
+  themeSelectMs: 12000,
+  themePickedDelayMs: 1200,
   questionReadingMinMs: 2500,
   questionReadingMaxMs: 7500,
   readingMsPerChar: 42,
@@ -55,7 +85,32 @@ const DEFAULT_TIMINGS: GameEngineTimings = {
   revealMs: 4200,
   scoreboardMs: 4800,
   allAnsweredDelayMs: 450,
+  qrDisconnectGraceMs: 3000,
+  hostDisconnectGraceMs: 3000,
+  menuNavThrottleMs: 120,
 };
+
+interface InternalControllerState {
+  deviceId: string;
+  socketId: string;
+  controllerNumber: number;
+  status: ControllerStatus;
+  label: string;
+  color: string;
+  playerId: string | null;
+  playerName: string | null;
+  avatarId: string | null;
+  connectedAt: number;
+  readyAt: number | null;
+}
+
+export interface MenuActorContext {
+  deviceId?: string;
+  socketId?: string;
+  isTv?: boolean;
+}
+
+const SETTINGS_ROW_COUNT = 5; // 0: autoOpenQr, 1: hostVol, 2: musicVol, 3: sfxVol, 4: muted
 
 interface InternalPlayerState {
   playerId: string;
@@ -64,6 +119,7 @@ interface InternalPlayerState {
   name: string;
   avatarId: string;
   seatIndex: number;
+  podiumColor: string;
   connected: boolean;
   score: number;
   streak: number;
@@ -119,13 +175,23 @@ export class GameEngine {
   private readonly onAudioReplay?: (payload: AudioReplayPayload) => void;
   private readonly timings: GameEngineTimings;
 
-  private phase: GamePhase = 'LOBBY';
+  private phase: GamePhase = 'HOME_MENU';
   private gameId: string | null = null;
   private gameCode: string | null = null;
   private gameStartedAt: string | null = null;
   private persistedGameId: string | null = null;
 
   private config: GameConfig;
+  private settings: AppSettings;
+  private reigningChampion: ReigningChampion | null;
+  private menuState: MenuState;
+  private controllersByDeviceId = new Map<string, InternalControllerState>();
+  private socketToDeviceId = new Map<string, string>();
+  private qrGraceTimer: NodeJS.Timeout | null = null;
+  private hostFailoverTimer: NodeJS.Timeout | null = null;
+  private hostControllerId: string | null = null;
+  private lastMenuNavAt = 0;
+
   private playersById = new Map<string, InternalPlayerState>();
   private tokenToPlayerId = new Map<string, string>();
   private hostPlayerId: string | null = null;
@@ -138,8 +204,14 @@ export class GameEngine {
   private pendingAnswers = new Map<string, PendingAnswer>();
   private currentReveal: QuestionReveal | null = null;
   private awards: GameAward[] = [];
+  private themeSelection: ThemeSelection | null = null;
+  private currentRoundTheme: string | null = null;
+  private usedThemesInMatch: string[] = [];
+  private themeChooserHistory: string[] = [];
+  private usedQuestionIdsInMatch = new Set<string>();
 
   private paused = false;
+  private pausedBy: string | null = null;
   private phaseStartedAt = Date.now();
   private phaseEndsAt: number | null = null;
   private remainingMsWhenPaused: number | null = null;
@@ -172,10 +244,824 @@ export class GameEngine {
       soloTestMode: false,
       selectedCategories: [],
     };
+
+    this.settings = getAppSettings(this.db);
+    this.reigningChampion = getReigningChampion(this.db);
+    this.menuState = {
+      activeView: 'HOME',
+      focusIndex: 0,
+      lobbyStep: 'SELECT_PRESET',
+      lobbyFocusIndex: 0,
+      selectedPresetId: 'quick',
+      qrModalOpen: this.settings.autoOpenQrOnLaunch,
+      settingsSavedAt: null,
+      familyRevision: 0,
+    };
   }
 
   dispose(): void {
     this.clearTimers();
+    this.clearQrGraceTimer();
+    this.clearHostFailoverTimer();
+  }
+
+  getSettings(): AppSettings {
+    return this.settings;
+  }
+
+  private clearQrGraceTimer(): void {
+    if (this.qrGraceTimer) {
+      clearTimeout(this.qrGraceTimer);
+      this.qrGraceTimer = null;
+    }
+  }
+
+  private clearHostFailoverTimer(): void {
+    if (this.hostFailoverTimer) {
+      clearTimeout(this.hostFailoverTimer);
+      this.hostFailoverTimer = null;
+    }
+  }
+
+  private promoteNextHostController(): void {
+    const readyControllers = Array.from(this.controllersByDeviceId.values())
+      .filter((ctrl) => ctrl.status === 'ready')
+      .sort((a, b) => {
+        const diff = (a.readyAt ?? a.connectedAt) - (b.readyAt ?? b.connectedAt);
+        return diff !== 0 ? diff : a.controllerNumber - b.controllerNumber;
+      });
+    this.hostControllerId = readyControllers[0]?.deviceId ?? null;
+    this.ensureHost();
+  }
+
+  isControllerHost(actor?: MenuActorContext): boolean {
+    if (actor?.isTv) {
+      return true;
+    }
+    const actorCtrl = this.resolveActorController(actor);
+    return Boolean(
+      actorCtrl &&
+        actorCtrl.status === 'ready' &&
+        this.hostControllerId !== null &&
+        actorCtrl.deviceId === this.hostControllerId,
+    );
+  }
+
+  isActiveMatchPhase(): boolean {
+    return (
+      this.phase === 'ROUND_INTRO' ||
+      this.phase === 'THEME_SELECT' ||
+      this.phase === 'QUESTION_READING' ||
+      this.phase === 'ANSWERING' ||
+      this.phase === 'REVEAL' ||
+      this.phase === 'ACTION_PHASE' ||
+      this.phase === 'SCOREBOARD'
+    );
+  }
+
+  isPlayerInActiveMatch(socketId: string, deviceId?: string, playerId?: string): boolean {
+    if (!this.isActiveMatchPhase()) {
+      return false;
+    }
+    const devId = deviceId ?? this.socketToDeviceId.get(socketId);
+    if (devId) {
+      const ctrl = this.controllersByDeviceId.get(devId);
+      if (ctrl && ctrl.status === 'ready') {
+        return true;
+      }
+    }
+    const resolvedPlayerId = playerId ?? this.getPlayerIdBySocket(socketId);
+    return Boolean(resolvedPlayerId && this.playersById.has(resolvedPlayerId));
+  }
+
+  getActorDisplayName(socketId: string, deviceId?: string, playerId?: string): string | null {
+    const devId = deviceId ?? this.socketToDeviceId.get(socketId);
+    if (devId) {
+      const ctrl = this.controllersByDeviceId.get(devId);
+      if (ctrl?.playerName) {
+        return ctrl.playerName;
+      }
+    }
+    const resolvedPlayerId = playerId ?? this.getPlayerIdBySocket(socketId);
+    if (resolvedPlayerId) {
+      return this.playersById.get(resolvedPlayerId)?.name ?? null;
+    }
+    return null;
+  }
+
+  isSocketHost(socketId: string, deviceId?: string, playerId?: string): boolean {
+    if (this.hostControllerId !== null) {
+      const devId = deviceId ?? this.socketToDeviceId.get(socketId);
+      if (!devId) {
+        return false;
+      }
+      const ctrl = this.controllersByDeviceId.get(devId);
+      return Boolean(ctrl && ctrl.status === 'ready' && ctrl.deviceId === this.hostControllerId);
+    }
+    return this.isPlayerHost(playerId ?? this.getPlayerIdBySocket(socketId) ?? undefined);
+  }
+
+  private isInMenuOrLobby(): boolean {
+    return this.phase === 'HOME_MENU' || this.phase === 'LOBBY';
+  }
+
+  private toControllerSnapshot(ctrl: InternalControllerState): ControllerDevice {
+    return {
+      deviceId: ctrl.deviceId,
+      controllerNumber: ctrl.controllerNumber,
+      status: ctrl.status,
+      isHost: ctrl.status === 'ready' && ctrl.deviceId === this.hostControllerId,
+      label: ctrl.label,
+      color: ctrl.color,
+      playerId: ctrl.playerId,
+      playerName: ctrl.playerName,
+      avatarId: ctrl.avatarId,
+      connectedAt: ctrl.connectedAt,
+    };
+  }
+
+  private buildControllerSnapshots(): ControllerDevice[] {
+    return Array.from(this.controllersByDeviceId.values())
+      .sort((a, b) => a.controllerNumber - b.controllerNumber)
+      .map((ctrl) => this.toControllerSnapshot(ctrl));
+  }
+
+  private getReadyControllersCount(): number {
+    let count = 0;
+    for (const ctrl of this.controllersByDeviceId.values()) {
+      if (ctrl.status === 'ready') {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  private resolveActorController(actor?: MenuActorContext): InternalControllerState | null {
+    if (!actor) {
+      return null;
+    }
+    const devId =
+      actor.deviceId ?? (actor.socketId ? this.socketToDeviceId.get(actor.socketId) : undefined);
+    if (!devId) {
+      return null;
+    }
+    return this.controllersByDeviceId.get(devId) ?? null;
+  }
+
+  private isProfileActiveOnAnotherController(playerId: string, excludeDeviceId?: string): boolean {
+    for (const ctrl of this.controllersByDeviceId.values()) {
+      if (
+        ctrl.deviceId !== excludeDeviceId &&
+        ctrl.status === 'ready' &&
+        ctrl.playerId === playerId
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private pickNextControllerNumber(): number {
+    const used = new Set(
+      Array.from(this.controllersByDeviceId.values(), (c) => c.controllerNumber),
+    );
+    let num = 1;
+    while (used.has(num)) {
+      num += 1;
+    }
+    return num;
+  }
+
+  registerController(socketId: string, payload: ControllerRegisterPayload): ControllerDevice {
+    this.clearQrGraceTimer();
+    if (payload.deviceId === this.hostControllerId) {
+      this.clearHostFailoverTimer();
+    }
+
+    const existing = this.controllersByDeviceId.get(payload.deviceId);
+    const candidatePlayerId = payload.rememberedPlayerId ?? existing?.playerId ?? null;
+    const profile = candidatePlayerId ? getPlayerById(this.db, candidatePlayerId) : null;
+    const isSeatedInActiveGame = Boolean(
+      profile && !this.isInMenuOrLobby() && this.playersById.has(profile.id),
+    );
+    const nextStatus: ControllerStatus = isSeatedInActiveGame ? 'ready' : 'identifying';
+
+    if (existing) {
+      if (existing.socketId !== socketId) {
+        this.socketToDeviceId.delete(existing.socketId);
+      }
+      existing.socketId = socketId;
+      existing.playerId = profile?.id ?? null;
+      existing.playerName = profile?.name ?? null;
+      existing.avatarId = profile?.avatarId ?? null;
+      existing.status = nextStatus;
+      if (nextStatus === 'ready' && existing.readyAt === null) {
+        existing.readyAt = Date.now();
+      }
+      existing.label =
+        nextStatus === 'ready' && profile?.name
+          ? profile.name
+          : `Manette ${existing.controllerNumber}`;
+      this.socketToDeviceId.set(socketId, existing.deviceId);
+      this.onStateChange();
+      return this.toControllerSnapshot(existing);
+    }
+
+    const controllerNumber = this.pickNextControllerNumber();
+    const color =
+      CONTROLLER_COLORS[(controllerNumber - 1) % CONTROLLER_COLORS.length] ?? '#00C2FF';
+    const now = Date.now();
+    const ctrl: InternalControllerState = {
+      deviceId: payload.deviceId,
+      socketId,
+      controllerNumber,
+      status: nextStatus,
+      label:
+        nextStatus === 'ready' && profile?.name ? profile.name : `Manette ${controllerNumber}`,
+      color,
+      playerId: profile?.id ?? null,
+      playerName: profile?.name ?? null,
+      avatarId: profile?.avatarId ?? null,
+      connectedAt: now,
+      readyAt: nextStatus === 'ready' ? now : null,
+    };
+
+    this.controllersByDeviceId.set(ctrl.deviceId, ctrl);
+    this.socketToDeviceId.set(socketId, ctrl.deviceId);
+
+    // IMPORTANT : ne jamais fermer qrModalOpen automatiquement dès la 1re connexion !
+    this.onStateChange();
+    return this.toControllerSnapshot(ctrl);
+  }
+
+  identifyController(socketId: string, payload: ControllerIdentifyPayload): ControllerDevice {
+    this.clearQrGraceTimer();
+
+    const validAvatarIds = new Set(DEFAULT_CHARACTERS.map((char) => char.id));
+    if (payload.avatarId && !validAvatarIds.has(payload.avatarId)) {
+      throw new GameEngineError('INVALID_AVATAR', 'Personnage inconnu.');
+    }
+
+    const profile = payload.playerId
+      ? getPlayerById(this.db, payload.playerId)
+      : createOrGetPlayer(this.db, {
+          name: payload.name ?? '',
+          avatarId: payload.avatarId,
+        });
+
+    if (!profile) {
+      throw new GameEngineError('PLAYER_NOT_FOUND', 'Profil joueur introuvable.');
+    }
+
+    if (this.isProfileActiveOnAnotherController(profile.id, payload.deviceId)) {
+      throw new GameEngineError(
+        'PROFILE_IN_USE',
+        'Ce profil est déjà utilisé sur un autre téléphone connecté.',
+      );
+    }
+
+    let finalAvatarId = profile.avatarId;
+    if (payload.avatarId && payload.avatarId !== profile.avatarId) {
+      updatePlayerAvatar(this.db, profile.id, payload.avatarId);
+      finalAvatarId = payload.avatarId;
+      this.reigningChampion = getReigningChampion(this.db);
+    }
+
+    let ctrl = this.controllersByDeviceId.get(payload.deviceId);
+    const previousPlayerId = ctrl?.playerId ?? null;
+
+    if (ctrl) {
+      if (ctrl.socketId !== socketId) {
+        this.socketToDeviceId.delete(ctrl.socketId);
+      }
+      ctrl.socketId = socketId;
+    } else {
+      const controllerNumber = this.pickNextControllerNumber();
+      const color =
+        CONTROLLER_COLORS[(controllerNumber - 1) % CONTROLLER_COLORS.length] ?? '#00C2FF';
+      const now = Date.now();
+      ctrl = {
+        deviceId: payload.deviceId,
+        socketId,
+        controllerNumber,
+        status: 'ready',
+        label: profile.name,
+        color,
+        playerId: profile.id,
+        playerName: profile.name,
+        avatarId: finalAvatarId,
+        connectedAt: now,
+        readyAt: now,
+      };
+      this.controllersByDeviceId.set(ctrl.deviceId, ctrl);
+    }
+
+    ctrl.status = 'ready';
+    if (ctrl.readyAt === null) {
+      ctrl.readyAt = Date.now();
+    }
+    ctrl.playerId = profile.id;
+    ctrl.playerName = profile.name;
+    ctrl.avatarId = finalAvatarId;
+    ctrl.label = profile.name;
+    this.socketToDeviceId.set(socketId, ctrl.deviceId);
+
+    // Attribution automatique de l'hôte au 1er joueur validé (ready)
+    if (this.hostControllerId === null || this.hostControllerId === ctrl.deviceId) {
+      this.clearHostFailoverTimer();
+      this.hostControllerId = ctrl.deviceId;
+    }
+    this.ensureHost();
+
+    // Si le joueur était déjà assis en LOBBY et change d'avatar ou de profil
+    if (this.phase === 'LOBBY') {
+      if (previousPlayerId && previousPlayerId !== profile.id) {
+        const oldSeated = this.playersById.get(previousPlayerId);
+        if (oldSeated) {
+          this.playersById.delete(previousPlayerId);
+          this.tokenToPlayerId.delete(oldSeated.sessionToken);
+          if (this.hostPlayerId === previousPlayerId) {
+            this.hostPlayerId = null;
+            this.ensureHost();
+          }
+        }
+      }
+      const seated = this.playersById.get(profile.id);
+      if (seated) {
+        seated.avatarId = finalAvatarId;
+        seated.name = profile.name;
+        seated.socketId = socketId;
+        seated.connected = true;
+        seated.podiumColor = ctrl.color;
+      }
+    }
+
+    this.menuState.familyRevision += 1;
+    // IMPORTANT : ne jamais fermer qrModalOpen automatiquement !
+    this.onStateChange();
+    return this.toControllerSnapshot(ctrl);
+  }
+
+  toggleQrModal(open?: boolean, actor?: MenuActorContext): void {
+    if (!this.isInMenuOrLobby() || !this.isControllerHost(actor)) {
+      return;
+    }
+    this.clearQrGraceTimer();
+    const nextOpen = open !== undefined ? open : !this.menuState.qrModalOpen;
+    this.menuState.qrModalOpen = nextOpen;
+    this.onStateChange();
+  }
+
+  updateSettings(patch: AppSettingsPatch, actor?: MenuActorContext): AppSettings {
+    if (actor && !this.isControllerHost(actor)) {
+      throw new GameEngineError('FORBIDDEN', 'Seul l’hôte peut modifier les paramètres.');
+    }
+    this.settings = updateAppSettings(this.db, patch);
+    this.menuState.settingsSavedAt = Date.now();
+    if (!this.settings.autoOpenQrOnLaunch) {
+      this.clearQrGraceTimer();
+    }
+    this.onStateChange();
+    return this.settings;
+  }
+
+  enterLobby(actor?: MenuActorContext): void {
+    if (this.phase !== 'HOME_MENU' || !this.isControllerHost(actor)) {
+      return;
+    }
+    this.clearQrGraceTimer();
+    this.phase = 'LOBBY';
+    this.menuState.qrModalOpen = false;
+    this.menuState.lobbyStep = 'SELECT_PRESET';
+    this.menuState.lobbyFocusIndex = 0;
+    this.onStateChange();
+  }
+
+  returnToHomeMenu(actor?: MenuActorContext): void {
+    if (actor && !this.isControllerHost(actor)) {
+      return;
+    }
+    this.clearTimers();
+    this.clearQrGraceTimer();
+    this.phase = 'HOME_MENU';
+    this.gameId = null;
+    this.gameCode = null;
+    this.gameStartedAt = null;
+    this.persistedGameId = null;
+    this.roundIndex = 0;
+    this.questionIndex = 0;
+    this.roundQuestions = [];
+    this.askedQuestionIds = [];
+    this.roundEventsLog = [];
+    this.pendingAnswers.clear();
+    this.currentReveal = null;
+    this.awards = [];
+    this.themeSelection = null;
+    this.currentRoundTheme = null;
+    this.usedThemesInMatch = [];
+    this.themeChooserHistory = [];
+    this.usedQuestionIdsInMatch.clear();
+    this.paused = false;
+    this.pausedBy = null;
+    this.remainingMsWhenPaused = null;
+    this.phaseStartedAt = Date.now();
+    this.phaseEndsAt = null;
+    this.playersById.clear();
+    this.tokenToPlayerId.clear();
+    this.hostPlayerId = null;
+    this.reigningChampion = getReigningChampion(this.db);
+    this.menuState.activeView = 'HOME';
+    this.menuState.focusIndex = 0;
+    this.menuState.lobbyStep = 'SELECT_PRESET';
+    this.menuState.lobbyFocusIndex = 0;
+    this.menuState.qrModalOpen = false;
+    this.onStateChange();
+  }
+
+  selectMenuView(payload: MenuSelectViewPayload, actor?: MenuActorContext): void {
+    if (!this.isControllerHost(actor)) {
+      return;
+    }
+
+    if (payload.returnHome) {
+      this.returnToHomeMenu(actor);
+      return;
+    }
+    if (payload.enterLobby) {
+      this.enterLobby(actor);
+      return;
+    }
+
+    if (this.phase === 'HOME_MENU') {
+      if (payload.view) {
+        this.menuState.activeView = payload.view;
+        this.menuState.focusIndex = payload.focusIndex ?? 0;
+      } else if (payload.focusIndex !== undefined) {
+        this.menuState.focusIndex = payload.focusIndex;
+      }
+      this.onStateChange();
+    }
+  }
+
+  private clampCycle(index: number, delta: number, count: number): number {
+    if (count <= 0) {
+      return 0;
+    }
+    return ((index + delta) % count + count) % count;
+  }
+
+  private adjustSettingByRow(rowIndex: number, delta: number, actor?: MenuActorContext): void {
+    if (rowIndex === 0) {
+      this.updateSettings({ autoOpenQrOnLaunch: !this.settings.autoOpenQrOnLaunch }, actor);
+    } else if (rowIndex === 1) {
+      const next = Math.max(0, Math.min(1, Math.round((this.settings.hostVolume + delta * 0.1) * 10) / 10));
+      this.updateSettings({ hostVolume: next }, actor);
+    } else if (rowIndex === 2) {
+      const next = Math.max(0, Math.min(1, Math.round((this.settings.musicVolume + delta * 0.1) * 10) / 10));
+      this.updateSettings({ musicVolume: next }, actor);
+    } else if (rowIndex === 3) {
+      const next = Math.max(0, Math.min(1, Math.round((this.settings.sfxVolume + delta * 0.1) * 10) / 10));
+      this.updateSettings({ sfxVolume: next }, actor);
+    } else if (rowIndex === 4) {
+      this.updateSettings({ muted: !this.settings.muted }, actor);
+    }
+  }
+
+  private detectPresetId(config: GameConfig): GamePresetId | null {
+    if (config.rounds.length !== 1) {
+      return null;
+    }
+    const round = config.rounds[0];
+    if (!round || round.roundTypeId !== 'classic') {
+      return null;
+    }
+    const match = GAME_PRESETS.find(
+      (preset) =>
+        preset.questionCount === round.questionCount &&
+        preset.timeLimitSec === round.timeLimitSec &&
+        preset.soloTestMode === config.soloTestMode,
+    );
+    return match?.id ?? null;
+  }
+
+  private returnToLobbyPresetSelection(): void {
+    this.playersById.clear();
+    this.tokenToPlayerId.clear();
+    this.hostPlayerId = null;
+    this.menuState.lobbyStep = 'SELECT_PRESET';
+    const currentIdx = GAME_PRESETS.findIndex((p) => p.id === this.menuState.selectedPresetId);
+    this.menuState.lobbyFocusIndex = currentIdx >= 0 ? currentIdx : 0;
+    this.onStateChange();
+  }
+
+  private applyPreset(presetId: GamePresetId): void {
+    const preset = GAME_PRESETS.find((item) => item.id === presetId);
+    if (!preset) {
+      return;
+    }
+    const firstRound = this.roundRegistry.listDefinitions()[0];
+    const roundTypeId = firstRound?.id ?? 'classic';
+    this.config = {
+      rounds: [
+        {
+          roundTypeId,
+          questionCount: preset.questionCount,
+          timeLimitSec: preset.timeLimitSec,
+        },
+      ],
+      soloTestMode: preset.soloTestMode,
+      selectedCategories: this.config.selectedCategories,
+    };
+    this.menuState.selectedPresetId = preset.id;
+    this.menuState.lobbyStep = 'SEATING';
+    this.menuState.lobbyFocusIndex = 0;
+    this.onStateChange();
+  }
+
+  navigateMenu(
+    direction: MenuNavDirection,
+    actor?: MenuActorContext,
+    onPlayerSeated?: (session: PlayerSessionPayload) => void,
+  ): boolean {
+    if (!this.isControllerHost(actor)) {
+      return false;
+    }
+
+    const now = Date.now();
+    if (now - this.lastMenuNavAt < this.timings.menuNavThrottleMs) {
+      return false;
+    }
+    this.lastMenuNavAt = now;
+
+    const actorCtrl = this.resolveActorController(actor);
+
+    // Si le modal QR est ouvert : fermeture par bouton Retour uniquement (dès >= 1 manette ready ou TV)
+    if (this.menuState.qrModalOpen) {
+      if (direction === 'back' && (this.getReadyControllersCount() > 0 || actor?.isTv)) {
+        this.menuState.qrModalOpen = false;
+        this.onStateChange();
+        return true;
+      }
+      return false;
+    }
+
+    // PODIUM_FINAL : Rejouer (0) / Menu principal (1)
+    if (this.phase === 'PODIUM_FINAL') {
+      if (direction === 'back') {
+        this.returnToHomeMenu(actor);
+        return true;
+      }
+      if (direction === 'up' || direction === 'left' || direction === 'down' || direction === 'right') {
+        this.menuState.focusIndex = this.menuState.focusIndex === 0 ? 1 : 0;
+        this.onStateChange();
+        return true;
+      }
+      if (direction === 'ok') {
+        if (this.menuState.focusIndex === 0) {
+          this.resetToLobby(true);
+        } else {
+          this.returnToHomeMenu(actor);
+        }
+        return true;
+      }
+      return false;
+    }
+
+    // LOBBY en 2 étapes : 1) SELECT_PRESET (choix du type de partie), 2) SEATING (montée sur le plateau)
+    if (this.phase === 'LOBBY') {
+      if (this.menuState.lobbyStep === 'SELECT_PRESET') {
+        if (direction === 'back') {
+          this.returnToHomeMenu(actor);
+          return true;
+        }
+        const presetCount = GAME_PRESETS.length;
+        if (direction === 'up' || direction === 'left') {
+          this.menuState.lobbyFocusIndex = this.clampCycle(
+            this.menuState.lobbyFocusIndex,
+            -1,
+            presetCount,
+          );
+          this.onStateChange();
+          return true;
+        }
+        if (direction === 'down' || direction === 'right') {
+          this.menuState.lobbyFocusIndex = this.clampCycle(
+            this.menuState.lobbyFocusIndex,
+            1,
+            presetCount,
+          );
+          this.onStateChange();
+          return true;
+        }
+        if (direction === 'ok') {
+          const preset = GAME_PRESETS[this.menuState.lobbyFocusIndex] ?? GAME_PRESETS[0];
+          if (preset) {
+            this.applyPreset(preset.id);
+            return true;
+          }
+        }
+        return false;
+      }
+
+      if (!actor?.isTv) {
+        if (!actorCtrl || actorCtrl.status !== 'ready' || !actorCtrl.playerId) {
+          return false;
+        }
+        const isSeated = this.playersById.has(actorCtrl.playerId);
+        if (!isSeated) {
+          if (direction === 'ok') {
+            const session = this.joinPlayer(actor?.socketId ?? actorCtrl.socketId, {
+              playerId: actorCtrl.playerId,
+              avatarId: actorCtrl.avatarId ?? undefined,
+            });
+            onPlayerSeated?.(session);
+            return true;
+          }
+          if (direction === 'back') {
+            this.returnToLobbyPresetSelection();
+            return true;
+          }
+          return false;
+        }
+      }
+
+      if (direction === 'back') {
+        if (!actor?.isTv && actorCtrl?.playerId && this.playersById.has(actorCtrl.playerId)) {
+          this.leavePlayer(actor?.socketId ?? actorCtrl.socketId);
+          return true;
+        }
+        this.returnToLobbyPresetSelection();
+        return true;
+      }
+      if (direction === 'ok') {
+        this.startGame(true);
+        return true;
+      }
+      return false;
+    }
+
+    if (this.phase !== 'HOME_MENU') {
+      return false;
+    }
+
+    const view = this.menuState.activeView;
+
+    if (view === 'HOME') {
+      const count = HOME_MENU_ITEMS.length;
+      if (direction === 'up' || direction === 'left') {
+        this.menuState.focusIndex = this.clampCycle(this.menuState.focusIndex, -1, count);
+      } else if (direction === 'down' || direction === 'right') {
+        this.menuState.focusIndex = this.clampCycle(this.menuState.focusIndex, 1, count);
+      } else if (direction === 'ok') {
+        const item = HOME_MENU_ITEMS[this.menuState.focusIndex] ?? 'play';
+        if (item === 'play') {
+          this.enterLobby(actor);
+          return true;
+        }
+        if (item === 'family') {
+          this.menuState.activeView = 'FAMILY';
+          this.menuState.focusIndex = 0;
+        } else if (item === 'trophies') {
+          this.menuState.activeView = 'TROPHIES';
+          this.menuState.focusIndex = 0;
+        } else if (item === 'pair') {
+          this.menuState.qrModalOpen = true;
+        } else if (item === 'settings') {
+          this.menuState.activeView = 'SETTINGS';
+          this.menuState.focusIndex = 0;
+        }
+      }
+      this.onStateChange();
+      return true;
+    }
+
+    if (view === 'SETTINGS') {
+      if (direction === 'back') {
+        this.menuState.activeView = 'HOME';
+        this.menuState.focusIndex = HOME_MENU_ITEMS.indexOf('settings');
+        this.onStateChange();
+        return true;
+      }
+      if (direction === 'up') {
+        this.menuState.focusIndex = this.clampCycle(this.menuState.focusIndex, -1, SETTINGS_ROW_COUNT);
+        this.onStateChange();
+        return true;
+      }
+      if (direction === 'down') {
+        this.menuState.focusIndex = this.clampCycle(this.menuState.focusIndex, 1, SETTINGS_ROW_COUNT);
+        this.onStateChange();
+        return true;
+      }
+      if (direction === 'left' || direction === 'right') {
+        const delta = direction === 'right' ? 1 : -1;
+        if (this.menuState.focusIndex < 5) {
+          this.adjustSettingByRow(this.menuState.focusIndex, delta, actor);
+          return true;
+        }
+      }
+      if (direction === 'ok') {
+        this.adjustSettingByRow(this.menuState.focusIndex, 1, actor);
+        return true;
+      }
+      return false;
+    }
+
+    if (view === 'FAMILY') {
+      const profiles = listPlayers(this.db);
+      const totalRows = Math.max(1, profiles.length);
+      if (direction === 'back') {
+        this.menuState.activeView = 'HOME';
+        this.menuState.focusIndex = HOME_MENU_ITEMS.indexOf('family');
+        this.onStateChange();
+        return true;
+      }
+      if (direction === 'up') {
+        this.menuState.focusIndex = this.clampCycle(this.menuState.focusIndex, -1, totalRows);
+        this.onStateChange();
+        return true;
+      }
+      if (direction === 'down') {
+        this.menuState.focusIndex = this.clampCycle(this.menuState.focusIndex, 1, totalRows);
+        this.onStateChange();
+        return true;
+      }
+      if (direction === 'left' || direction === 'right') {
+        const profile = profiles[this.menuState.focusIndex];
+        if (profile) {
+          const curIdx = DEFAULT_CHARACTERS.findIndex((c) => c.id === profile.avatarId);
+          const nextIdx = this.clampCycle(
+            curIdx === -1 ? 0 : curIdx,
+            direction === 'right' ? 1 : -1,
+            DEFAULT_CHARACTERS.length,
+          );
+          const nextChar = DEFAULT_CHARACTERS[nextIdx];
+          if (nextChar) {
+            this.updateFamilyProfileAvatar(profile.id, nextChar.id);
+          }
+          return true;
+        }
+      }
+      return false;
+    }
+
+    if (view === 'TROPHIES') {
+      const lb = getLeaderboard(this.db);
+      const count = Math.max(1, lb.length);
+      if (direction === 'back') {
+        this.menuState.activeView = 'HOME';
+        this.menuState.focusIndex = HOME_MENU_ITEMS.indexOf('trophies');
+        this.onStateChange();
+        return true;
+      }
+      if (direction === 'up') {
+        this.menuState.focusIndex = this.clampCycle(this.menuState.focusIndex, -1, count);
+        this.onStateChange();
+        return true;
+      }
+      if (direction === 'down') {
+        this.menuState.focusIndex = this.clampCycle(this.menuState.focusIndex, 1, count);
+        this.onStateChange();
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  deleteFamilyProfile(playerId: string): boolean {
+    if (this.isProfileActiveOnAnotherController(playerId) || this.playersById.has(playerId)) {
+      throw new GameEngineError(
+        'PROFILE_IN_USE',
+        'Impossible de supprimer un profil actuellement connecté.',
+      );
+    }
+    const deleted = deletePlayer(this.db, playerId);
+    if (deleted) {
+      this.reigningChampion = getReigningChampion(this.db);
+      this.menuState.familyRevision += 1;
+      this.onStateChange();
+    }
+    return deleted;
+  }
+
+  updateFamilyProfileAvatar(playerId: string, avatarId: string): void {
+    const validIds = new Set(DEFAULT_CHARACTERS.map((char) => char.id));
+    if (!validIds.has(avatarId)) {
+      throw new GameEngineError('INVALID_AVATAR', 'Personnage inconnu.');
+    }
+    updatePlayerAvatar(this.db, playerId, avatarId);
+    for (const ctrl of this.controllersByDeviceId.values()) {
+      if (ctrl.playerId === playerId) {
+        ctrl.avatarId = avatarId;
+      }
+    }
+    const seated = this.playersById.get(playerId);
+    if (seated && this.phase === 'LOBBY') {
+      seated.avatarId = avatarId;
+    }
+    this.reigningChampion = getReigningChampion(this.db);
+    this.menuState.familyRevision += 1;
+    this.onStateChange();
   }
 
   getPhase(): GamePhase {
@@ -260,37 +1146,89 @@ export class GameEngine {
     return this.roundQuestions[this.roundIndex]?.[this.questionIndex] ?? null;
   }
 
-  private getTakenAvatarIds(excludePlayerId?: string): Set<string> {
-    const taken = new Set<string>();
-    for (const player of this.playersById.values()) {
-      if (player.playerId !== excludePlayerId) {
-        taken.add(player.avatarId);
-      }
-    }
-    return taken;
-  }
-
-  private pickAvailableAvatar(preferredAvatarId?: string, excludePlayerId?: string): string {
-    const taken = this.getTakenAvatarIds(excludePlayerId);
+  private resolveAvatarId(preferredAvatarId?: string): string {
     const validIds = new Set(DEFAULT_CHARACTERS.map((char) => char.id));
-
-    if (preferredAvatarId && validIds.has(preferredAvatarId) && !taken.has(preferredAvatarId)) {
+    if (preferredAvatarId && validIds.has(preferredAvatarId)) {
       return preferredAvatarId;
     }
+    return DEFAULT_CHARACTERS[0]?.id ?? 'char-1';
+  }
 
-    const firstFree = DEFAULT_CHARACTERS.find((char) => !taken.has(char.id));
-    if (!firstFree) {
-      throw new GameEngineError('NO_AVATAR_LEFT', 'Aucun personnage disponible.');
+  private computeIsPlayerHost(playerId: string): boolean {
+    if (this.hostControllerId !== null) {
+      const hostCtrl = this.controllersByDeviceId.get(this.hostControllerId);
+      return Boolean(hostCtrl && hostCtrl.status === 'ready' && playerId === hostCtrl.playerId);
     }
-    return firstFree.id;
+    return this.hostPlayerId === playerId;
   }
 
   private ensureHost(): void {
+    if (this.hostControllerId !== null) {
+      const hostCtrl = this.controllersByDeviceId.get(this.hostControllerId);
+      if (hostCtrl && hostCtrl.status === 'ready' && hostCtrl.playerId) {
+        this.hostPlayerId = this.playersById.has(hostCtrl.playerId) ? hostCtrl.playerId : null;
+      } else {
+        this.hostPlayerId = null;
+      }
+      return;
+    }
     if (this.hostPlayerId && this.playersById.has(this.hostPlayerId)) {
       return;
     }
     const sorted = this.getSortedPlayersBySeat();
     this.hostPlayerId = sorted[0]?.playerId ?? null;
+  }
+
+  toggleLobbySeat(
+    socketId: string,
+    payload: LobbyToggleSeatPayload,
+  ): { seated: boolean; session: PlayerSessionPayload | null } {
+    if (this.phase !== 'LOBBY') {
+      throw new GameEngineError(
+        'INVALID_PHASE',
+        'Vous ne pouvez rejoindre un pupitre que dans le salon.',
+      );
+    }
+
+    if (this.menuState.lobbyStep !== 'SEATING') {
+      throw new GameEngineError(
+        'PRESET_NOT_SELECTED',
+        'L’hôte choisit d’abord le type de partie.',
+      );
+    }
+
+    const devId = payload.deviceId ?? this.socketToDeviceId.get(socketId);
+    const ctrl = devId ? this.controllersByDeviceId.get(devId) : undefined;
+    if (!ctrl || ctrl.status !== 'ready' || !ctrl.playerId) {
+      throw new GameEngineError('NOT_IDENTIFIED', 'Validez d’abord votre profil.');
+    }
+
+    const currentlySeated = this.playersById.has(ctrl.playerId);
+    const wantSeated = payload.seated !== undefined ? payload.seated : !currentlySeated;
+
+    if (wantSeated && !currentlySeated) {
+      const session = this.joinPlayer(socketId, {
+        playerId: ctrl.playerId,
+        avatarId: ctrl.avatarId ?? undefined,
+      });
+      return { seated: true, session };
+    }
+
+    if (!wantSeated && currentlySeated) {
+      const existing = this.playersById.get(ctrl.playerId);
+      if (existing) {
+        this.playersById.delete(ctrl.playerId);
+        this.tokenToPlayerId.delete(existing.sessionToken);
+        if (this.hostPlayerId === ctrl.playerId) {
+          this.hostPlayerId = null;
+          this.ensureHost();
+        }
+        this.onStateChange();
+      }
+      return { seated: false, session: null };
+    }
+
+    return { seated: currentlySeated, session: null };
   }
 
   private getSortedPlayersBySeat(): InternalPlayerState[] {
@@ -329,7 +1267,7 @@ export class GameEngine {
         playerId: existing.playerId,
         name: existing.name,
         avatarId: existing.avatarId,
-        isHost: this.hostPlayerId === existing.playerId,
+        isHost: this.computeIsPlayerHost(existing.playerId),
       };
     }
 
@@ -344,9 +1282,13 @@ export class GameEngine {
       throw new GameEngineError('GAME_FULL', 'La partie est complète (8 joueurs maximum).');
     }
 
-    const avatarId = this.pickAvailableAvatar(payload.avatarId ?? profile.avatarId);
+    const avatarId = this.resolveAvatarId(payload.avatarId ?? profile.avatarId);
     const seatIndex = this.findNextFreeSeat();
     const sessionToken = crypto.randomUUID();
+    const deviceId = this.socketToDeviceId.get(socketId);
+    const ctrl = deviceId ? this.controllersByDeviceId.get(deviceId) : undefined;
+    const podiumColor =
+      ctrl?.color ?? CONTROLLER_COLORS[seatIndex % CONTROLLER_COLORS.length] ?? '#00C2FF';
 
     const state: InternalPlayerState = {
       playerId: profile.id,
@@ -355,6 +1297,7 @@ export class GameEngine {
       name: profile.name,
       avatarId,
       seatIndex,
+      podiumColor,
       connected: true,
       score: 0,
       streak: 0,
@@ -373,13 +1316,22 @@ export class GameEngine {
     this.tokenToPlayerId.set(sessionToken, profile.id);
     this.ensureHost();
 
+    // Synchronise la manette connectée avec ce joueur
+    if (ctrl) {
+      ctrl.status = 'ready';
+      ctrl.playerId = profile.id;
+      ctrl.playerName = profile.name;
+      ctrl.avatarId = avatarId;
+      ctrl.label = profile.name;
+    }
+
     this.onStateChange();
     return {
       sessionToken,
       playerId: state.playerId,
       name: state.name,
       avatarId: state.avatarId,
-      isHost: this.hostPlayerId === state.playerId,
+      isHost: this.computeIsPlayerHost(state.playerId),
     };
   }
 
@@ -397,6 +1349,18 @@ export class GameEngine {
 
     player.socketId = socketId;
     player.connected = true;
+    const deviceId = this.socketToDeviceId.get(socketId);
+    if (deviceId) {
+      const ctrl = this.controllersByDeviceId.get(deviceId);
+      if (ctrl) {
+        ctrl.status = 'ready';
+        ctrl.playerId = player.playerId;
+        ctrl.playerName = player.name;
+        ctrl.avatarId = player.avatarId;
+        ctrl.label = player.name;
+        player.podiumColor = ctrl.color;
+      }
+    }
     this.onStateChange();
 
     return {
@@ -404,7 +1368,7 @@ export class GameEngine {
       playerId: player.playerId,
       name: player.name,
       avatarId: player.avatarId,
-      isHost: this.hostPlayerId === player.playerId,
+      isHost: this.computeIsPlayerHost(player.playerId),
     };
   }
 
@@ -435,19 +1399,62 @@ export class GameEngine {
   }
 
   handleDisconnect(socketId: string): void {
+    let changed = false;
+
+    const deviceId = this.socketToDeviceId.get(socketId);
+    if (deviceId) {
+      this.socketToDeviceId.delete(socketId);
+      const ctrl = this.controllersByDeviceId.get(deviceId);
+      if (ctrl && ctrl.socketId === socketId) {
+        this.controllersByDeviceId.delete(deviceId);
+        changed = true;
+
+        // Transfert automatique d'hôte après délai de grâce de 3s
+        if (deviceId === this.hostControllerId && !this.hostFailoverTimer) {
+          this.hostFailoverTimer = setTimeout(() => {
+            this.hostFailoverTimer = null;
+            if (!this.hostControllerId || !this.controllersByDeviceId.has(this.hostControllerId)) {
+              this.promoteNextHostController();
+              this.onStateChange();
+            }
+          }, this.timings.hostDisconnectGraceMs);
+        }
+      }
+    }
+
     const playerId = this.getPlayerIdBySocket(socketId);
-    if (!playerId) {
-      return;
+    if (playerId) {
+      const player = this.playersById.get(playerId);
+      if (player) {
+        player.socketId = null;
+        player.connected = false;
+        changed = true;
+      }
     }
 
-    const player = this.playersById.get(playerId);
-    if (!player) {
-      return;
+    // Délai de grâce de 3s dans les menus uniquement si la dernière manette se déconnecte
+    if (
+      this.controllersByDeviceId.size === 0 &&
+      this.settings.autoOpenQrOnLaunch &&
+      this.isInMenuOrLobby() &&
+      !this.qrGraceTimer
+    ) {
+      this.qrGraceTimer = setTimeout(() => {
+        this.qrGraceTimer = null;
+        if (
+          this.controllersByDeviceId.size === 0 &&
+          this.settings.autoOpenQrOnLaunch &&
+          this.isInMenuOrLobby()
+        ) {
+          this.menuState.qrModalOpen = true;
+          this.onStateChange();
+        }
+      }, this.timings.qrDisconnectGraceMs);
     }
 
-    player.socketId = null;
-    player.connected = false;
-    this.onStateChange();
+    if (changed) {
+      this.onStateChange();
+    }
   }
 
   selectAvatar(socketId: string, avatarId: string, sessionToken?: string): void {
@@ -470,13 +1477,13 @@ export class GameEngine {
       throw new GameEngineError('INVALID_AVATAR', 'Personnage inconnu.');
     }
 
-    const taken = this.getTakenAvatarIds(playerId);
-    if (taken.has(avatarId)) {
-      throw new GameEngineError('AVATAR_TAKEN', 'Ce personnage est déjà pris par un autre joueur.');
-    }
-
     player.avatarId = avatarId;
     updatePlayerAvatar(this.db, playerId, avatarId);
+    for (const ctrl of this.controllersByDeviceId.values()) {
+      if (ctrl.playerId === playerId) {
+        ctrl.avatarId = avatarId;
+      }
+    }
     this.onStateChange();
   }
 
@@ -497,7 +1504,13 @@ export class GameEngine {
       }
     }
 
+    const matchedPreset = this.detectPresetId(config);
     this.config = config;
+    this.menuState.selectedPresetId = matchedPreset;
+    if (this.menuState.lobbyStep === 'SELECT_PRESET' && matchedPreset !== null) {
+      this.menuState.lobbyStep = 'SEATING';
+      this.menuState.lobbyFocusIndex = 0;
+    }
     this.onStateChange();
   }
 
@@ -519,30 +1532,14 @@ export class GameEngine {
       );
     }
 
-    const totalQuestionsNeeded = this.config.rounds.reduce(
-      (sum, round) => sum + round.questionCount,
-      0,
-    );
-    const pool = selectQuestionsForMatch(
-      this.db,
-      totalQuestionsNeeded,
-      this.config.selectedCategories,
-    );
+    const hasAnyQuestions =
+      selectQuestionsForMatch(this.db, 1, this.config.selectedCategories).length > 0;
 
-    if (pool.length === 0) {
+    if (!hasAnyQuestions) {
       throw new GameEngineError('NO_QUESTIONS', 'Aucune question disponible en base SQLite.');
     }
 
-    this.roundQuestions = [];
-    let cursor = 0;
-    for (const round of this.config.rounds) {
-      const slice = pool.slice(cursor, cursor + round.questionCount);
-      cursor += slice.length;
-      if (slice.length > 0) {
-        this.roundQuestions.push(slice);
-      }
-    }
-
+    this.roundQuestions = this.config.rounds.map(() => []);
     this.gameId = crypto.randomUUID();
     this.gameCode = generateGameCode();
     this.gameStartedAt = new Date().toISOString();
@@ -554,7 +1551,13 @@ export class GameEngine {
     this.pendingAnswers.clear();
     this.currentReveal = null;
     this.awards = [];
+    this.themeSelection = null;
+    this.currentRoundTheme = null;
+    this.usedThemesInMatch = [];
+    this.themeChooserHistory = [];
+    this.usedQuestionIdsInMatch.clear();
     this.paused = false;
+    this.pausedBy = null;
     this.remainingMsWhenPaused = null;
 
     for (const player of this.playersById.values()) {
@@ -598,8 +1601,135 @@ export class GameEngine {
     this.questionIndex = 0;
     this.pendingAnswers.clear();
     this.currentReveal = null;
+    this.themeSelection = null;
+    this.currentRoundTheme = null;
     this.phaseStartedAt = Date.now();
-    this.schedulePhaseAdvance(this.timings.roundIntroMs, () => this.enterQuestionReading());
+    this.schedulePhaseAdvance(this.timings.roundIntroMs, () => this.enterThemeSelect());
+    this.onStateChange();
+  }
+
+  private pickThemeChooser(): InternalPlayerState | null {
+    const seated = this.getSortedPlayersBySeat();
+    if (seated.length === 0) {
+      return null;
+    }
+    const connected = seated.filter((p) => p.connected);
+    const basePool = connected.length > 0 ? connected : seated;
+    const freshPool = basePool.filter((p) => !this.themeChooserHistory.includes(p.playerId));
+    const candidates = freshPool.length > 0 ? freshPool : basePool;
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)] ?? candidates[0] ?? null;
+    if (chosen && !this.themeChooserHistory.includes(chosen.playerId)) {
+      this.themeChooserHistory.push(chosen.playerId);
+    }
+    return chosen;
+  }
+
+  private enterThemeSelect(): void {
+    const roundConfig = this.getCurrentRoundConfig();
+    if (!roundConfig) {
+      this.enterPodiumFinal();
+      return;
+    }
+
+    const categories = pickRandomThemeCategories(
+      this.db,
+      4,
+      roundConfig.questionCount,
+      this.usedThemesInMatch,
+    );
+    const chooser = this.pickThemeChooser();
+
+    if (categories.length === 0 || !chooser) {
+      const fallback = selectQuestionsForMatch(
+        this.db,
+        roundConfig.questionCount,
+        this.config.selectedCategories,
+      );
+      this.roundQuestions[this.roundIndex] = fallback;
+      this.enterQuestionReading();
+      return;
+    }
+
+    this.clearTimers();
+    this.phase = 'THEME_SELECT';
+    this.phaseStartedAt = Date.now();
+    this.phaseEndsAt = null;
+    this.themeSelection = {
+      chooserPlayerId: chooser.playerId,
+      chooserName: chooser.name,
+      chooserAvatarId: chooser.avatarId,
+      categories,
+      selectedCategory: null,
+    };
+
+    this.onStateChange();
+  }
+
+  selectRoundTheme(socketId: string, categoryIndex: number, sessionToken?: string): void {
+    if (
+      this.phase !== 'THEME_SELECT' ||
+      this.paused ||
+      !this.themeSelection ||
+      this.themeSelection.selectedCategory !== null
+    ) {
+      throw new GameEngineError('INVALID_PHASE', 'Impossible de choisir un thème à ce moment.');
+    }
+
+    const playerId = this.resolvePlayerIdForSocket(socketId, sessionToken);
+    if (!playerId) {
+      throw new GameEngineError('NOT_JOINED', 'Vous devez rejoindre la partie.');
+    }
+
+    if (playerId !== this.themeSelection.chooserPlayerId) {
+      throw new GameEngineError(
+        'NOT_THEME_CHOOSER',
+        'Ce n’est pas à toi de choisir le thème de cette manche.',
+      );
+    }
+
+    const category = this.themeSelection.categories[categoryIndex];
+    if (!category) {
+      throw new GameEngineError('INVALID_THEME', 'Thème invalide.');
+    }
+
+    this.finalizeThemeSelection(category, false);
+  }
+
+  private finalizeThemeSelection(category: string, immediate: boolean): void {
+    const roundConfig = this.getCurrentRoundConfig();
+    if (!roundConfig) {
+      this.enterPodiumFinal();
+      return;
+    }
+
+    const questionsForRound = selectQuestionsForRoundTheme(
+      this.db,
+      category,
+      roundConfig.questionCount,
+      this.usedQuestionIdsInMatch,
+    );
+    for (const q of questionsForRound) {
+      this.usedQuestionIdsInMatch.add(q.id);
+    }
+    this.roundQuestions[this.roundIndex] = questionsForRound;
+    this.currentRoundTheme = category;
+    if (!this.usedThemesInMatch.includes(category)) {
+      this.usedThemesInMatch.push(category);
+    }
+    if (this.themeSelection) {
+      this.themeSelection = {
+        ...this.themeSelection,
+        selectedCategory: category,
+      };
+    }
+
+    if (immediate) {
+      this.enterQuestionReading();
+      return;
+    }
+
+    this.phaseStartedAt = Date.now();
+    this.schedulePhaseAdvance(this.timings.themePickedDelayMs, () => this.enterQuestionReading());
     this.onStateChange();
   }
 
@@ -851,7 +1981,9 @@ export class GameEngine {
     this.phaseEndsAt = null;
     this.remainingMsWhenPaused = null;
     this.paused = false;
+    this.pausedBy = null;
     this.awards = this.computeAwards();
+    this.menuState.focusIndex = 0;
 
     if (this.gameId && this.persistedGameId !== this.gameId) {
       this.persistedGameId = this.gameId;
@@ -881,6 +2013,7 @@ export class GameEngine {
         askedQuestionIds: this.askedQuestionIds,
         events: this.roundEventsLog,
       });
+      this.reigningChampion = getReigningChampion(this.db);
     }
 
     this.onStateChange();
@@ -942,7 +2075,19 @@ export class GameEngine {
   private getAdvanceHandlerForCurrentPhase(): (() => void) | null {
     switch (this.phase) {
       case 'ROUND_INTRO':
-        return () => this.enterQuestionReading();
+        return () => this.enterThemeSelect();
+      case 'THEME_SELECT':
+        return () => {
+          if (this.themeSelection && !this.themeSelection.selectedCategory) {
+            const cats = this.themeSelection.categories;
+            const autoPick = cats[Math.floor(Math.random() * cats.length)] ?? cats[0];
+            if (autoPick) {
+              this.finalizeThemeSelection(autoPick, true);
+              return;
+            }
+          }
+          this.enterQuestionReading();
+        };
       case 'QUESTION_READING':
         return () => this.enterAnswering();
       case 'ANSWERING':
@@ -956,16 +2101,26 @@ export class GameEngine {
     }
   }
 
-  handleHostControl(action: HostAction, isAuthorized: boolean): void {
+  handleHostControl(
+    action: HostAction,
+    isAuthorized: boolean,
+    actorName?: string | null,
+  ): void {
     if (!isAuthorized) {
       throw new GameEngineError('FORBIDDEN', 'Seul l’hôte peut utiliser les contrôles de partie.');
     }
 
     if (action === 'pause') {
-      if (this.paused || this.phase === 'LOBBY' || this.phase === 'PODIUM_FINAL') {
+      if (
+        this.paused ||
+        this.phase === 'HOME_MENU' ||
+        this.phase === 'LOBBY' ||
+        this.phase === 'PODIUM_FINAL'
+      ) {
         return;
       }
       this.paused = true;
+      this.pausedBy = actorName ?? null;
       if (this.phaseEndsAt !== null) {
         this.remainingMsWhenPaused = Math.max(0, this.phaseEndsAt - Date.now());
       }
@@ -980,6 +2135,7 @@ export class GameEngine {
         return;
       }
       this.paused = false;
+      this.pausedBy = null;
       const advanceHandler = this.getAdvanceHandlerForCurrentPhase();
       const remaining = this.remainingMsWhenPaused ?? 1000;
       this.remainingMsWhenPaused = null;
@@ -992,10 +2148,23 @@ export class GameEngine {
 
     if (action === 'skip') {
       this.paused = false;
+      this.pausedBy = null;
       this.remainingMsWhenPaused = null;
       this.clearTimers();
       const advanceHandler = this.getAdvanceHandlerForCurrentPhase();
       advanceHandler?.();
+      return;
+    }
+
+    if (action === 'restart') {
+      this.pausedBy = null;
+      this.resetToLobby(true);
+      return;
+    }
+
+    if (action === 'quit') {
+      this.pausedBy = null;
+      this.returnToHomeMenu();
       return;
     }
 
@@ -1031,6 +2200,7 @@ export class GameEngine {
 
     this.clearTimers();
     this.phase = 'LOBBY';
+    this.menuState.lobbyFocusIndex = 0;
     this.gameId = null;
     this.gameCode = null;
     this.gameStartedAt = null;
@@ -1043,7 +2213,13 @@ export class GameEngine {
     this.pendingAnswers.clear();
     this.currentReveal = null;
     this.awards = [];
+    this.themeSelection = null;
+    this.currentRoundTheme = null;
+    this.usedThemesInMatch = [];
+    this.themeChooserHistory = [];
+    this.usedQuestionIdsInMatch.clear();
     this.paused = false;
+    this.pausedBy = null;
     this.remainingMsWhenPaused = null;
     this.phaseStartedAt = Date.now();
     this.phaseEndsAt = null;
@@ -1067,6 +2243,7 @@ export class GameEngine {
       player.lastResult = 'none';
     }
 
+    this.menuState.lobbyStep = this.playersById.size > 0 ? 'SEATING' : 'SELECT_PRESET';
     this.ensureHost();
     this.onStateChange();
   }
@@ -1125,21 +2302,29 @@ export class GameEngine {
 
   private buildPlayerSnapshots(): PlayerInGame[] {
     const ranks = this.computeRanksMap();
+    const hostCtrl = this.hostControllerId
+      ? this.controllersByDeviceId.get(this.hostControllerId)
+      : undefined;
     return this.getSortedPlayersBySeat().map((player) => {
       const rank = ranks.get(player.playerId) ?? 1;
       const avgResponseTimeMs =
         player.totalAnswered > 0
           ? Math.round(player.totalResponseTimeMs / player.totalAnswered)
           : 0;
+      const isHost =
+        this.hostControllerId !== null
+          ? hostCtrl?.status === 'ready' && player.playerId === hostCtrl.playerId
+          : this.hostPlayerId === player.playerId;
 
       return {
         playerId: player.playerId,
         name: player.name,
         avatarId: player.avatarId,
         seatIndex: player.seatIndex,
+        podiumColor: player.podiumColor,
         score: player.score,
         connected: player.connected,
-        isHost: this.hostPlayerId === player.playerId,
+        isHost,
         streak: player.streak,
         maxStreak: player.maxStreak,
         hasAnswered: this.pendingAnswers.has(player.playerId),
@@ -1191,6 +2376,7 @@ export class GameEngine {
 
     const canSkip =
       this.phase === 'ROUND_INTRO' ||
+      this.phase === 'THEME_SELECT' ||
       this.phase === 'QUESTION_READING' ||
       this.phase === 'ANSWERING' ||
       this.phase === 'REVEAL' ||
@@ -1199,6 +2385,10 @@ export class GameEngine {
     const canReplayAudio =
       this.phase === 'QUESTION_READING' || this.phase === 'ANSWERING' || this.phase === 'REVEAL';
 
+    const hostCtrl = this.hostControllerId
+      ? this.controllersByDeviceId.get(this.hostControllerId)
+      : undefined;
+
     return {
       gameId: this.gameId,
       phase: this.phase,
@@ -1206,7 +2396,9 @@ export class GameEngine {
       availableRounds: this.roundRegistry.listDefinitions(),
       roundIndex: this.roundIndex,
       totalRounds: this.roundQuestions.length || this.config.rounds.length,
-      currentRound: this.phase === 'LOBBY' ? null : currentRound,
+      currentRound: this.phase === 'HOME_MENU' || this.phase === 'LOBBY' ? null : currentRound,
+      themeSelection: this.phase === 'THEME_SELECT' ? this.themeSelection : null,
+      currentRoundTheme: this.currentRoundTheme,
       questionIndex: this.questionIndex,
       currentQuestion: this.buildPublicQuestion(),
       reveal: this.phase === 'REVEAL' ? this.currentReveal : null,
@@ -1215,11 +2407,18 @@ export class GameEngine {
       remainingMsWhenPaused: this.paused ? this.remainingMsWhenPaused : null,
       awards: this.phase === 'PODIUM_FINAL' ? this.awards : [],
       hostPlayerId: this.hostPlayerId,
+      hostControllerId: this.hostControllerId,
+      hostPlayerName: hostCtrl?.status === 'ready' ? hostCtrl.playerName : null,
       audioReplayCounter: this.audioReplayCounter,
       nextTtsFilename: this.getNextTtsFilename(),
+      settings: this.settings,
+      connectedControllers: this.buildControllerSnapshots(),
+      menuState: { ...this.menuState },
+      reigningChampion: this.reigningChampion,
       players: this.buildPlayerSnapshots(),
       hostControls: {
         paused: this.paused,
+        pausedBy: this.paused ? this.pausedBy : null,
         canSkip,
         canReplayAudio,
       },

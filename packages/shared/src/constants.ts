@@ -3,8 +3,10 @@ export const MAX_PLAYERS = 8;
 export const OPTIMAL_SINGLE_ROW_PLAYERS = 6;
 
 export const GAME_PHASES = [
+  'HOME_MENU',
   'LOBBY',
   'ROUND_INTRO',
+  'THEME_SELECT',
   'QUESTION_READING',
   'ANSWERING',
   'REVEAL',
@@ -12,6 +14,83 @@ export const GAME_PHASES = [
   'SCOREBOARD',
   'PODIUM_FINAL',
 ] as const;
+
+export const MENU_VIEWS = ['HOME', 'FAMILY', 'TROPHIES', 'SETTINGS'] as const;
+
+export const HOME_MENU_ITEMS = ['play', 'family', 'trophies', 'pair', 'settings'] as const;
+
+export const LOBBY_STEPS = ['SELECT_PRESET', 'SEATING'] as const;
+
+export const LOBBY_MENU_ITEMS = ['start'] as const;
+
+export const GAME_PRESET_IDS = ['quick', 'classic', 'marathon', 'solo'] as const;
+
+export interface GamePresetDescriptor {
+  id: (typeof GAME_PRESET_IDS)[number];
+  label: string;
+  detail: string;
+  questionCount: number;
+  timeLimitSec: number;
+  soloTestMode: boolean;
+}
+
+export const GAME_PRESETS: readonly GamePresetDescriptor[] = [
+  {
+    id: 'quick',
+    label: 'Partie rapide',
+    detail: '5 questions · 15 s',
+    questionCount: 5,
+    timeLimitSec: 15,
+    soloTestMode: false,
+  },
+  {
+    id: 'classic',
+    label: 'Partie classique',
+    detail: '10 questions · 15 s',
+    questionCount: 10,
+    timeLimitSec: 15,
+    soloTestMode: false,
+  },
+  {
+    id: 'marathon',
+    label: 'Grand quiz',
+    detail: '15 questions · 20 s',
+    questionCount: 15,
+    timeLimitSec: 20,
+    soloTestMode: false,
+  },
+  {
+    id: 'solo',
+    label: 'Mode solo',
+    detail: '5 questions · 15 s',
+    questionCount: 5,
+    timeLimitSec: 15,
+    soloTestMode: true,
+  },
+];
+
+export const CONTROLLER_STATUSES = ['identifying', 'ready'] as const;
+
+export const MENU_NAV_DIRECTIONS = ['up', 'down', 'left', 'right', 'ok', 'back'] as const;
+
+export const CONTROLLER_COLORS = [
+  '#FF5A5F',
+  '#00C2FF',
+  '#FFD166',
+  '#06D6A0',
+  '#9B5DE5',
+  '#F15BB5',
+  '#FF9F1C',
+  '#4CC9F0',
+] as const;
+
+export const DEFAULT_APP_SETTINGS = {
+  autoOpenQrOnLaunch: true,
+  hostVolume: 0.6,
+  musicVolume: 0.35,
+  sfxVolume: 1,
+  muted: false,
+} as const;
 
 export const ROUND_TYPE_IDS = [
   'classic',
@@ -34,7 +113,7 @@ export const CHARACTER_POSES = ['idle', 'happy', 'shocked', 'thinking'] as const
 
 export const EFFECT_OVERLAYS = ['pie_splat', 'smoke', 'confetti', 'crown'] as const;
 
-export const HOST_ACTIONS = ['pause', 'resume', 'skip', 'replay_audio'] as const;
+export const HOST_ACTIONS = ['pause', 'resume', 'skip', 'replay_audio', 'restart', 'quit'] as const;
 
 export interface CharacterDescriptor {
   id: string;
@@ -56,19 +135,29 @@ export const DEFAULT_CHARACTERS: readonly CharacterDescriptor[] = [
 
 export const SOCKET_EVENTS = {
   CLIENT_REGISTER: 'client:register',
+  CONTROLLER_REGISTER: 'controller:register',
+  CONTROLLER_IDENTIFY: 'controller:identify',
   SYSTEM_PING: 'system:ping',
   SYSTEM_PONG: 'system:pong',
   SYSTEM_ERROR: 'system:error',
   GAME_STATE: 'game:state',
   HOST_CONTROL: 'host:control',
+  MENU_NAVIGATE: 'menu:navigate',
+  MENU_SELECT_VIEW: 'menu:select_view',
+  QR_TOGGLE: 'qr:toggle',
+  SETTINGS_UPDATE: 'settings:update',
+  FAMILY_DELETE_PROFILE: 'family:delete_profile',
+  FAMILY_UPDATE_AVATAR: 'family:update_avatar',
   PLAYER_JOIN: 'player:join',
   PLAYER_RECONNECT: 'player:reconnect',
   PLAYER_LEAVE: 'player:leave',
   PLAYER_SELECT_AVATAR: 'player:select_avatar',
   PLAYER_SESSION: 'player:session',
   LOBBY_UPDATE_CONFIG: 'lobby:update_config',
+  LOBBY_TOGGLE_SEAT: 'lobby:toggle_seat',
   GAME_START: 'game:start',
   GAME_RESET: 'game:reset',
+  PLAYER_SELECT_THEME: 'player:select_theme',
   PLAYER_ANSWER: 'player:answer',
   AUDIO_REPLAY: 'audio:replay',
   TV_QUESTION_AUDIO_ENDED: 'tv:question_audio_ended',

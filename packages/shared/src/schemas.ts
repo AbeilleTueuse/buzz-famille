@@ -2,17 +2,93 @@ import { z } from 'zod';
 import {
   CHARACTER_POSES,
   CLIENT_ROLES,
+  CONTROLLER_STATUSES,
   DIFFICULTIES,
   EFFECT_OVERLAYS,
   GAME_PHASES,
+  GAME_PRESET_IDS,
   HOST_ACTIONS,
+  HOME_MENU_ITEMS,
+  LOBBY_MENU_ITEMS,
+  LOBBY_STEPS,
   MAX_PLAYERS,
+  MENU_NAV_DIRECTIONS,
+  MENU_VIEWS,
   MIN_PLAYERS,
   ROUND_TYPE_IDS,
 } from './constants.js';
 
 export const GamePhaseSchema = z.enum(GAME_PHASES);
 export type GamePhase = z.infer<typeof GamePhaseSchema>;
+
+export const GamePresetIdSchema = z.enum(GAME_PRESET_IDS);
+export type GamePresetId = z.infer<typeof GamePresetIdSchema>;
+
+export const MenuViewSchema = z.enum(MENU_VIEWS);
+export type MenuView = z.infer<typeof MenuViewSchema>;
+
+export const HomeMenuItemSchema = z.enum(HOME_MENU_ITEMS);
+export type HomeMenuItem = z.infer<typeof HomeMenuItemSchema>;
+
+export const LobbyMenuItemSchema = z.enum(LOBBY_MENU_ITEMS);
+export type LobbyMenuItem = z.infer<typeof LobbyMenuItemSchema>;
+
+export const LobbyStepSchema = z.enum(LOBBY_STEPS);
+export type LobbyStep = z.infer<typeof LobbyStepSchema>;
+
+export const ControllerStatusSchema = z.enum(CONTROLLER_STATUSES);
+export type ControllerStatus = z.infer<typeof ControllerStatusSchema>;
+
+export const MenuNavDirectionSchema = z.enum(MENU_NAV_DIRECTIONS);
+export type MenuNavDirection = z.infer<typeof MenuNavDirectionSchema>;
+
+export const AppSettingsSchema = z.object({
+  autoOpenQrOnLaunch: z.boolean(),
+  hostVolume: z.number().min(0).max(1),
+  musicVolume: z.number().min(0).max(1),
+  sfxVolume: z.number().min(0).max(1),
+  muted: z.boolean(),
+});
+export type AppSettings = z.infer<typeof AppSettingsSchema>;
+
+export const AppSettingsPatchSchema = AppSettingsSchema.partial();
+export type AppSettingsPatch = z.infer<typeof AppSettingsPatchSchema>;
+
+export const ControllerDeviceSchema = z.object({
+  deviceId: z.string().min(1),
+  controllerNumber: z.number().int().min(1),
+  status: ControllerStatusSchema,
+  isHost: z.boolean(),
+  label: z.string().min(1).max(32),
+  color: z.string().min(1),
+  playerId: z.string().min(1).nullable(),
+  playerName: z.string().min(1).max(24).nullable(),
+  avatarId: z.string().min(1).nullable(),
+  connectedAt: z.number().int().positive(),
+});
+export type ControllerDevice = z.infer<typeof ControllerDeviceSchema>;
+
+export const ReigningChampionSchema = z.object({
+  playerId: z.string().min(1),
+  name: z.string().min(1).max(24),
+  avatarId: z.string().min(1),
+  score: z.number().int(),
+  wins: z.number().int().min(0),
+  playedAt: z.string().min(1),
+});
+export type ReigningChampion = z.infer<typeof ReigningChampionSchema>;
+
+export const MenuStateSchema = z.object({
+  activeView: MenuViewSchema,
+  focusIndex: z.number().int().min(0),
+  lobbyStep: LobbyStepSchema,
+  lobbyFocusIndex: z.number().int().min(0),
+  selectedPresetId: GamePresetIdSchema.nullable(),
+  qrModalOpen: z.boolean(),
+  settingsSavedAt: z.number().int().positive().nullable(),
+  familyRevision: z.number().int().min(0),
+});
+export type MenuState = z.infer<typeof MenuStateSchema>;
 
 export const RoundTypeIdSchema = z.enum(ROUND_TYPE_IDS);
 export type RoundTypeId = z.infer<typeof RoundTypeIdSchema>;
@@ -184,6 +260,7 @@ export const PlayerInGameSchema = z.object({
   name: z.string().min(1).max(24),
   avatarId: z.string().min(1),
   seatIndex: z.number().int().min(0).max(MAX_PLAYERS - 1),
+  podiumColor: z.string().min(1),
   score: z.number().int(),
   connected: z.boolean(),
   isHost: z.boolean(),
@@ -202,6 +279,7 @@ export type PlayerInGame = z.infer<typeof PlayerInGameSchema>;
 
 export const HostControlsStateSchema = z.object({
   paused: z.boolean(),
+  pausedBy: z.string().min(1).nullable().default(null),
   canSkip: z.boolean(),
   canReplayAudio: z.boolean(),
 });
@@ -214,6 +292,15 @@ export const ConnectedClientsCountSchema = z.object({
 });
 export type ConnectedClientsCount = z.infer<typeof ConnectedClientsCountSchema>;
 
+export const ThemeSelectionSchema = z.object({
+  chooserPlayerId: z.string().min(1),
+  chooserName: z.string().min(1).max(24),
+  chooserAvatarId: z.string().min(1),
+  categories: z.array(z.string().min(1)).min(1).max(4),
+  selectedCategory: z.string().min(1).nullable(),
+});
+export type ThemeSelection = z.infer<typeof ThemeSelectionSchema>;
+
 export const GameStateSnapshotSchema = z.object({
   gameId: z.string().min(1).nullable(),
   phase: GamePhaseSchema,
@@ -222,6 +309,8 @@ export const GameStateSnapshotSchema = z.object({
   roundIndex: z.number().int().min(0),
   totalRounds: z.number().int().min(0),
   currentRound: RoundDefinitionSchema.nullable(),
+  themeSelection: ThemeSelectionSchema.nullable(),
+  currentRoundTheme: z.string().min(1).nullable(),
   questionIndex: z.number().int().min(0),
   currentQuestion: PublicQuestionSchema.nullable(),
   reveal: QuestionRevealSchema.nullable(),
@@ -230,8 +319,14 @@ export const GameStateSnapshotSchema = z.object({
   remainingMsWhenPaused: z.number().int().min(0).nullable(),
   awards: z.array(GameAwardSchema),
   hostPlayerId: z.string().min(1).nullable(),
+  hostControllerId: z.string().min(1).nullable(),
+  hostPlayerName: z.string().min(1).max(24).nullable(),
   audioReplayCounter: z.number().int().min(0),
   nextTtsFilename: z.string().min(1).nullable(),
+  settings: AppSettingsSchema,
+  connectedControllers: z.array(ControllerDeviceSchema),
+  menuState: MenuStateSchema,
+  reigningChampion: ReigningChampionSchema.nullable(),
   players: z.array(PlayerInGameSchema),
   hostControls: HostControlsStateSchema,
   connectedClients: ConnectedClientsCountSchema,
@@ -344,6 +439,18 @@ export const LobbyUpdateConfigPayloadSchema = z.object({
 });
 export type LobbyUpdateConfigPayload = z.infer<typeof LobbyUpdateConfigPayloadSchema>;
 
+export const LobbyToggleSeatPayloadSchema = z.object({
+  deviceId: z.string().min(1).optional(),
+  seated: z.boolean().optional(),
+});
+export type LobbyToggleSeatPayload = z.infer<typeof LobbyToggleSeatPayloadSchema>;
+
+export const PlayerSelectThemePayloadSchema = z.object({
+  categoryIndex: z.number().int().min(0).max(3),
+  sessionToken: z.string().min(1).optional(),
+});
+export type PlayerSelectThemePayload = z.infer<typeof PlayerSelectThemePayloadSchema>;
+
 export const PlayerAnswerPayloadSchema = z.object({
   choiceIndex: z.number().int().min(0).max(3),
   sessionToken: z.string().min(1).optional(),
@@ -354,6 +461,62 @@ export const TvQuestionAudioEndedPayloadSchema = z.object({
   questionId: z.string().min(1),
 });
 export type TvQuestionAudioEndedPayload = z.infer<typeof TvQuestionAudioEndedPayloadSchema>;
+
+export const ControllerRegisterPayloadSchema = z.object({
+  deviceId: z.string().min(1).max(128),
+  rememberedPlayerId: z.string().min(1).optional(),
+});
+export type ControllerRegisterPayload = z.infer<typeof ControllerRegisterPayloadSchema>;
+
+export const ControllerIdentifyPayloadSchema = z
+  .object({
+    deviceId: z.string().min(1).max(128),
+    playerId: z.string().min(1).optional(),
+    name: z.string().trim().min(1).max(24).optional(),
+    avatarId: z.string().min(1).optional(),
+  })
+  .refine((data) => Boolean(data.playerId || data.name), {
+    message: 'Un profil existant ou un prénom est requis.',
+  });
+export type ControllerIdentifyPayload = z.infer<typeof ControllerIdentifyPayloadSchema>;
+
+export const MenuNavigatePayloadSchema = z.object({
+  direction: MenuNavDirectionSchema,
+  deviceId: z.string().min(1).optional(),
+});
+export type MenuNavigatePayload = z.infer<typeof MenuNavigatePayloadSchema>;
+
+export const MenuSelectViewPayloadSchema = z.object({
+  view: MenuViewSchema.optional(),
+  focusIndex: z.number().int().min(0).optional(),
+  enterLobby: z.boolean().optional(),
+  returnHome: z.boolean().optional(),
+  deviceId: z.string().min(1).optional(),
+});
+export type MenuSelectViewPayload = z.infer<typeof MenuSelectViewPayloadSchema>;
+
+export const QrTogglePayloadSchema = z.object({
+  open: z.boolean().optional(),
+  deviceId: z.string().min(1).optional(),
+});
+export type QrTogglePayload = z.infer<typeof QrTogglePayloadSchema>;
+
+export const SettingsUpdatePayloadSchema = z.object({
+  patch: AppSettingsPatchSchema,
+  deviceId: z.string().min(1).optional(),
+});
+export type SettingsUpdatePayload = z.infer<typeof SettingsUpdatePayloadSchema>;
+
+export const FamilyDeleteProfilePayloadSchema = z.object({
+  playerId: z.string().min(1),
+});
+export type FamilyDeleteProfilePayload = z.infer<typeof FamilyDeleteProfilePayloadSchema>;
+
+export const FamilyUpdateAvatarPayloadSchema = z.object({
+  playerId: z.string().min(1),
+  avatarId: z.string().min(1),
+});
+export type FamilyUpdateAvatarPayload = z.infer<typeof FamilyUpdateAvatarPayloadSchema>;
 
 export const AudioReplayPayloadSchema = z.object({
   questionId: z.string().min(1),

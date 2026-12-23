@@ -3,12 +3,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  ControllerDeviceSchema,
+  ControllerIdentifyPayloadSchema,
   CreatePlayerInputSchema,
   DEFAULT_CHARACTERS,
   GameConfigSchema,
   GameStateSnapshotSchema,
+  HostActionSchema,
+  LobbyToggleSeatPayloadSchema,
   PlayerJoinPayloadSchema,
   PlayerProfileSchema,
+  PlayerSelectThemePayloadSchema,
   RoundDefinitionSchema,
   SeedQuestionsFileSchema,
 } from '../index.js';
@@ -44,6 +49,31 @@ describe('@buzz/shared schemas', () => {
     expect(() => CreatePlayerInputSchema.parse({ name: '   ' })).toThrow();
     expect(() => PlayerJoinPayloadSchema.parse({})).toThrow();
     expect(PlayerJoinPayloadSchema.parse({ name: 'Léa' }).name).toBe('Léa');
+    expect(() => ControllerIdentifyPayloadSchema.parse({ deviceId: 'dev-1' })).toThrow();
+    expect(ControllerIdentifyPayloadSchema.parse({ deviceId: 'dev-1', name: 'Tom' }).name).toBe(
+      'Tom',
+    );
+    expect(
+      ControllerDeviceSchema.parse({
+        deviceId: 'dev-1',
+        controllerNumber: 1,
+        status: 'ready',
+        isHost: true,
+        label: 'Tom',
+        color: '#FF5A5F',
+        playerId: 'p-1',
+        playerName: 'Tom',
+        avatarId: 'char-1',
+        connectedAt: Date.now(),
+      }).isHost,
+    ).toBe(true);
+    expect(LobbyToggleSeatPayloadSchema.parse({ deviceId: 'dev-1', seated: true }).seated).toBe(
+      true,
+    );
+    expect(HostActionSchema.parse('restart')).toBe('restart');
+    expect(HostActionSchema.parse('quit')).toBe('quit');
+    expect(PlayerSelectThemePayloadSchema.parse({ categoryIndex: 2 }).categoryIndex).toBe(2);
+    expect(() => PlayerSelectThemePayloadSchema.parse({ categoryIndex: 4 })).toThrow();
   });
 
   it('validates RoundDefinition, GameConfig, and GameStateSnapshot', () => {
@@ -74,6 +104,8 @@ describe('@buzz/shared schemas', () => {
       roundIndex: 0,
       totalRounds: 1,
       currentRound: null,
+      themeSelection: null,
+      currentRoundTheme: null,
       questionIndex: 0,
       currentQuestion: null,
       reveal: null,
@@ -82,11 +114,33 @@ describe('@buzz/shared schemas', () => {
       remainingMsWhenPaused: null,
       awards: [],
       hostPlayerId: null,
+      hostControllerId: null,
+      hostPlayerName: null,
       audioReplayCounter: 0,
       nextTtsFilename: null,
+      settings: {
+        autoOpenQrOnLaunch: true,
+        hostVolume: 1,
+        musicVolume: 0.4,
+        sfxVolume: 0.85,
+        muted: false,
+      },
+      connectedControllers: [],
+      menuState: {
+        activeView: 'HOME',
+        focusIndex: 0,
+        lobbyStep: 'SELECT_PRESET',
+        lobbyFocusIndex: 0,
+        selectedPresetId: 'quick',
+        qrModalOpen: true,
+        settingsSavedAt: null,
+        familyRevision: 0,
+      },
+      reigningChampion: null,
       players: [],
       hostControls: {
         paused: false,
+        pausedBy: null,
         canSkip: false,
         canReplayAudio: false,
       },

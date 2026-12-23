@@ -68,24 +68,24 @@ export function FamilyStatsPanel({ compact = false }: FamilyStatsPanelProps) {
   }, [selectedId]);
 
   if (loading) {
-    return <p className="text-sm text-white/60">Chargement du classement famille…</p>;
+    return <p className="text-base text-white/65">Chargement du classement famille…</p>;
   }
 
   if (players.length === 0) {
     return (
-      <p className="rounded-2xl bg-black/25 p-4 text-sm text-white/70">
+      <p className="rounded-2xl bg-black/25 p-5 text-lg text-white/75">
         Aucun profil enregistré pour le moment. Rejoignez une partie depuis <code>/play</code> !
       </p>
     );
   }
 
   return (
-    <div className={`grid gap-4 ${compact ? 'lg:grid-cols-2' : 'md:grid-cols-2'}`}>
-      <div className="space-y-2">
-        <h3 className="text-sm font-black uppercase tracking-wider text-buzz-yellow">
+    <div className={`grid gap-6 ${compact ? 'lg:grid-cols-2' : 'md:grid-cols-2'}`}>
+      <div className="space-y-3">
+        <h3 className="text-lg font-black uppercase tracking-wider text-buzz-yellow">
           Classement général
         </h3>
-        <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+        <div className="max-h-96 space-y-2.5 overflow-y-auto pr-1">
           {players.map((player, index) => {
             const accuracy =
               player.stats.totalAnswers > 0
@@ -97,23 +97,23 @@ export function FamilyStatsPanel({ compact = false }: FamilyStatsPanelProps) {
                 key={player.id}
                 type="button"
                 onClick={() => setSelectedId(player.id)}
-                className={`flex w-full items-center gap-3 rounded-2xl border-2 px-3 py-2 text-left transition ${
+                className={`flex w-full items-center gap-4 rounded-2xl border-2 px-4 py-3 text-left transition ${
                   isSelected
                     ? 'border-buzz-yellow bg-buzz-yellow/15'
                     : 'border-white/10 bg-black/25 hover:bg-white/10'
                 }`}
               >
-                <span className="w-6 text-center text-sm font-black text-buzz-cyan">
+                <span className="w-8 text-center text-xl font-black text-buzz-cyan">
                   #{index + 1}
                 </span>
-                <CharacterAvatar avatarId={player.avatarId} size={40} animated={false} />
+                <CharacterAvatar avatarId={player.avatarId} size={52} animated={false} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-extrabold">{player.name}</div>
-                  <div className="text-xs text-white/65">
+                  <div className="truncate text-xl font-extrabold">{player.name}</div>
+                  <div className="text-sm text-white/70">
                     {player.stats.wins} vict. · {player.stats.gamesPlayed} part. · {accuracy}%
                   </div>
                 </div>
-                <span className="rounded-lg bg-black/30 px-2 py-1 text-xs font-bold text-buzz-green">
+                <span className="rounded-xl bg-black/30 px-3 py-1.5 text-sm font-bold text-buzz-green">
                   {player.stats.avgResponseTimeMs > 0
                     ? `${(player.stats.avgResponseTimeMs / 1000).toFixed(2)}s`
                     : '—'}

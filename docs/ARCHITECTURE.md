@@ -29,9 +29,12 @@ Le serveur pilote exclusivement les transitions d'état et diffuse un `GameState
 
 ```mermaid
 stateDiagram-v2
-    [*] --> LOBBY
+    [*] --> HOME_MENU
+    HOME_MENU --> LOBBY : Menu JOUER
+    LOBBY --> HOME_MENU : Retour
     LOBBY --> ROUND_INTRO : Démarrer la partie
-    ROUND_INTRO --> QUESTION_READING : Fin intro manche
+    ROUND_INTRO --> THEME_SELECT : Fin intro manche
+    THEME_SELECT --> QUESTION_READING : Thème choisi (ou chrono)
     QUESTION_READING --> ANSWERING : Fin lecture TTS / délai
     ANSWERING --> REVEAL : Tous ont répondu ou timer écoulé
     REVEAL --> ACTION_PHASE : Manche avec action (ex. tarte, bombe, vol)
@@ -40,7 +43,8 @@ stateDiagram-v2
     ACTION_PHASE --> SCOREBOARD : Dernière question de la manche
     SCOREBOARD --> ROUND_INTRO : Manche suivante
     SCOREBOARD --> PODIUM_FINAL : Toutes les manches terminées
-    PODIUM_FINAL --> LOBBY : Nouvelle partie / retour lobby
+    PODIUM_FINAL --> LOBBY : Nouvelle partie
+    PODIUM_FINAL --> HOME_MENU : Menu principal
 ```
 
 ### Contrôles hôte transversaux
@@ -75,11 +79,23 @@ Tous les événements transitent par les constantes `SOCKET_EVENTS` et les types
 | Événement | Direction | Rôle |
 | --- | --- | --- |
 | `client:register` | Client → Serveur | Enregistre le rôle du socket (`tv`, `player`, `admin`) et met à jour les compteurs |
+| `controller:register` | Téléphone → Serveur | Enregistre la manette (`deviceId`, `rememberedPlayerId?`) en statut `identifying` (ou `ready` si déjà assise en partie active) |
+| `controller:identify` | Téléphone → Serveur | Associe un profil validé (`playerId` ou `name`, `avatarId?`) à la manette (`status: 'ready'`, doublons d'avatar autorisés, doublons de `playerId` bloqués) ; le 1ᵉʳ joueur `ready` devient **Hôte unique** |
+| `menu:navigate` | Hôte / TV → Serveur | Navigation télécommande / clavier (`up`, `down`, `left`, `right`, `ok`, `back`, anti-spam 120 ms) : réservée strictement à l'hôte unique ou à `/tv` |
+| `lobby:toggle_seat` | Téléphone `ready` → Serveur | Permet à tout joueur validé (hôte ou non-hôte) de monter/descendre de son pupitre dans le `LOBBY` sans contrôler les options ni le lancement |
+| `menu:select_view` | Hôte / TV → Serveur | Accès direct à une vue (`HOME`, `FAMILY`, `TROPHIES`, `SETTINGS`), entrée en `LOBBY` ou retour `HOME_MENU` (filtré côté serveur pour l'hôte unique) |
+| `qr:toggle` | Hôte / TV → Serveur | Ouvre ou ferme explicitement le modal QR Code (délai de grâce 3 s à la déconnexion du dernier appareil en menu) |
+| `settings:update` | Hôte / TV → Serveur | Met à jour et persiste `app_settings` (`autoOpenQrOnLaunch`, volumes, `muted`) |
 | `system:ping` | Client → Serveur | Mesure de latence et preuve de connectivité temps réel |
 | `system:pong` | Serveur → Client | Réponse horodatée permettant le calcul du RTT côté client |
-| `game:state` | Serveur → Tous | Diffusion du `GameStateSnapshot` autoritaire |
-| `host:control` | Admin/TV → Serveur | Intention hôte (`pause`, `resume`, `skip`, `replay_audio`) |
+| `game:state` | Serveur → Tous | Diffusion du `GameStateSnapshot` autoritaire (`hostControllerId`, `hostPlayerName`, `menuState`, `settings`, `connectedControllers`, `reigningChampion`) |
+| `host:control` | Hôte / Admin / TV → Serveur | Intention hôte (`pause`, `resume`, `skip`, `replay_audio`) |
+| `player:select_theme` | Joueur désigné → Serveur | Sélectionne la catégorie de la manche pendant `THEME_SELECT` |
 | `system:error` | Serveur → Client | Notification d'erreur validée (payload invalide, action refusée) |
+
+### Hôte unique & transfert automatique (failover)
+- Le serveur conserve `hostControllerId` (premier appareil passé en `status: 'ready'`) et expose `hostPlayerName` ainsi que `isHost` sur chaque `ControllerDevice`.
+- En cas de déconnexion du téléphone hôte, un **délai de grâce de 3 secondes** absorbe les rafraîchissements de page ; si l'hôte ne revient pas, le rôle est automatiquement transféré au joueur `ready` connecté depuis le plus longtemps (ou remis à `null` s'il n'y a plus personne).
 
 ## 5. Schéma SQLite (Drizzle ORM)
 
@@ -93,6 +109,7 @@ La base locale (`storage/buzz-famille.db`) utilise `better-sqlite3` en mode `WAL
 | `questions` | Banque de questions (cible 50 000 lignes) avec `text_screen`, `text_tts`, `choices_json`, `correct_index`, `tts_filename` | `category`, `difficulty`, `(category, difficulty)` |
 | `played_questions` | Journal des questions déjà jouées pour empêcher les répétitions | `question_id`, `played_at` |
 | `round_events` | Journal fin des événements (réponses, tartes, vols, temps de réponse) | `game_id`, `(game_id, round_index)` |
+| `app_settings` | Paramètres globaux persistants (clé/valeur JSON : QR auto, volumes, mute) | PK `key` |
 
 ### Performance pour 50 000 questions
 La sélection de questions non jouées repose sur un `NOT EXISTS` indexé sur `played_questions.question_id` combiné aux filtres indexés `(category, difficulty)`.

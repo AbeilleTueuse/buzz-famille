@@ -11,8 +11,9 @@ import {
   type PlayerRecentGame,
   type PlayerStatsDetail,
   type Question,
+  type ReigningChampion,
 } from '@buzz/shared';
-import { asc, desc, eq, inArray, notExists } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, notExists } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AppDatabase } from './index.js';
 import {
@@ -217,6 +218,63 @@ export function updatePlayerAvatar(
   return getPlayerById(db, playerId);
 }
 
+export function deletePlayer(db: AppDatabase, playerId: string): boolean {
+  const result = db.delete(players).where(eq(players.id, playerId)).run();
+  return result.changes > 0;
+}
+
+export function getReigningChampion(db: AppDatabase): ReigningChampion | null {
+  const latestGame = db
+    .select({
+      gameId: games.id,
+      winnerPlayerId: games.winnerPlayerId,
+      endedAt: games.endedAt,
+      createdAt: games.createdAt,
+    })
+    .from(games)
+    .where(and(eq(games.status, 'FINISHED'), isNotNull(games.winnerPlayerId)))
+    .orderBy(desc(games.endedAt), desc(games.createdAt))
+    .limit(1)
+    .get();
+
+  if (!latestGame?.winnerPlayerId) {
+    return null;
+  }
+
+  const playerRow = db
+    .select()
+    .from(players)
+    .where(eq(players.id, latestGame.winnerPlayerId))
+    .get();
+
+  if (!playerRow) {
+    return null;
+  }
+
+  const gpRow = db
+    .select({
+      score: gamePlayers.score,
+      avatarId: gamePlayers.avatarId,
+    })
+    .from(gamePlayers)
+    .where(
+      and(
+        eq(gamePlayers.gameId, latestGame.gameId),
+        eq(gamePlayers.playerId, latestGame.winnerPlayerId),
+      ),
+    )
+    .get();
+
+  return {
+    playerId: playerRow.id,
+    name: playerRow.name,
+    avatarId: gpRow?.avatarId ?? playerRow.avatarId,
+    score: gpRow?.score ?? 0,
+    wins: playerRow.wins,
+    playedAt: latestGame.endedAt ?? latestGame.createdAt,
+  };
+}
+
 export function getUnplayedQuestions(db: AppDatabase, limit = 20): QuestionRow[] {
   return db
     .select()
@@ -283,6 +341,132 @@ export function selectQuestionsForMatch(
   if (selected.length < count) {
     const usedIds = new Set(selected.map((row) => row.id));
     const fallbackPlayed = baseUnplayed
+      .filter((row) => !usedIds.has(row.id))
+      .sort((a, b) => {
+        const playedA = lastPlayedByQuestion.get(a.id) ?? '';
+        const playedB = lastPlayedByQuestion.get(b.id) ?? '';
+        return playedA.localeCompare(playedB);
+      });
+
+    for (const row of fallbackPlayed) {
+      if (selected.length >= count) {
+        break;
+      }
+      selected.push(row);
+    }
+  }
+
+  return selected.map(mapQuestionRowToQuestion);
+}
+
+export function pickRandomThemeCategories(
+  db: AppDatabase,
+  maxCategories = 4,
+  desiredQuestionCount = 5,
+  excludeCategories: readonly string[] = [],
+): string[] {
+  const allRows = db.select().from(questions).all();
+  if (allRows.length === 0) {
+    return [];
+  }
+
+  const playedRows = db
+    .select({ questionId: playedQuestions.questionId })
+    .from(playedQuestions)
+    .all();
+  const playedIds = new Set(playedRows.map((row) => row.questionId));
+
+  const statsByCategory = new Map<
+    string,
+    { total: number; unplayed: number; voicedUnplayed: number }
+  >();
+  for (const row of allRows) {
+    const prev = statsByCategory.get(row.category) ?? {
+      total: 0,
+      unplayed: 0,
+      voicedUnplayed: 0,
+    };
+    const isUnplayed = !playedIds.has(row.id);
+    const isVoiced = Boolean(row.ttsFilename && row.ttsDurationMs);
+    prev.total += 1;
+    if (isUnplayed) {
+      prev.unplayed += 1;
+      if (isVoiced) {
+        prev.voicedUnplayed += 1;
+      }
+    }
+    statsByCategory.set(row.category, prev);
+  }
+
+  const excludeSet = new Set(excludeCategories);
+  const allEntries = Array.from(statsByCategory.entries());
+  const nonExcluded = allEntries.filter(([cat]) => !excludeSet.has(cat));
+  const pool = nonExcluded.length >= maxCategories ? nonExcluded : allEntries;
+
+  const minPreferred = Math.min(desiredQuestionCount, 4);
+  const tierVoiced = shuffleArray(pool.filter(([, s]) => s.voicedUnplayed >= minPreferred));
+  const tierHigh = shuffleArray(
+    pool.filter(([, s]) => s.voicedUnplayed < minPreferred && s.unplayed >= minPreferred),
+  );
+  const tierMedium = shuffleArray(
+    pool.filter(([, s]) => s.unplayed < minPreferred && s.total >= minPreferred),
+  );
+  const tierLow = shuffleArray(pool.filter(([, s]) => s.total < minPreferred));
+
+  return [...tierVoiced, ...tierHigh, ...tierMedium, ...tierLow]
+    .slice(0, maxCategories)
+    .map(([category]) => category);
+}
+
+export function selectQuestionsForRoundTheme(
+  db: AppDatabase,
+  category: string,
+  count: number,
+  excludeQuestionIds: ReadonlySet<string> = new Set(),
+): Question[] {
+  if (count <= 0) {
+    return [];
+  }
+
+  const categoryRows = db
+    .select()
+    .from(questions)
+    .where(eq(questions.category, category))
+    .all();
+
+  if (categoryRows.length === 0) {
+    return [];
+  }
+
+  const playedRows = db
+    .select({
+      questionId: playedQuestions.questionId,
+      playedAt: playedQuestions.playedAt,
+    })
+    .from(playedQuestions)
+    .orderBy(asc(playedQuestions.playedAt))
+    .all();
+
+  const lastPlayedByQuestion = new Map<string, string>();
+  for (const row of playedRows) {
+    lastPlayedByQuestion.set(row.questionId, row.playedAt);
+  }
+
+  const availableRows = categoryRows.filter((row) => !excludeQuestionIds.has(row.id));
+  const primaryPool = availableRows.length >= count ? availableRows : categoryRows;
+
+  const allUnplayed = primaryPool.filter((row) => !lastPlayedByQuestion.has(row.id));
+  const voicedUnplayed = shuffleArray(
+    allUnplayed.filter((row) => Boolean(row.ttsFilename && row.ttsDurationMs)),
+  );
+  const unvoicedUnplayed = shuffleArray(
+    allUnplayed.filter((row) => !(row.ttsFilename && row.ttsDurationMs)),
+  );
+  const selected: QuestionRow[] = [...voicedUnplayed, ...unvoicedUnplayed].slice(0, count);
+
+  if (selected.length < count) {
+    const usedIds = new Set(selected.map((row) => row.id));
+    const fallbackPlayed = primaryPool
       .filter((row) => !usedIds.has(row.id))
       .sort((a, b) => {
         const playedA = lastPlayedByQuestion.get(a.id) ?? '';

@@ -1,17 +1,28 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  TvQuestionAudioEndedPayloadSchema,
+  AppSettingsPatchSchema,
   ClientRegisterPayloadSchema,
+  ControllerIdentifyPayloadSchema,
+  ControllerRegisterPayloadSchema,
   CreatePlayerInputSchema,
+  FamilyDeleteProfilePayloadSchema,
+  FamilyUpdateAvatarPayloadSchema,
   HostControlPayloadSchema,
+  LobbyToggleSeatPayloadSchema,
   LobbyUpdateConfigPayloadSchema,
+  MenuNavigatePayloadSchema,
+  MenuSelectViewPayloadSchema,
   PingPayloadSchema,
   PlayerAnswerPayloadSchema,
   PlayerJoinPayloadSchema,
   PlayerReconnectPayloadSchema,
   PlayerSelectAvatarPayloadSchema,
+  PlayerSelectThemePayloadSchema,
+  QrTogglePayloadSchema,
+  SettingsUpdatePayloadSchema,
   SOCKET_EVENTS,
+  TvQuestionAudioEndedPayloadSchema,
   type ClientToServerEvents,
   type ConnectedClientsCount,
   type HealthResponse,
@@ -30,6 +41,7 @@ import {
   createOrGetPlayer,
   getLeaderboard,
   getPlayerStatsDetail,
+  getReigningChampion,
   listPlayers,
 } from './db/players.js';
 import { questions } from './db/schema.js';
@@ -154,7 +166,7 @@ export async function createServerApp(
       if (socket.data.role === 'admin' || socket.data.role === 'tv') {
         return true;
       }
-      return gameEngine.isPlayerHost(socket.data.playerId);
+      return gameEngine.isSocketHost(socket.id, socket.data.deviceId, socket.data.playerId);
     };
 
     socket.on(SOCKET_EVENTS.CLIENT_REGISTER, (rawPayload) => {
@@ -172,6 +184,162 @@ export async function createServerApp(
         socket.data.playerId = parsed.data.playerId;
       }
       broadcastState();
+    });
+
+    socket.on(SOCKET_EVENTS.CONTROLLER_REGISTER, (rawPayload) => {
+      const parsed = ControllerRegisterPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_CONTROLLER_REGISTER',
+          message: 'Payload controller:register invalide.',
+        });
+        return;
+      }
+      socket.data.role = 'player';
+      socket.data.deviceId = parsed.data.deviceId;
+      gameEngine.registerController(socket.id, parsed.data);
+    });
+
+    socket.on(SOCKET_EVENTS.CONTROLLER_IDENTIFY, (rawPayload) => {
+      const parsed = ControllerIdentifyPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_CONTROLLER_IDENTIFY',
+          message: 'Veuillez sélectionner un profil ou saisir un prénom valide (1 à 24 caractères).',
+        });
+        return;
+      }
+      try {
+        const ctrl = gameEngine.identifyController(socket.id, parsed.data);
+        socket.data.role = 'player';
+        socket.data.deviceId = ctrl.deviceId;
+        if (ctrl.playerId) {
+          socket.data.playerId = ctrl.playerId;
+        }
+      } catch (error) {
+        emitSocketError(socket, error, 'CONTROLLER_IDENTIFY_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.MENU_NAVIGATE, (rawPayload) => {
+      const parsed = MenuNavigatePayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_MENU_NAVIGATE',
+          message: 'Commande menu invalide.',
+        });
+        return;
+      }
+      try {
+        gameEngine.navigateMenu(
+          parsed.data.direction,
+          {
+            deviceId: parsed.data.deviceId ?? socket.data.deviceId,
+            socketId: socket.id,
+            isTv: socket.data.role === 'tv' || socket.data.role === 'admin',
+          },
+          (session) => {
+            socket.data.role = 'player';
+            socket.data.playerId = session.playerId;
+            socket.data.sessionToken = session.sessionToken;
+            socket.emit(SOCKET_EVENTS.PLAYER_SESSION, session);
+          },
+        );
+      } catch (error) {
+        emitSocketError(socket, error, 'MENU_NAVIGATE_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.MENU_SELECT_VIEW, (rawPayload) => {
+      const parsed = MenuSelectViewPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_MENU_VIEW',
+          message: 'Vue menu invalide.',
+        });
+        return;
+      }
+      gameEngine.selectMenuView(parsed.data, {
+        deviceId: parsed.data.deviceId ?? socket.data.deviceId,
+        socketId: socket.id,
+        isTv: socket.data.role === 'tv' || socket.data.role === 'admin',
+      });
+    });
+
+    socket.on(SOCKET_EVENTS.QR_TOGGLE, (rawPayload) => {
+      const parsed = QrTogglePayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_QR_TOGGLE',
+          message: 'Action QR invalide.',
+        });
+        return;
+      }
+      gameEngine.toggleQrModal(parsed.data.open, {
+        deviceId: parsed.data.deviceId ?? socket.data.deviceId,
+        socketId: socket.id,
+        isTv: socket.data.role === 'tv' || socket.data.role === 'admin',
+      });
+    });
+
+    socket.on(SOCKET_EVENTS.SETTINGS_UPDATE, (rawPayload) => {
+      const parsed = SettingsUpdatePayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_SETTINGS',
+          message: 'Paramètres invalides.',
+        });
+        return;
+      }
+      try {
+        const patchKeys = Object.keys(parsed.data.patch);
+        const isMuteOnlyInMatch =
+          patchKeys.length > 0 &&
+          patchKeys.every((key) => key === 'muted') &&
+          gameEngine.isPlayerInActiveMatch(socket.id, socket.data.deviceId, socket.data.playerId);
+        gameEngine.updateSettings(
+          parsed.data.patch,
+          isMuteOnlyInMatch
+            ? { isTv: true }
+            : {
+                deviceId: parsed.data.deviceId ?? socket.data.deviceId,
+                socketId: socket.id,
+                isTv: socket.data.role === 'tv' || socket.data.role === 'admin',
+              },
+        );
+      } catch (error) {
+        emitSocketError(socket, error, 'SETTINGS_UPDATE_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.FAMILY_DELETE_PROFILE, (rawPayload) => {
+      if (!isSocketAuthorizedAsHost()) {
+        return;
+      }
+      const parsed = FamilyDeleteProfilePayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        return;
+      }
+      try {
+        gameEngine.deleteFamilyProfile(parsed.data.playerId);
+      } catch (error) {
+        emitSocketError(socket, error, 'DELETE_PROFILE_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.FAMILY_UPDATE_AVATAR, (rawPayload) => {
+      if (!isSocketAuthorizedAsHost()) {
+        return;
+      }
+      const parsed = FamilyUpdateAvatarPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        return;
+      }
+      try {
+        gameEngine.updateFamilyProfileAvatar(parsed.data.playerId, parsed.data.avatarId);
+      } catch (error) {
+        emitSocketError(socket, error, 'UPDATE_AVATAR_FAILED');
+      }
     });
 
     socket.on(SOCKET_EVENTS.SYSTEM_PING, (rawPayload) => {
@@ -280,6 +448,34 @@ export async function createServerApp(
       }
     });
 
+    socket.on(SOCKET_EVENTS.LOBBY_TOGGLE_SEAT, (rawPayload) => {
+      const parsed = LobbyToggleSeatPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_SEAT_ACTION',
+          message: 'Action de pupitre invalide.',
+        });
+        return;
+      }
+
+      try {
+        const result = gameEngine.toggleLobbySeat(socket.id, {
+          deviceId: parsed.data.deviceId ?? socket.data.deviceId,
+          seated: parsed.data.seated,
+        });
+        if (result.session) {
+          socket.data.role = 'player';
+          socket.data.playerId = result.session.playerId;
+          socket.data.sessionToken = result.session.sessionToken;
+          socket.emit(SOCKET_EVENTS.PLAYER_SESSION, result.session);
+        } else if (!result.seated) {
+          socket.data.sessionToken = undefined;
+        }
+      } catch (error) {
+        emitSocketError(socket, error, 'LOBBY_SEAT_FAILED');
+      }
+    });
+
     socket.on(SOCKET_EVENTS.GAME_START, () => {
       try {
         gameEngine.startGame(isSocketAuthorizedAsHost());
@@ -293,6 +489,31 @@ export async function createServerApp(
         gameEngine.resetToLobby(isSocketAuthorizedAsHost());
       } catch (error) {
         emitSocketError(socket, error, 'GAME_RESET_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.PLAYER_SELECT_THEME, (rawPayload) => {
+      const parsed = PlayerSelectThemePayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_THEME',
+          message: 'Choix de thème invalide.',
+        });
+        return;
+      }
+
+      try {
+        const token = parsed.data.sessionToken ?? socket.data.sessionToken;
+        gameEngine.selectRoundTheme(socket.id, parsed.data.categoryIndex, token);
+        const boundPlayerId = gameEngine.getPlayerIdBySocket(socket.id);
+        if (boundPlayerId) {
+          socket.data.playerId = boundPlayerId;
+        }
+        if (token) {
+          socket.data.sessionToken = token;
+        }
+      } catch (error) {
+        emitSocketError(socket, error, 'SELECT_THEME_FAILED');
       }
     });
 
@@ -340,7 +561,15 @@ export async function createServerApp(
       }
 
       try {
-        gameEngine.handleHostControl(parsed.data.action, isSocketAuthorizedAsHost());
+        const canControl =
+          isSocketAuthorizedAsHost() ||
+          gameEngine.isPlayerInActiveMatch(socket.id, socket.data.deviceId, socket.data.playerId);
+        const actorName = gameEngine.getActorDisplayName(
+          socket.id,
+          socket.data.deviceId,
+          socket.data.playerId,
+        );
+        gameEngine.handleHostControl(parsed.data.action, canControl, actorName);
       } catch (error) {
         emitSocketError(socket, error, 'HOST_CONTROL_FAILED');
       }
@@ -414,6 +643,70 @@ export async function createServerApp(
     return {
       players: getLeaderboard(dbConnection.db),
     };
+  });
+
+  app.get('/api/stats/champion', async () => {
+    return {
+      champion: getReigningChampion(dbConnection.db),
+    };
+  });
+
+  app.get('/api/settings', async () => {
+    return {
+      settings: gameEngine.getSettings(),
+    };
+  });
+
+  app.patch('/api/settings', async (request, reply) => {
+    const parsed = AppSettingsPatchSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'INVALID_SETTINGS',
+        message: 'Paramètres invalides.',
+      });
+    }
+    const settings = gameEngine.updateSettings(parsed.data, { isTv: true });
+    return { settings };
+  });
+
+  app.patch('/api/players/:id', async (request, reply) => {
+    const params = request.params as { id?: string };
+    const playerId = params.id?.trim();
+    const body = request.body as { avatarId?: unknown } | undefined;
+    const avatarId = typeof body?.avatarId === 'string' ? body.avatarId : '';
+    if (!playerId || !avatarId) {
+      return reply.status(400).send({ error: 'INVALID_INPUT', message: 'ID ou avatar manquant.' });
+    }
+    try {
+      gameEngine.updateFamilyProfileAvatar(playerId, avatarId);
+      const detail = getPlayerStatsDetail(dbConnection.db, playerId);
+      return detail ? { player: detail.player } : reply.status(404).send({ error: 'NOT_FOUND' });
+    } catch (error) {
+      return reply.status(400).send({
+        error: 'INVALID_AVATAR',
+        message: error instanceof Error ? error.message : 'Avatar invalide.',
+      });
+    }
+  });
+
+  app.delete('/api/players/:id', async (request, reply) => {
+    const params = request.params as { id?: string };
+    const playerId = params.id?.trim();
+    if (!playerId) {
+      return reply.status(400).send({ error: 'INVALID_ID', message: 'ID joueur manquant.' });
+    }
+    try {
+      const deleted = gameEngine.deleteFamilyProfile(playerId);
+      if (!deleted) {
+        return reply.status(404).send({ error: 'NOT_FOUND', message: 'Joueur introuvable.' });
+      }
+      return { deleted: true };
+    } catch (error) {
+      if (error instanceof GameEngineError) {
+        return reply.status(409).send({ error: error.code, message: error.message });
+      }
+      throw error;
+    }
   });
 
   const close = async (): Promise<void> => {

@@ -10,7 +10,7 @@ export function HomePage() {
           V1 Jouable
         </span>
         <h1 className="cartoon-outline text-5xl font-black tracking-tight sm:text-6xl">
-          Buzz <span className="text-buzz-yellow">Famille</span>
+          Buzz <span className="text-buzz-yellow">Family</span>
         </h1>
         <p className="mx-auto max-w-xl text-white/75">
           Quiz familial local 2D Cartoon (2 à 8 joueurs). Ouvrez la TV en plein écran et rejoignez

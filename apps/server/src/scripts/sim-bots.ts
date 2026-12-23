@@ -12,6 +12,7 @@ import { io, type Socket } from 'socket.io-client';
 type BotSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 interface BotInstance {
+  deviceId: string;
   name: string;
   avatarId: string;
   socket: BotSocket;
@@ -82,6 +83,7 @@ async function run(): Promise<void> {
 
   try {
     for (let i = 0; i < BOT_COUNT; i += 1) {
+      const deviceId = `sim-bot-device-${i + 1}`;
       const name = BOT_NAMES[i] ?? `Bot${i + 1}`;
       const avatarId = DEFAULT_CHARACTERS[i % DEFAULT_CHARACTERS.length]?.id ?? 'char-1';
       const socket: BotSocket = io(SERVER_URL, {
@@ -91,6 +93,7 @@ async function run(): Promise<void> {
       await waitForConnect(socket);
 
       const bot: BotInstance = {
+        deviceId,
         name,
         avatarId,
         socket,
@@ -101,13 +104,14 @@ async function run(): Promise<void> {
         console.error(`[sim:bots][${name}] Erreur serveur (${err.code}): ${err.message}`);
       });
 
-      const sessionPromise = waitForSession(bot);
-      socket.emit(SOCKET_EVENTS.PLAYER_JOIN, { name, avatarId });
-      const session = await sessionPromise;
-      console.log(
-        `[sim:bots] ${name} rejoint la partie (avatar=${session.avatarId}, host=${session.isHost})`,
-      );
+      socket.emit(SOCKET_EVENTS.CONTROLLER_REGISTER, { deviceId });
+      socket.emit(SOCKET_EVENTS.CONTROLLER_IDENTIFY, { deviceId, name, avatarId });
+      console.log(`[sim:bots] ${name} identifié (device=${deviceId}, avatar=${avatarId})`);
       bots.push(bot);
+      // Laisse le 1er bot obtenir de façon déterministe le rôle d'hôte unique
+      if (i === 0) {
+        await new Promise((r) => setTimeout(r, 120));
+      }
     }
 
     const hostBot = bots[0];
@@ -115,10 +119,55 @@ async function run(): Promise<void> {
       throw new Error('Aucun bot hôte créé.');
     }
 
+    await new Promise((r) => setTimeout(r, 200));
+
+    // Fermeture explicite du modal QR par Retour puis entrée dans le LOBBY par l'hôte unique
+    hostBot.socket.emit(SOCKET_EVENTS.MENU_NAVIGATE, {
+      direction: 'back',
+      deviceId: hostBot.deviceId,
+    });
+    await new Promise((r) => setTimeout(r, 180));
+    hostBot.socket.emit(SOCKET_EVENTS.MENU_SELECT_VIEW, {
+      enterLobby: true,
+      deviceId: hostBot.deviceId,
+    });
+    await new Promise((r) => setTimeout(r, 180));
+
+    // Étape 1 du LOBBY : l'hôte choisit le type de partie (SELECT_PRESET -> SEATING)
+    hostBot.socket.emit(SOCKET_EVENTS.MENU_NAVIGATE, {
+      direction: 'ok',
+      deviceId: hostBot.deviceId,
+    });
+    await new Promise((r) => setTimeout(r, 180));
+
+    // Étape 2 du LOBBY : l'hôte monte via OK ; les non-hôtes montent via LOBBY_TOGGLE_SEAT
+    for (let i = 0; i < bots.length; i += 1) {
+      const bot = bots[i];
+      if (!bot) continue;
+      const sessionPromise = waitForSession(bot);
+      if (i === 0) {
+        bot.socket.emit(SOCKET_EVENTS.MENU_NAVIGATE, {
+          direction: 'ok',
+          deviceId: bot.deviceId,
+        });
+      } else {
+        bot.socket.emit(SOCKET_EVENTS.LOBBY_TOGGLE_SEAT, {
+          deviceId: bot.deviceId,
+          seated: true,
+        });
+      }
+      const session = await sessionPromise;
+      console.log(
+        `[sim:bots] ${bot.name} est monté sur le plateau (avatar=${session.avatarId}, host=${session.isHost})`,
+      );
+      await new Promise((r) => setTimeout(r, 180));
+    }
+
     await new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => {
         reject(new Error(`Simulation interrompue : PODIUM_FINAL non atteint après ${TIMEOUT_MS}ms.`));
       }, TIMEOUT_MS);
+      const pickedThemeRounds = new Set<number>();
 
       const onState = (snapshot: GameStateSnapshot): void => {
         if (snapshot.phase !== lastPhase) {
@@ -127,6 +176,39 @@ async function run(): Promise<void> {
             ? ` (Q${snapshot.currentQuestion.questionNumber}/${snapshot.currentQuestion.totalQuestionsInRound})`
             : '';
           console.log(`[sim:bots] Phase -> ${snapshot.phase}${qInfo}`);
+        }
+
+        if (snapshot.phase === 'HOME_MENU') {
+          if (snapshot.menuState.qrModalOpen) {
+            hostBot.socket.emit(SOCKET_EVENTS.QR_TOGGLE, { open: false });
+          }
+          hostBot.socket.emit(SOCKET_EVENTS.MENU_SELECT_VIEW, { enterLobby: true });
+          return;
+        }
+
+        if (
+          snapshot.phase === 'THEME_SELECT' &&
+          snapshot.themeSelection &&
+          !snapshot.themeSelection.selectedCategory &&
+          !pickedThemeRounds.has(snapshot.roundIndex)
+        ) {
+          const chooser = bots.find(
+            (b) => b.session?.playerId === snapshot.themeSelection?.chooserPlayerId,
+          );
+          if (chooser) {
+            pickedThemeRounds.add(snapshot.roundIndex);
+            const categoryIndex = Math.floor(
+              Math.random() * snapshot.themeSelection.categories.length,
+            );
+            setTimeout(() => {
+              if (chooser.socket.connected) {
+                console.log(
+                  `[sim:bots] ${chooser.name} choisit le thème : ${snapshot.themeSelection?.categories[categoryIndex] ?? '?'}`,
+                );
+                chooser.socket.emit(SOCKET_EVENTS.PLAYER_SELECT_THEME, { categoryIndex });
+              }
+            }, 300);
+          }
         }
 
         if (snapshot.phase === 'ANSWERING' && snapshot.currentQuestion) {
@@ -168,24 +250,26 @@ async function run(): Promise<void> {
 
       hostBot.socket.on(SOCKET_EVENTS.GAME_STATE, onState);
 
-      hostBot.socket.emit(SOCKET_EVENTS.LOBBY_UPDATE_CONFIG, {
-        config: {
-          rounds: [
-            {
-              roundTypeId: 'classic',
-              questionCount: QUESTION_COUNT,
-              timeLimitSec: TIME_LIMIT_SEC,
-            },
-          ],
-          soloTestMode: false,
-          selectedCategories: [],
-        },
-      });
+      setTimeout(() => {
+        hostBot.socket.emit(SOCKET_EVENTS.LOBBY_UPDATE_CONFIG, {
+          config: {
+            rounds: [
+              {
+                roundTypeId: 'classic',
+                questionCount: QUESTION_COUNT,
+                timeLimitSec: TIME_LIMIT_SEC,
+              },
+            ],
+            soloTestMode: false,
+            selectedCategories: [],
+          },
+        });
+      }, 150);
 
       setTimeout(() => {
         console.log('[sim:bots] Lancement de la partie par', hostBot.name);
         hostBot.socket.emit(SOCKET_EVENTS.GAME_START);
-      }, 250);
+      }, 450);
     });
 
     const res = await fetch(`${SERVER_URL}/api/stats/leaderboard`);

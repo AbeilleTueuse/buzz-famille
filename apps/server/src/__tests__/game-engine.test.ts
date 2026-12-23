@@ -49,6 +49,7 @@ describe('GameEngine authoritative state machine', () => {
   });
 
   it('runs a full classic match, hides correctIndex before REVEAL, supports pause/resume/reconnect, and persists stats', () => {
+    engine.enterLobby({ isTv: true });
     const s1 = engine.joinPlayer('sock-1', { name: 'Alice', avatarId: 'char-1' });
     const s2 = engine.joinPlayer('sock-2', { name: 'Bob', avatarId: 'char-2' });
 
@@ -67,12 +68,34 @@ describe('GameEngine authoritative state machine', () => {
     engine.startGame(true);
     expect(engine.getPhase()).toBe('ROUND_INTRO');
 
-    // Skip to QUESTION_READING
+    // Skip to THEME_SELECT and verify chooser + 4 categories + strict category filtering
     engine.handleHostControl('skip', true);
     let snap = engine.getSnapshot(EMPTY_CLIENTS);
+    expect(snap.phase).toBe('THEME_SELECT');
+    expect(snap.phaseEndsAt).toBeNull();
+    expect(snap.themeSelection).not.toBeNull();
+    expect(snap.themeSelection?.categories).toHaveLength(4);
+    const chooserId = snap.themeSelection?.chooserPlayerId as string;
+    const chooserSock = chooserId === s1.playerId ? 'sock-1' : 'sock-2';
+    const otherSock = chooserId === s1.playerId ? 'sock-2' : 'sock-1';
+    const chosenCategory = snap.themeSelection?.categories[0] as string;
+
+    // Non-chooser is rejected
+    expect(() => engine.selectRoundTheme(otherSock, 0)).toThrow(/thème/i);
+
+    // Chooser picks theme index 0
+    engine.selectRoundTheme(chooserSock, 0);
+    snap = engine.getSnapshot(EMPTY_CLIENTS);
+    expect(snap.themeSelection?.selectedCategory).toBe(chosenCategory);
+    expect(snap.currentRoundTheme).toBe(chosenCategory);
+
+    // Skip to QUESTION_READING
+    engine.handleHostControl('skip', true);
+    snap = engine.getSnapshot(EMPTY_CLIENTS);
     expect(snap.phase).toBe('QUESTION_READING');
     expect(snap.reveal).toBeNull();
     expect(snap.currentQuestion).not.toBeNull();
+    expect(snap.currentQuestion?.category).toBe(chosenCategory);
     expect('correctIndex' in (snap.currentQuestion ?? {})).toBe(false);
 
     // Replay audio triggers callback
@@ -163,6 +186,7 @@ describe('GameEngine authoritative state machine', () => {
     // Start a second match and verify no repeated questions
     engine.resetToLobby(true);
     engine.startGame(true);
+    engine.handleHostControl('skip', true); // Game 2 THEME_SELECT
     engine.handleHostControl('skip', true); // Game 2 Q1 reading
     const g2q1 = engine.getSnapshot(EMPTY_CLIENTS).currentQuestion?.id as string;
     expect(playedIds.has(g2q1)).toBe(false);
@@ -192,6 +216,7 @@ describe('GameEngine authoritative state machine', () => {
         },
       });
 
+      localEngine.enterLobby({ isTv: true });
       localEngine.joinPlayer('s-1', { name: 'Claire', avatarId: 'char-1' });
       localEngine.updateConfig(
         {
@@ -203,6 +228,8 @@ describe('GameEngine authoritative state machine', () => {
       );
       localEngine.startGame(true);
       vi.advanceTimersByTime(500);
+      expect(localEngine.getPhase()).toBe('THEME_SELECT');
+      localEngine.handleHostControl('skip', true); // Auto-pick theme -> QUESTION_READING
       expect(localEngine.getPhase()).toBe('QUESTION_READING');
 
       const q1Id = localEngine.getSnapshot(EMPTY_CLIENTS).currentQuestion?.id as string;
@@ -231,6 +258,7 @@ describe('GameEngine authoritative state machine', () => {
   });
 
   it('auto-rebinds a player socket mid-game when submitAnswer includes sessionToken', () => {
+    engine.enterLobby({ isTv: true });
     const s1 = engine.joinPlayer('sock-initial', { name: 'Maya', avatarId: 'char-4' });
     engine.updateConfig(
       {
@@ -241,6 +269,7 @@ describe('GameEngine authoritative state machine', () => {
       true,
     );
     engine.startGame(true);
+    engine.handleHostControl('skip', true); // THEME_SELECT
     engine.handleHostControl('skip', true); // QUESTION_READING
     engine.handleHostControl('skip', true); // ANSWERING
 

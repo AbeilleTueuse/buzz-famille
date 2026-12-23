@@ -1,8 +1,12 @@
-import { DEFAULT_CHARACTERS, formatFrenchTypography, type PlayerProfile } from '@buzz/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { formatFrenchTypography, type PlayerProfile } from '@buzz/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CharacterAvatar } from '../components/CharacterAvatar';
-import { LobbyConfigurator } from '../components/LobbyConfigurator';
-import { useSocketConnection } from '../lib/socket';
+import { ProfileIdentifyView } from '../components/ProfileIdentifyView';
+import { RemoteControllerView } from '../components/RemoteControllerView';
+import { JoinPodiumView, WaitingHostView } from '../components/WaitingHostView';
+import { resolvePlayBackAction, type PlayBackContext } from '../lib/playBackNavigation';
+import { readRememberedPlayerId, useSocketConnection } from '../lib/socket';
+import { useFullscreen } from '../lib/useFullscreen';
 import { useWakeLock } from '../lib/useWakeLock';
 
 const BUZZER_BUTTONS = [
@@ -14,32 +18,70 @@ const BUZZER_BUTTONS = [
 
 export function PlayPage() {
   useWakeLock(true);
+  const fullscreen = useFullscreen();
   const connection = useSocketConnection('player');
 
   const [existingProfiles, setExistingProfiles] = useState<PlayerProfile[]>([]);
-  const [nameInput, setNameInput] = useState('');
-  const [selectedAvatarDraft, setSelectedAvatarDraft] = useState<string>(
-    DEFAULT_CHARACTERS[0]?.id ?? 'char-1',
-  );
+  const [profilesLoaded, setProfilesLoaded] = useState(false);
   const [localChoiceIndex, setLocalChoiceIndex] = useState<number | null>(null);
-  const [showHostDrawer, setShowHostDrawer] = useState(false);
+  const [showPauseMenu, setShowPauseMenu] = useState(false);
+  const [confirmQuit, setConfirmQuit] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [hostPromotedToast, setHostPromotedToast] = useState(false);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [showFullscreenTip, setShowFullscreenTip] = useState(false);
+  const wasReadyRef = useRef(false);
+  const prevIsHostRef = useRef(false);
+  const isLeavingRef = useRef(false);
+  const showLeaveConfirmRef = useRef(false);
 
   const snapshot = connection.gameState;
-  const session = connection.session;
-  const me = session
-    ? snapshot?.players.find((p) => p.playerId === session.playerId) ?? null
-    : null;
-  const isHost = Boolean(me?.isHost || (session && snapshot?.hostPlayerId === session.playerId));
-
-  const takenAvatars = useMemo(
+  const phase = snapshot?.phase ?? 'HOME_MENU';
+  const myController = useMemo(
     () =>
-      new Set(
-        (snapshot?.players ?? [])
-          .filter((p) => p.playerId !== session?.playerId)
-          .map((p) => p.avatarId),
-      ),
-    [snapshot?.players, session?.playerId],
+      snapshot?.connectedControllers.find((c) => c.deviceId === connection.deviceId) ?? null,
+    [snapshot?.connectedControllers, connection.deviceId],
   );
+
+  // Joueur assis sur un pupitre correspondant à cette manette
+  const me = useMemo(() => {
+    if (!snapshot) {
+      return null;
+    }
+    if (myController?.playerId) {
+      return snapshot.players.find((p) => p.playerId === myController.playerId) ?? null;
+    }
+    if (connection.session) {
+      return snapshot.players.find((p) => p.playerId === connection.session?.playerId) ?? null;
+    }
+    return null;
+  }, [snapshot, myController?.playerId, connection.session]);
+
+  const isControllerReady = myController?.status === 'ready';
+  const isHostController = Boolean(myController?.isHost);
+  const isHost = Boolean(isHostController || (!snapshot?.hostControllerId && me?.isHost));
+
+  // Notification fluide lorsqu'un joueur non-hôte devient automatiquement le nouvel hôte
+  useEffect(() => {
+    const promoted = wasReadyRef.current && isControllerReady && !prevIsHostRef.current && isHostController;
+    wasReadyRef.current = isControllerReady;
+    prevIsHostRef.current = isHostController;
+    if (!promoted) {
+      return;
+    }
+    navigator.vibrate?.([25, 40, 25]);
+    setHostPromotedToast(true);
+    const timer = window.setTimeout(() => setHostPromotedToast(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [isControllerReady, isHostController]);
+
+  const rememberedProfile = useMemo(() => {
+    const candidateId = myController?.playerId ?? readRememberedPlayerId();
+    if (!candidateId) {
+      return null;
+    }
+    return existingProfiles.find((p) => p.id === candidateId) ?? null;
+  }, [myController?.playerId, existingProfiles]);
 
   // Verrouille le scroll global, le pull-to-refresh et le double-tap zoom uniquement sur /play
   useEffect(() => {
@@ -63,65 +105,46 @@ export function PlayPage() {
         const data = (await res.json()) as { players: PlayerProfile[] };
         if (active) {
           setExistingProfiles(data.players);
+          setProfilesLoaded(true);
         }
       } catch {
-        // silent
+        if (active) {
+          setProfilesLoaded(true);
+        }
       }
     };
     void loadProfiles();
     return () => {
       active = false;
     };
-  }, [session]);
+  }, [snapshot?.menuState.familyRevision, isControllerReady]);
 
   // Reset du choix verrouillé à chaque nouvelle question
   useEffect(() => {
     setLocalChoiceIndex(null);
   }, [snapshot?.currentQuestion?.id]);
 
-  // Déverrouille les boutons si le serveur rejette la réponse
+  // Ferme l'édition locale quand la partie démarre et le menu pause hors partie active
   useEffect(() => {
-    if (connection.lastError && localChoiceIndex !== null && !me?.hasAnswered) {
-      setLocalChoiceIndex(null);
+    if (phase !== 'HOME_MENU' && phase !== 'LOBBY' && phase !== 'PODIUM_FINAL') {
+      setEditingProfile(false);
+    } else {
+      setShowPauseMenu(false);
+      setConfirmQuit(false);
     }
-  }, [connection.lastError, localChoiceIndex, me?.hasAnswered]);
+  }, [phase]);
 
-  // Auto-sélectionne le premier avatar libre si celui choisi est pris
-  useEffect(() => {
-    if (!session && takenAvatars.has(selectedAvatarDraft)) {
-      const firstFree = DEFAULT_CHARACTERS.find((c) => !takenAvatars.has(c.id));
-      if (firstFree) {
-        setSelectedAvatarDraft(firstFree.id);
-      }
-    }
-  }, [session, takenAvatars, selectedAvatarDraft]);
-
-  const handleCreateAndJoin = (e: React.FormEvent): void => {
-    e.preventDefault();
-    const trimmed = nameInput.trim();
-    if (!trimmed) {
-      return;
-    }
-    navigator.vibrate?.(25);
-    connection.joinPlayer({
-      name: trimmed,
-      avatarId: selectedAvatarDraft,
-    });
-  };
-
-  const handlePickExistingProfile = (profile: PlayerProfile): void => {
-    navigator.vibrate?.(25);
-    const preferredAvatar = !takenAvatars.has(profile.avatarId)
-      ? profile.avatarId
-      : selectedAvatarDraft;
-    connection.joinPlayer({
-      playerId: profile.id,
-      avatarId: preferredAvatar,
-    });
+  const handleIdentify = (payload: {
+    playerId?: string;
+    name?: string;
+    avatarId?: string;
+  }): void => {
+    connection.identifyController(payload);
+    setEditingProfile(false);
   };
 
   const handleAnswer = (choiceIndex: number): void => {
-    if (localChoiceIndex !== null || me?.hasAnswered || snapshot?.phase !== 'ANSWERING') {
+    if (localChoiceIndex !== null || me?.hasAnswered || phase !== 'ANSWERING') {
       return;
     }
     navigator.vibrate?.(35);
@@ -130,16 +153,234 @@ export function PlayPage() {
   };
 
   const myRevealResult =
-    snapshot?.phase === 'REVEAL' && me
-      ? snapshot.reveal?.playerResults.find((r) => r.playerId === me.playerId) ?? null
+    phase === 'REVEAL' && me
+      ? snapshot?.reveal?.playerResults.find((r) => r.playerId === me.playerId) ?? null
       : null;
+
+  const isRemoteMode =
+    phase === 'HOME_MENU' ||
+    Boolean(snapshot?.menuState.qrModalOpen) ||
+    phase === 'LOBBY' ||
+    phase === 'PODIUM_FINAL';
+
+  const isActiveGameMode = !isRemoteMode;
+  const readyControllersCount =
+    snapshot?.connectedControllers.filter((c) => c.status === 'ready').length ?? 0;
+
+  const currentViewLabel = snapshot?.menuState.qrModalOpen
+    ? 'QR Code'
+    : phase === 'HOME_MENU'
+      ? snapshot?.menuState.activeView === 'FAMILY'
+        ? 'La Famille'
+        : snapshot?.menuState.activeView === 'TROPHIES'
+          ? 'Statistiques'
+          : snapshot?.menuState.activeView === 'SETTINGS'
+            ? 'Paramètres'
+            : 'Accueil'
+      : phase === 'LOBBY'
+        ? snapshot?.menuState.lobbyStep === 'SELECT_PRESET'
+          ? 'Type de partie'
+          : 'Salon'
+        : phase === 'PODIUM_FINAL'
+          ? 'Podium'
+          : 'En jeu';
+
+  const canGoBackOnRemote =
+    Boolean(snapshot) &&
+    (Boolean(snapshot?.menuState.qrModalOpen) ||
+      !(phase === 'HOME_MENU' && snapshot?.menuState.activeView === 'HOME'));
+
+  const showIdentifyScreen = !isControllerReady || editingProfile;
+
+  const ensureHistoryGuard = (): void => {
+    const currentState = window.history.state as { buzzPlayGuard?: boolean } | null;
+    if (currentState?.buzzPlayGuard === true) {
+      return;
+    }
+    const nextState = { ...(currentState ?? {}), buzzPlayGuard: true };
+    window.history.pushState(nextState, '', window.location.href);
+  };
+
+  const backContextRef = useRef<{
+    ctx: PlayBackContext;
+    navigateMenu: typeof connection.navigateMenu;
+    toggleLobbySeat: typeof connection.toggleLobbySeat;
+  }>({
+    ctx: {
+      showFullscreenTip: false,
+      showPauseMenu: false,
+      confirmQuit: false,
+      showIdentifyScreen: true,
+      editingProfile: false,
+      isControllerReady: false,
+      isRemoteMode: true,
+      isHostController: false,
+      phase: 'HOME_MENU',
+      lobbyStep: 'SELECT_PRESET',
+      qrModalOpen: false,
+      isSeated: false,
+      canGoBackOnRemote: false,
+      readyControllersCount: 0,
+    },
+    navigateMenu: connection.navigateMenu,
+    toggleLobbySeat: connection.toggleLobbySeat,
+  });
+
+  backContextRef.current = {
+    ctx: {
+      showFullscreenTip,
+      showPauseMenu,
+      confirmQuit,
+      showIdentifyScreen,
+      editingProfile,
+      isControllerReady,
+      isRemoteMode,
+      isHostController,
+      phase,
+      lobbyStep: snapshot?.menuState.lobbyStep ?? 'SELECT_PRESET',
+      qrModalOpen: Boolean(snapshot?.menuState.qrModalOpen),
+      isSeated: Boolean(me),
+      canGoBackOnRemote,
+      readyControllersCount,
+    },
+    navigateMenu: connection.navigateMenu,
+    toggleLobbySeat: connection.toggleLobbySeat,
+  };
+
+  showLeaveConfirmRef.current = showLeaveConfirm;
+
+  // Intercepte le bouton retour matériel du téléphone + avertissement avant de quitter la page
+  useEffect(() => {
+    ensureHistoryGuard();
+
+    const onPointerDown = (): void => {
+      if (!showLeaveConfirmRef.current && !isLeavingRef.current) {
+        ensureHistoryGuard();
+      }
+    };
+
+    const onPopState = (): void => {
+      if (isLeavingRef.current || showLeaveConfirmRef.current) {
+        return;
+      }
+
+      const { ctx, navigateMenu, toggleLobbySeat } = backContextRef.current;
+      const action = resolvePlayBackAction(ctx);
+
+      if (action === 'confirm_leave') {
+        navigator.vibrate?.(15);
+        setShowLeaveConfirm(true);
+        return;
+      }
+
+      ensureHistoryGuard();
+      navigator.vibrate?.(15);
+
+      switch (action) {
+        case 'close_fullscreen_tip':
+          setShowFullscreenTip(false);
+          break;
+        case 'cancel_quit_confirm':
+          setConfirmQuit(false);
+          break;
+        case 'close_pause_menu':
+          setShowPauseMenu(false);
+          break;
+        case 'cancel_profile_edit':
+          setEditingProfile(false);
+          break;
+        case 'navigate_back':
+          navigateMenu('back');
+          break;
+        case 'unseat_lobby':
+          toggleLobbySeat(false);
+          break;
+      }
+    };
+
+    const onBeforeUnload = (event: BeforeUnloadEvent): void => {
+      if (isLeavingRef.current) {
+        return;
+      }
+      event.preventDefault();
+      event.returnValue = '';
+    };
+
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('beforeunload', onBeforeUnload);
+
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, []);
+
+  const handleToggleFullscreen = async (): Promise<void> => {
+    navigator.vibrate?.(15);
+    const ok = await fullscreen.toggleFullscreen();
+    if (!ok && !fullscreen.isSupported) {
+      setShowFullscreenTip(true);
+    }
+  };
+
+  const handleStayOnPage = (): void => {
+    navigator.vibrate?.(15);
+    setShowLeaveConfirm(false);
+    ensureHistoryGuard();
+  };
+
+  const handleLeavePage = (): void => {
+    navigator.vibrate?.(25);
+    isLeavingRef.current = true;
+    setShowLeaveConfirm(false);
+    window.history.back();
+    window.setTimeout(() => {
+      window.close();
+    }, 120);
+  };
 
   return (
     <main className="play-safe-area fixed inset-0 mx-auto flex h-dvh w-full max-w-md flex-col gap-2.5 overflow-hidden overscroll-none">
       {/* En-tête compacte mobile */}
       <header className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border-2 border-white/15 bg-buzz-surface/90 px-3 py-1.5 shadow-cartoon">
         <div className="flex min-w-0 items-center gap-2">
-          {me ? (
+          {isControllerReady && !showIdentifyScreen && isRemoteMode ? (
+            <button
+              type="button"
+              onClick={() => {
+                navigator.vibrate?.(15);
+                setEditingProfile(true);
+              }}
+              aria-label="Changer de profil ou modifier mon avatar"
+              className="flex min-w-0 items-center gap-2 rounded-xl pr-2 text-left transition hover:bg-white/10"
+            >
+              <div
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-buzz-navy"
+                style={{ backgroundColor: myController?.color ?? '#00C2FF' }}
+              >
+                <CharacterAvatar
+                  avatarId={myController?.avatarId ?? 'char-1'}
+                  size={30}
+                  animated={false}
+                />
+              </div>
+              <div className="min-w-0 leading-tight">
+                <div className="flex items-center gap-1.5 text-sm font-black">
+                  <span className="truncate">{myController?.playerName ?? myController?.label}</span>
+                  {isHostController && (
+                    <span className="shrink-0 rounded-full bg-buzz-yellow px-1.5 py-0.5 text-[9px] font-black uppercase text-buzz-navy">
+                      Hôte
+                    </span>
+                  )}
+                </div>
+                <div className="truncate text-[10px] font-bold uppercase text-buzz-cyan">
+                  {currentViewLabel}
+                </div>
+              </div>
+            </button>
+          ) : me && isActiveGameMode ? (
             <>
               <CharacterAvatar
                 avatarId={me.avatarId}
@@ -158,20 +399,82 @@ export function PlayPage() {
               </div>
             </>
           ) : (
-            <div className="text-base font-black">
-              Buzz <span className="text-buzz-yellow">Play</span>
+            <div className="flex min-w-0 items-center gap-2">
+              {myController && (
+                <span
+                  className="h-3 w-3 shrink-0 rounded-full border border-buzz-navy"
+                  style={{ backgroundColor: myController.color }}
+                />
+              )}
+              <div className="min-w-0 leading-tight">
+                <div className="truncate text-sm font-black">Buzz Family</div>
+                <div className="truncate text-[10px] font-bold uppercase text-buzz-cyan">
+                  {showIdentifyScreen ? 'Identification' : currentViewLabel}
+                </div>
+              </div>
             </div>
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          {isHost && snapshot && snapshot.phase !== 'LOBBY' && snapshot.phase !== 'PODIUM_FINAL' && (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {!fullscreen.isStandalone && (
             <button
               type="button"
-              onClick={() => setShowHostDrawer((v) => !v)}
-              className="rounded-xl border border-buzz-yellow/50 bg-buzz-yellow/20 px-2.5 py-1 text-xs font-black text-buzz-yellow"
+              onClick={() => {
+                void handleToggleFullscreen();
+              }}
+              aria-label={
+                fullscreen.isFullscreen ? 'Quitter le plein écran' : 'Passer en plein écran'
+              }
+              title={fullscreen.isFullscreen ? 'Quitter le plein écran' : 'Passer en plein écran'}
+              className="flex h-8 w-8 items-center justify-center rounded-xl border-2 border-white/20 bg-white/10 text-white transition hover:bg-white/20 active:translate-y-0.5"
             >
-              Hôte
+              {fullscreen.isFullscreen ? (
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 4v5H4" />
+                  <path d="M15 4v5h5" />
+                  <path d="M9 20v-5H4" />
+                  <path d="M15 20v-5h5" />
+                </svg>
+              ) : (
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 9V4h5" />
+                  <path d="M20 9V4h-5" />
+                  <path d="M4 15v5h5" />
+                  <path d="M20 15v5h-5" />
+                </svg>
+              )}
+            </button>
+          )}
+          {snapshot && isActiveGameMode && (
+            <button
+              type="button"
+              onClick={() => {
+                navigator.vibrate?.(15);
+                setConfirmQuit(false);
+                setShowPauseMenu((v) => !v);
+              }}
+              className="rounded-xl border-2 border-white/25 bg-white/10 px-3 py-1 text-xs font-black uppercase text-white hover:bg-white/20"
+            >
+              Menu
             </button>
           )}
           <span
@@ -181,6 +484,13 @@ export function PlayPage() {
           />
         </div>
       </header>
+
+      {/* Notification de promotion d'hôte */}
+      {hostPromotedToast && (
+        <div className="shrink-0 animate-bounce rounded-2xl border-2 border-buzz-navy bg-buzz-yellow px-3 py-1.5 text-center text-xs font-black text-buzz-navy shadow-cartoon">
+          {formatFrenchTypography('Tu es maintenant l’hôte !')}
+        </div>
+      )}
 
       {/* Message d'erreur serveur */}
       {connection.lastError && (
@@ -196,268 +506,353 @@ export function PlayPage() {
         </div>
       )}
 
-      {/* Tiroir discret contrôles hôte */}
-      {isHost && showHostDrawer && snapshot && (
-        <div className="flex shrink-0 flex-wrap gap-1.5 rounded-2xl border-2 border-buzz-yellow/40 bg-black/40 p-2">
-          <button
-            type="button"
-            onClick={() =>
-              connection.sendHostControl(snapshot.hostControls.paused ? 'resume' : 'pause')
-            }
-            className="flex-1 rounded-xl bg-buzz-yellow px-2.5 py-1.5 text-xs font-black text-buzz-navy"
+      {/* Modal de confirmation avant de quitter la page via le bouton retour */}
+      {showLeaveConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={handleStayOnPage}
+        >
+          <div
+            className="flex w-full max-w-sm flex-col gap-3 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon"
+            onClick={(e) => e.stopPropagation()}
           >
-            {snapshot.hostControls.paused ? '▶ Reprendre' : '⏸ Pause'}
-          </button>
-          <button
-            type="button"
-            onClick={() => connection.sendHostControl('skip')}
-            className="flex-1 rounded-xl bg-buzz-cyan px-2.5 py-1.5 text-xs font-black text-buzz-navy"
-          >
-            ⏭ Passer
-          </button>
-          {snapshot.hostControls.canReplayAudio && (
-            <button
-              type="button"
-              onClick={() => connection.sendHostControl('replay_audio')}
-              className="flex-1 rounded-xl bg-buzz-violet px-2.5 py-1.5 text-xs font-black text-white"
-            >
-              🔊 Relire
-            </button>
-          )}
+            <h2 className="text-xl font-black uppercase text-buzz-yellow">
+              {formatFrenchTypography('Quitter Buzz Family ?')}
+            </h2>
+            <p className="text-sm font-semibold text-white/80">
+              {formatFrenchTypography(
+                isActiveGameMode
+                  ? 'Tu vas être déconnecté de la partie en cours.'
+                  : 'Tu vas quitter la manette.',
+              )}
+            </p>
+            <div className="mt-1 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleStayOnPage}
+                className="rounded-2xl border-4 border-buzz-navy bg-buzz-green py-2.5 text-sm font-black uppercase text-buzz-navy shadow-cartoon active:translate-y-0.5"
+              >
+                Rester
+              </button>
+              <button
+                type="button"
+                onClick={handleLeavePage}
+                className="rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-2.5 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+              >
+                Quitter
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* ÉCRAN 1 : Connexion profil sans mot de passe (bouton Rejoindre toujours visible) */}
-      {!session && (
-        <form
-          onSubmit={handleCreateAndJoin}
-          className="flex min-h-0 flex-1 flex-col gap-2.5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-3.5 shadow-cartoon"
+      {/* Aide plein écran pour navigateurs mobiles sans Fullscreen API (ex. Safari iOS) */}
+      {showFullscreenTip && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => setShowFullscreenTip(false)}
         >
-          <h1 className="shrink-0 text-lg font-black text-buzz-yellow">Rejoindre la partie</h1>
+          <div
+            className="flex w-full max-w-sm flex-col gap-3 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-xl font-black uppercase text-buzz-yellow">
+              {formatFrenchTypography('Plein écran')}
+            </h2>
+            <p className="text-sm font-semibold text-white/80">
+              {formatFrenchTypography(
+                'Sur iPhone, utilise le bouton Partager de Safari puis « Sur l’écran d’accueil » pour jouer en plein écran.',
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowFullscreenTip(false)}
+              className="mt-1 rounded-2xl border-4 border-buzz-navy bg-buzz-cyan py-2.5 text-sm font-black uppercase text-buzz-navy shadow-cartoon active:translate-y-0.5"
+            >
+              Compris
+            </button>
+          </div>
+        </div>
+      )}
 
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-0.5">
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-white/70">
-                Ton prénom
-              </label>
-              <input
-                type="text"
-                maxLength={24}
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                placeholder="Ex. Léa, Lucas, Papa…"
-                className="mt-1 w-full rounded-2xl border-2 border-buzz-navy bg-black/35 px-3.5 py-2.5 text-sm font-bold text-white outline-none focus:border-buzz-yellow sm:text-base"
-              />
+      {/* Menu pause universel en partie (accessible à tous les joueurs) */}
+      {showPauseMenu && snapshot && isActiveGameMode && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => {
+            setConfirmQuit(false);
+            setShowPauseMenu(false);
+          }}
+        >
+          <div
+            className="flex w-full max-w-sm flex-col gap-2.5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 shadow-cartoon"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-center text-2xl font-black uppercase text-buzz-yellow">Menu</h2>
+
+            <button
+              type="button"
+              onClick={() => {
+                navigator.vibrate?.(15);
+                if (snapshot.hostControls.paused) {
+                  connection.sendHostControl('resume');
+                  setShowPauseMenu(false);
+                } else {
+                  connection.sendHostControl('pause');
+                }
+              }}
+              className="rounded-2xl border-4 border-buzz-navy bg-buzz-yellow py-3 text-base font-black uppercase text-buzz-navy shadow-cartoon active:translate-y-0.5"
+            >
+              {snapshot.hostControls.paused ? 'Reprendre' : 'Mettre en pause'}
+            </button>
+
+            {snapshot.hostControls.canReplayAudio && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.vibrate?.(15);
+                  connection.sendHostControl('replay_audio');
+                  setShowPauseMenu(false);
+                }}
+                className="rounded-2xl border-4 border-buzz-navy bg-buzz-violet py-2.5 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+              >
+                Relire la question
+              </button>
+            )}
+
+            <div className="mt-4 border-t border-white/15 pt-4">
+              {!confirmQuit ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.vibrate?.(15);
+                    setConfirmQuit(true);
+                  }}
+                  className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-2.5 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+                >
+                  Quitter la partie
+                </button>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-buzz-coral bg-buzz-coral/20 p-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmQuit(false)}
+                    className="rounded-xl bg-white/15 py-2 text-xs font-black uppercase text-white"
+                  >
+                    Non
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.vibrate?.(25);
+                      connection.sendHostControl('quit');
+                      setShowPauseMenu(false);
+                      setConfirmQuit(false);
+                    }}
+                    className="rounded-xl bg-buzz-coral py-2 text-xs font-black uppercase text-white"
+                  >
+                    Oui, quitter
+                  </button>
+                </div>
+              )}
             </div>
+          </div>
+        </div>
+      )}
 
-            <div>
-              <div className="mb-1.5 text-[11px] font-bold uppercase text-white/70">
-                Choisis ton personnage
-              </div>
-              <div className="grid grid-cols-4 gap-1.5">
-                {DEFAULT_CHARACTERS.map((char) => {
-                  const isTaken = takenAvatars.has(char.id);
-                  const isSelected = selectedAvatarDraft === char.id;
+      {/* Chargement initial */}
+      {!snapshot || !profilesLoaded ? (
+        <section className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 text-center shadow-cartoon">
+          <p className="animate-pulse text-base font-black text-buzz-cyan">
+            Connexion au plateau TV…
+          </p>
+        </section>
+      ) : showIdentifyScreen ? (
+        /* EXCEPTION UNIQUE : Écran d'identification / édition de profil */
+        <ProfileIdentifyView
+          deviceId={connection.deviceId}
+          profiles={existingProfiles}
+          connectedControllers={snapshot.connectedControllers}
+          rememberedProfile={rememberedProfile}
+          connected={connection.status === 'connected'}
+          startInEditor={editingProfile}
+          allowCancel={editingProfile && isControllerReady}
+          onCancel={() => setEditingProfile(false)}
+          onIdentify={handleIdentify}
+        />
+      ) : isRemoteMode ? (
+        /* MODE 1 : MANETTE (Hôte unique), BOUTON UNIFIÉ (LOBBY non assis), ou ATTENTE (Non-hôtes) */
+        <section className="flex min-h-0 flex-1 flex-col rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-4 shadow-cartoon">
+          {phase === 'LOBBY' &&
+          snapshot.menuState.lobbyStep === 'SEATING' &&
+          !snapshot.menuState.qrModalOpen &&
+          !me ? (
+            <JoinPodiumView
+              avatarId={myController?.avatarId ?? 'char-1'}
+              onJoin={() => connection.toggleLobbySeat(true)}
+              onBack={isHostController ? () => connection.navigateMenu('back') : undefined}
+            />
+          ) : isHostController ? (
+            <RemoteControllerView
+              onNavigate={connection.navigateMenu}
+              qrModalOpen={snapshot.menuState.qrModalOpen}
+              canCloseQrModal={readyControllersCount > 0}
+              canGoBack={canGoBackOnRemote}
+            />
+          ) : (
+            <WaitingHostView
+              hostPlayerName={snapshot.hostPlayerName}
+              phase={snapshot.menuState.qrModalOpen ? 'HOME_MENU' : phase}
+              avatarId={myController?.avatarId ?? 'char-1'}
+              isSeated={Boolean(me)}
+              onToggleSeat={connection.toggleLobbySeat}
+            />
+          )}
+        </section>
+      ) : !me ? (
+        /* Spectateur si manette connectée pendant une manche déjà lancée */
+        <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
+          <CharacterAvatar
+            avatarId={myController?.avatarId ?? 'char-1'}
+            pose="idle"
+            size={84}
+          />
+          <h2 className="mt-3 text-xl font-black text-buzz-yellow">Manche en cours</h2>
+          <p className="mt-1.5 text-sm text-white/75">
+            {formatFrenchTypography(
+              'Regarde la TV ! Tu pourras monter sur le plateau à la prochaine partie.',
+            )}
+          </p>
+        </section>
+      ) : phase === 'THEME_SELECT' && snapshot.themeSelection ? (
+        /* MODE 2 : Sélection aléatoire du thème de la manche */
+        me.playerId === snapshot.themeSelection.chooserPlayerId ? (
+          snapshot.themeSelection.selectedCategory ? (
+            <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
+              <CharacterAvatar avatarId={me.avatarId} pose="happy" size={92} />
+              <h2 className="text-2xl font-black text-buzz-yellow">
+                {formatFrenchTypography(snapshot.themeSelection.selectedCategory)}
+              </h2>
+            </section>
+          ) : (
+            <section className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+              <h2 className="shrink-0 text-center text-xl font-black uppercase text-buzz-yellow">
+                Choisis le thème
+              </h2>
+              <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-3">
+                {snapshot.themeSelection.categories.map((category, idx) => {
+                  const btn = BUZZER_BUTTONS[idx] ?? BUZZER_BUTTONS[0];
                   return (
                     <button
-                      key={char.id}
+                      key={category}
                       type="button"
-                      disabled={isTaken}
-                      onClick={() => setSelectedAvatarDraft(char.id)}
-                      className={`flex flex-col items-center rounded-2xl border-2 p-1 transition ${
-                        isTaken
-                          ? 'cursor-not-allowed border-white/5 bg-black/30 opacity-30 grayscale'
-                          : isSelected
-                            ? 'scale-[1.03] border-buzz-yellow bg-buzz-yellow/20'
-                            : 'border-white/10 bg-black/20 hover:bg-white/10'
-                      }`}
+                      disabled={snapshot.hostControls.paused}
+                      onClick={() => {
+                        navigator.vibrate?.(30);
+                        connection.selectTheme(idx);
+                      }}
+                      className={`flex h-full min-h-0 w-full items-center justify-center rounded-3xl border-4 border-buzz-navy p-3 text-center ring-2 ring-inset ring-white/30 shadow-cartoon transition active:translate-y-0.5 active:brightness-95 disabled:opacity-45 ${btn.bg} ${btn.text}`}
                     >
-                      <CharacterAvatar avatarId={char.id} size={36} animated={false} />
-                      <span className="mt-0.5 w-full truncate text-center text-[10px] font-bold">
-                        {char.name}
+                      <span className="text-pretty text-[clamp(1rem,4.5vw,1.35rem)] font-black leading-tight">
+                        {formatFrenchTypography(category)}
                       </span>
                     </button>
                   );
                 })}
               </div>
-            </div>
-
-            {existingProfiles.length > 0 && (
-              <div>
-                <h2 className="mb-1.5 text-[11px] font-black uppercase text-buzz-cyan">
-                  Ou choisis un profil existant
-                </h2>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {existingProfiles.map((profile) => (
-                    <button
-                      key={profile.id}
-                      type="button"
-                      onClick={() => handlePickExistingProfile(profile)}
-                      className="flex items-center gap-2 rounded-2xl border-2 border-white/10 bg-black/25 p-1.5 text-left hover:border-buzz-cyan"
-                    >
-                      <CharacterAvatar avatarId={profile.avatarId} size={30} animated={false} />
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-black">{profile.name}</div>
-                        <div className="text-[10px] text-white/60">{profile.stats.wins} vict.</div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
+            </section>
+          )
+        ) : (
+          <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
+            <CharacterAvatar
+              avatarId={snapshot.themeSelection.chooserAvatarId}
+              pose="thinking"
+              size={96}
+            />
+            <h2 className="text-[clamp(1.2rem,5vw,1.55rem)] font-black leading-snug text-buzz-yellow">
+              {formatFrenchTypography(
+                snapshot.themeSelection.selectedCategory
+                  ? snapshot.themeSelection.selectedCategory
+                  : `${snapshot.themeSelection.chooserName} choisit le thème`,
+              )}
+            </h2>
+            {!snapshot.themeSelection.selectedCategory && (
+              <div className="flex items-center justify-center gap-1.5" aria-hidden="true">
+                <span className="h-2.5 w-2.5 animate-bounce rounded-full bg-buzz-cyan" />
+                <span
+                  className="h-2.5 w-2.5 animate-bounce rounded-full bg-buzz-yellow"
+                  style={{ animationDelay: '0.15s' }}
+                />
+                <span
+                  className="h-2.5 w-2.5 animate-bounce rounded-full bg-buzz-green"
+                  style={{ animationDelay: '0.3s' }}
+                />
               </div>
             )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={!nameInput.trim() || connection.status !== 'connected'}
-            className="w-full shrink-0 rounded-2xl border-4 border-buzz-navy bg-buzz-green py-2.5 text-base font-black text-buzz-navy shadow-cartoon transition active:translate-y-0.5 disabled:opacity-45 sm:text-lg"
-          >
-            {formatFrenchTypography('Entrer sur le plateau !')}
-          </button>
-        </form>
-      )}
-
-      {/* ÉCRAN 2 : Lobby joueur (+ configurateur si hôte, bouton Lancer toujours visible) */}
-      {session && snapshot?.phase === 'LOBBY' && (
-        <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-          <section className="shrink-0 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-3 shadow-cartoon">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-black uppercase text-buzz-yellow">Ton personnage</h2>
-              <button
-                type="button"
-                onClick={connection.leavePlayer}
-                className="rounded-lg bg-white/10 px-2 py-0.5 text-[11px] font-bold text-white/75"
-              >
-                Quitter
-              </button>
-            </div>
-            <div className="mt-2 grid grid-cols-4 gap-1.5">
-              {DEFAULT_CHARACTERS.map((char) => {
-                const isMine = me?.avatarId === char.id;
-                const isTaken = takenAvatars.has(char.id);
-                return (
-                  <button
-                    key={char.id}
-                    type="button"
-                    disabled={isTaken}
-                    onClick={() => connection.selectAvatar(char.id)}
-                    className={`flex flex-col items-center rounded-2xl border-2 p-1 transition ${
-                      isMine
-                        ? 'scale-[1.03] border-buzz-yellow bg-buzz-yellow/25'
-                        : isTaken
-                          ? 'cursor-not-allowed border-white/5 bg-black/30 opacity-30 grayscale'
-                          : 'border-white/10 bg-black/20'
-                    }`}
-                  >
-                    <CharacterAvatar avatarId={char.id} size={34} animated={false} />
-                    <span className="mt-0.5 w-full truncate text-center text-[10px] font-bold">
-                      {char.name}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
           </section>
-
-          {isHost ? (
-            <section className="flex min-h-0 flex-1 flex-col rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-3 shadow-cartoon">
-              <h2 className="mb-2 shrink-0 text-sm font-black text-buzz-green">
-                Configuration de la partie (Hôte)
-              </h2>
-              <LobbyConfigurator
-                config={snapshot.config}
-                availableRounds={snapshot.availableRounds}
-                playerCount={snapshot.players.length}
-                onUpdateConfig={connection.updateConfig}
-                onStartGame={connection.startGame}
-                compact
-                lockedFooter
-              />
-            </section>
-          ) : (
-            <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
-              <p className="text-lg font-black text-buzz-cyan">
-                {formatFrenchTypography('Tu es prêt !')}
-              </p>
-              <p className="mt-1 text-sm text-white/75">
-                Regarde la TV en attendant que l&apos;hôte lance la partie…
-              </p>
-            </section>
-          )}
-        </div>
-      )}
-
-      {/* ÉCRAN 3 : Lecture / Intro / Scoreboard */}
-      {session &&
-        (snapshot?.phase === 'ROUND_INTRO' ||
-          snapshot?.phase === 'QUESTION_READING' ||
-          snapshot?.phase === 'SCOREBOARD') && (
-          <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
-            <CharacterAvatar avatarId={me?.avatarId ?? 'char-1'} pose="thinking" size={92} />
-            <h2 className="mt-3 text-[clamp(1.2rem,5vw,1.6rem)] font-black leading-tight text-buzz-yellow">
-              {snapshot.phase === 'ROUND_INTRO'
-                ? formatFrenchTypography(snapshot.currentRound?.name ?? 'Nouvelle manche')
-                : snapshot.phase === 'QUESTION_READING'
-                  ? 'Écoute la question…'
-                  : formatFrenchTypography('Regarde le classement !')}
-            </h2>
-            <p className="mt-1.5 text-sm text-white/75">
-              {snapshot.phase === 'QUESTION_READING'
-                ? 'Les boutons arrivent dans un instant.'
-                : 'Ton écran TV affiche la suite.'}
-            </p>
-          </section>
-        )}
-
-      {/* ÉCRAN 4 : Buzzers tactiles A / B / C / D */}
-      {session && snapshot?.phase === 'ANSWERING' && (
+        )
+      ) : phase === 'ROUND_INTRO' || phase === 'QUESTION_READING' || phase === 'SCOREBOARD' ? (
+        /* MODE 2A : Lecture / Intro / Scoreboard */
+        <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
+          <CharacterAvatar avatarId={me.avatarId} pose="thinking" size={92} />
+          <h2 className="mt-3 text-[clamp(1.2rem,5vw,1.6rem)] font-black leading-tight text-buzz-yellow">
+            {phase === 'ROUND_INTRO'
+              ? formatFrenchTypography(snapshot.currentRound?.name ?? 'Nouvelle manche')
+              : phase === 'QUESTION_READING'
+                ? 'Écoute la question…'
+                : formatFrenchTypography('Regarde le classement !')}
+          </h2>
+          <p className="mt-1.5 text-sm text-white/75">
+            {phase === 'QUESTION_READING'
+              ? 'Les boutons arrivent dans un instant.'
+              : 'Ton écran TV affiche la suite.'}
+          </p>
+        </section>
+      ) : phase === 'ANSWERING' ? (
+        /* MODE 2B : 4 buzzers tactiles couleur pure */
         <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {localChoiceIndex !== null || me?.hasAnswered ? (
+          {localChoiceIndex !== null || me.hasAnswered ? (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-buzz-navy bg-buzz-cyan text-3xl font-black text-buzz-navy shadow-cartoon">
+              <div
+                className={`flex h-16 w-16 items-center justify-center rounded-full border-4 border-buzz-navy text-3xl font-black shadow-cartoon ${
+                  localChoiceIndex !== null
+                    ? `${BUZZER_BUTTONS[localChoiceIndex]?.bg ?? 'bg-buzz-cyan'} ${BUZZER_BUTTONS[localChoiceIndex]?.text ?? 'text-buzz-navy'}`
+                    : 'bg-buzz-cyan text-buzz-navy'
+                }`}
+              >
                 ✓
               </div>
               <h2 className="mt-3 text-[clamp(1.25rem,5vw,1.6rem)] font-black text-buzz-yellow">
                 {formatFrenchTypography('Réponse verrouillée !')}
               </h2>
               <p className="mt-1 text-sm text-white/75">
-                {localChoiceIndex !== null
-                  ? `Tu as choisi ${BUZZER_BUTTONS[localChoiceIndex]?.key ?? '?'}.`
-                  : 'En attente des autres joueurs…'}
+                En attente des autres joueurs…
               </p>
             </div>
           ) : (
-            <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-2.5">
+            <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-4 gap-3">
               {BUZZER_BUTTONS.map((btn) => (
                 <button
                   key={btn.key}
                   type="button"
+                  aria-label={`Réponse ${btn.idx + 1}`}
                   onClick={() => handleAnswer(btn.idx)}
                   disabled={snapshot.hostControls.paused}
-                  className={`flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy p-2.5 shadow-cartoon transition active:translate-y-0.5 active:brightness-95 disabled:opacity-45 sm:p-4 ${btn.bg} ${btn.text}`}
-                >
-                  <span className="text-[clamp(2rem,9vw,3.25rem)] font-black leading-none">
-                    {btn.key}
-                  </span>
-                  <span className="mt-1.5 line-clamp-3 text-pretty text-center text-[clamp(0.75rem,3.4vw,0.95rem)] font-extrabold leading-tight opacity-95">
-                    {formatFrenchTypography(snapshot.currentQuestion?.choices[btn.idx] ?? '')}
-                  </span>
-                </button>
+                  className={`h-full min-h-0 w-full rounded-3xl border-4 border-buzz-navy ring-2 ring-inset ring-white/30 shadow-cartoon transition active:translate-y-0.5 active:brightness-95 disabled:opacity-45 ${btn.bg}`}
+                />
               ))}
             </div>
           )}
         </section>
-      )}
-
-      {/* ÉCRAN 5 : Révélation */}
-      {session && snapshot?.phase === 'REVEAL' && (
+      ) : (
+        /* MODE 2C : Révélation (REVEAL) / ACTION_PHASE */
         <section
           className={`flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy p-5 text-center shadow-cartoon ${
             myRevealResult?.isCorrect ? 'bg-buzz-green text-buzz-navy' : 'bg-buzz-coral text-white'
           }`}
         >
           <CharacterAvatar
-            avatarId={me?.avatarId ?? 'char-1'}
+            avatarId={me.avatarId}
             pose={myRevealResult?.isCorrect ? 'happy' : 'shocked'}
             size={92}
           />
@@ -475,35 +870,6 @@ export function PlayPage() {
             <span className="mt-2 rounded-full bg-buzz-navy px-3 py-1 text-xs font-black text-buzz-yellow">
               🔥 Bonus série +{myRevealResult.streakBonus}
             </span>
-          )}
-        </section>
-      )}
-
-      {/* ÉCRAN 6 : Podium final */}
-      {session && snapshot?.phase === 'PODIUM_FINAL' && (
-        <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
-          <CharacterAvatar
-            avatarId={me?.avatarId ?? 'char-1'}
-            pose={me?.rank === 1 ? 'happy' : 'idle'}
-            effects={me?.rank === 1 ? ['crown'] : []}
-            size={92}
-          />
-          <h2 className="text-[clamp(1.4rem,6vw,1.9rem)] font-black text-buzz-yellow">
-            {formatFrenchTypography(
-              me?.rank === 1 ? '🏆 Victoire !' : `#${me?.rank ?? '?'} au classement`,
-            )}
-          </h2>
-          <p className="text-2xl font-black text-buzz-cyan">
-            {formatFrenchTypography(`${me?.score ?? 0} pts`)}
-          </p>
-          {isHost && (
-            <button
-              type="button"
-              onClick={connection.resetGame}
-              className="mt-1 w-full shrink-0 rounded-2xl border-4 border-buzz-navy bg-buzz-green py-2.5 text-base font-black text-buzz-navy shadow-cartoon sm:text-lg"
-            >
-              Nouvelle partie
-            </button>
           )}
         </section>
       )}

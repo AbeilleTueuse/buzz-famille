@@ -33,6 +33,16 @@ npm.cmd run dev
 
 > **Pare-feu LAN** : au premier lancement, autorise Node.js sur les **réseaux privés** dans le pare-feu Windows pour que les téléphones sur le Wi-Fi accèdent à `/play` et aux WebSockets.
 
+### Raccourcis clavier sur `/tv` & endpoints ajoutés
+| Touche | Action |
+| --- | --- |
+| `Flèches` | Déplacer le curseur dans le menu console / régler un paramètre |
+| `Entrée` | Valider (`OK`) / fermer le modal QR Code |
+| `Échap` | Retour / fermer le modal QR Code ou le panneau stats |
+| `Q` | Ouvrir / fermer manuellement le modal QR Code (dans `HOME_MENU` / `LOBBY`) |
+
+Endpoints REST utiles : `/api/settings` (`GET` / `PATCH`), `/api/stats/champion` (`GET`), `/api/stats/leaderboard` (`GET`), `/api/players` (`GET` / `POST`), `/api/players/:id` (`PATCH` / `DELETE`), `/api/players/:id/stats` (`GET`).
+
 > **Sprites personnalisés (optionnel)** : dépose des PNG dans `assets/characters/<id>/<pose>.png` (`char-1` à `char-8` ; poses : `idle`, `thinking`, `happy`, `shocked`). Le client `/tv` les charge en priorité avec repli automatique sur les SVG.
 
 ---
@@ -86,14 +96,24 @@ $env:BOT_COUNT='6'; $env:QUESTIONS='3'; $env:TIME_LIMIT='5'; npm.cmd run sim:bot
 
 - **Emplacements locaux (ignorés par Git)** :
   - `storage/buzz-famille.db` : base SQLite (`WAL`, `foreign_keys = ON`)
-  - `storage/tts/` : fichiers audio MP3 locaux de l'animateur
+  - `storage/openquizzdb/` : copie locale des CSV bruts OpenQuizzDB (`category/category.csv` et `question/*.csv`)
+  - `storage/tts/` : fichiers audio MP3 locaux de l'animateur et suivi des lots batch (`storage/tts/batches/state.json`)
 - **Jeu de démonstration versionné** : `data/seed_questions.json` (40 questions françaises)
 
 ```powershell
 npm.cmd run db:migrate                  # Applique les migrations Drizzle sur la base locale
 npm.cmd run db:seed                     # Migre si besoin et insère les nouvelles questions de seed (idempotent)
+npm.cmd run db:import-csv               # Importe les CSV OpenQuizzDB (idempotent, sous-thèmes = catégories)
+npm.cmd run db:import-csv -- --clean-seed # Importe et supprime les 40 questions de démo (q-fr-*)
 npm.cmd run db:generate -w @buzz/server # Génère une nouvelle migration SQL après modif de schema.ts
 ```
+
+Flags CLI exacts de `db:import-csv` :
+- `--dir <chemin>` ou `--dir=<chemin>` : dossier source contenant `category/category.csv` et `question/*.csv` (défaut : `storage/openquizzdb`)
+- `--lang <code>` ou `--lang=<code>` : langue importée (défaut : `fr`)
+- `--clean-seed` : supprime les questions de démonstration (`q-fr-*`) dans la même transaction SQLite
+
+> L'importateur mélange déterministement les 4 propositions (car la 1ʳᵉ colonne réponse d'OpenQuizzDB est toujours la bonne), utilise le **sous-thème** comme `category`, stocke la grande catégorie et le nom de fichier dans `tags_json`, et ignore les questions déjà présentes (`oqdb-<fichier>-<index>`). Tu peux donc déposer de nouveaux CSV dans `storage/openquizzdb/question/` et relancer la commande à tout moment.
 
 ---
 
@@ -135,7 +155,37 @@ Flags CLI exacts :
 - `--model <nom>` : surcharge `GEMINI_TTS_MODEL`
 - `--voice <nom>` : surcharge `GEMINI_TTS_VOICE`
 
-> Sur `/tv`, clique sur **« Activer le son du plateau 🔊 »** une fois au début de la soirée pour débloquer l'autoplay du navigateur.
+### Génération en masse via Gemini Batch API (`tts:batch`)
+Pour de gros volumes (ex. 1 000+ questions), utilise l'endpoint asynchrone `batchGenerateContent` (tarif **-50 %**, sans limite 12 RPM). Les questions sont triées par sous-thème afin de sonoriser des **thèmes complets en priorité**, et l'état des lots est persisté dans `storage/tts/batches/state.json`.
+
+```powershell
+# Soumettre 1 000 questions par lots de 250 et quitter sans attendre
+npm.cmd run tts:batch -- --limit 1000 --chunk-size 250 --submit-only
+
+# Vérifier l'état des lots et la couverture audio en base SQLite
+npm.cmd run tts:batch -- --status
+
+# Récupérer et convertir en MP3 tous les lots terminés (concurrence ffmpeg)
+npm.cmd run tts:batch -- --collect
+
+# Suivre en boucle jusqu'à la fin de tous les lots actifs
+npm.cmd run tts:batch -- --watch
+```
+
+Flags CLI exacts de `tts:batch` :
+- `--limit N` ou `--limit=N` : nombre maximum de questions à soumettre
+- `--chunk-size N` ou `--chunk-size=N` : taille d'un lot JSONL (défaut : `250`)
+- `--submit-only` : upload et soumet les lots puis quitte sans attendre la fin
+- `--collect` : vérifie, télécharge et convertit en MP3 les lots terminés
+- `--watch` : boucle de polling jusqu'à la fin de tous les lots actifs
+- `--status` : affiche la couverture audio et l'état des lots suivis (ne nécessite pas d'appel API)
+- `--poll-interval N` ou `--poll-interval=N` : délai en secondes entre deux vérifications (défaut : `15`)
+- `--concurrency N` ou `--concurrency=N` : nombre de conversions `ffmpeg` en parallèle (défaut : `4`)
+- `--force` : soumet même les questions qui possèdent déjà un MP3
+- `--model <nom>` ou `--model=<nom>` : surcharge `GEMINI_TTS_MODEL`
+- `--voice <nom>` ou `--voice=<nom>` : surcharge `GEMINI_TTS_VOICE`
+
+> En partie, `pickRandomThemeCategories` et `selectQuestionsForRoundTheme` priorisent automatiquement les sous-thèmes et questions déjà sonorisés. Sur `/tv`, clique sur **« Activer le son du plateau 🔊 »** une fois au début de la soirée pour débloquer l'autoplay du navigateur.
 
 ---
 

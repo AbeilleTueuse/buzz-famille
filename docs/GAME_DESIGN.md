@@ -13,9 +13,13 @@
 - **2 à 8 joueurs** simultanés.
   - Affichage TV optimisé pour **2 à 6 joueurs sur une seule ligne**.
   - Disposition responsive automatique jusqu'à **8 joueurs**.
-- **Profils sans mot de passe** :
-  - Depuis son téléphone, un joueur choisit un profil familial existant ou saisit simplement son prénom pour créer un nouveau profil.
+- **Profils sans mot de passe & hôte unique** :
+  - À l'ouverture de `/play`, un nouveau téléphone choisit un profil familial existant ou saisit simplement son prénom (+ avatar cartoon, doublons autorisés — distingués sur la TV par la couleur du pupitre et le prénom).
+  - Un téléphone déjà reconnu affiche un accueil rapide en 1 tap (*« Rebonjour [Prénom] ! »* → **Valider** ou **Changer de profil / Modifier mon avatar**).
+  - **Hôte unique pour les menus** : le premier joueur qui valide son profil devient l'hôte (avec la télécommande et le badge **Hôte** sur la TV/QR/pupitre). Si son téléphone se déconnecte plus de 3 secondes, le rôle est transféré automatiquement au joueur suivant.
+  - Les joueurs **non-hôtes** voient un écran d'attente clair (*« En attente de l'hôte [Prénom] »*) dans les menus, un gros bouton **« Monter sur le plateau (Rejoindre) »** (puis **« Descendre du pupitre »**) dans le `LOBBY`, et les buzzers A/B/C/D normaux pendant la partie.
   - Les prénoms sont normalisés (insensible à la casse et aux espaces en début/fin) pour éviter les doublons accidentels (`Léa` / `léa`).
+  - Une icône discrète **Profil** en haut à gauche de la barre joueur permet à tout moment de changer de profil ou d'avatar localement sans perturber la TV ni les autres joueurs.
 - **Statistiques à vie persistées en SQLite** :
   - Parties jouées (`gamesPlayed`) et victoires (`wins`).
   - Bonnes réponses (`correctAnswers`) et total de réponses (`totalAnswers`).

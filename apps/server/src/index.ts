@@ -9,7 +9,7 @@ async function start(): Promise<void> {
   const network = await buildNetworkInfo(config);
 
   console.log('');
-  console.log('=== Buzz Famille Server ===');
+  console.log('=== Buzz Family Server ===');
   console.log(`API / Health : http://127.0.0.1:${config.port}/api/health`);
   console.log(`TV           : ${network.tvUrl}`);
   console.log(`Play (QR)    : ${network.joinUrl}`);
