@@ -22,7 +22,7 @@ import {
   type GameStateSnapshot,
   type HostAction,
   type LobbyRoundConfig,
-  type MenuLastActor,
+  type LobbyToggleSeatPayload,
   type MenuNavDirection,
   type MenuSelectViewPayload,
   type MenuState,
@@ -63,6 +63,7 @@ export interface GameEngineTimings {
   scoreboardMs: number;
   allAnsweredDelayMs: number;
   qrDisconnectGraceMs: number;
+  hostDisconnectGraceMs: number;
   menuNavThrottleMs: number;
 }
 
@@ -77,6 +78,7 @@ const DEFAULT_TIMINGS: GameEngineTimings = {
   scoreboardMs: 4800,
   allAnsweredDelayMs: 450,
   qrDisconnectGraceMs: 3000,
+  hostDisconnectGraceMs: 3000,
   menuNavThrottleMs: 120,
 };
 
@@ -91,6 +93,7 @@ interface InternalControllerState {
   playerName: string | null;
   avatarId: string | null;
   connectedAt: number;
+  readyAt: number | null;
 }
 
 export interface MenuActorContext {
@@ -177,6 +180,8 @@ export class GameEngine {
   private controllersByDeviceId = new Map<string, InternalControllerState>();
   private socketToDeviceId = new Map<string, string>();
   private qrGraceTimer: NodeJS.Timeout | null = null;
+  private hostFailoverTimer: NodeJS.Timeout | null = null;
+  private hostControllerId: string | null = null;
   private lastMenuNavAt = 0;
 
   private playersById = new Map<string, InternalPlayerState>();
@@ -233,7 +238,6 @@ export class GameEngine {
       focusIndex: 0,
       lobbyFocusIndex: 0,
       qrModalOpen: this.settings.autoOpenQrOnLaunch,
-      lastActor: null,
       settingsSavedAt: null,
       familyRevision: 0,
     };
@@ -242,6 +246,7 @@ export class GameEngine {
   dispose(): void {
     this.clearTimers();
     this.clearQrGraceTimer();
+    this.clearHostFailoverTimer();
   }
 
   getSettings(): AppSettings {
@@ -255,6 +260,49 @@ export class GameEngine {
     }
   }
 
+  private clearHostFailoverTimer(): void {
+    if (this.hostFailoverTimer) {
+      clearTimeout(this.hostFailoverTimer);
+      this.hostFailoverTimer = null;
+    }
+  }
+
+  private promoteNextHostController(): void {
+    const readyControllers = Array.from(this.controllersByDeviceId.values())
+      .filter((ctrl) => ctrl.status === 'ready')
+      .sort((a, b) => {
+        const diff = (a.readyAt ?? a.connectedAt) - (b.readyAt ?? b.connectedAt);
+        return diff !== 0 ? diff : a.controllerNumber - b.controllerNumber;
+      });
+    this.hostControllerId = readyControllers[0]?.deviceId ?? null;
+    this.ensureHost();
+  }
+
+  isControllerHost(actor?: MenuActorContext): boolean {
+    if (actor?.isTv) {
+      return true;
+    }
+    const actorCtrl = this.resolveActorController(actor);
+    return Boolean(
+      actorCtrl &&
+        actorCtrl.status === 'ready' &&
+        this.hostControllerId !== null &&
+        actorCtrl.deviceId === this.hostControllerId,
+    );
+  }
+
+  isSocketHost(socketId: string, deviceId?: string, playerId?: string): boolean {
+    if (this.hostControllerId !== null) {
+      const devId = deviceId ?? this.socketToDeviceId.get(socketId);
+      if (!devId) {
+        return false;
+      }
+      const ctrl = this.controllersByDeviceId.get(devId);
+      return Boolean(ctrl && ctrl.status === 'ready' && ctrl.deviceId === this.hostControllerId);
+    }
+    return this.isPlayerHost(playerId ?? this.getPlayerIdBySocket(socketId) ?? undefined);
+  }
+
   private isInMenuOrLobby(): boolean {
     return this.phase === 'HOME_MENU' || this.phase === 'LOBBY';
   }
@@ -264,6 +312,7 @@ export class GameEngine {
       deviceId: ctrl.deviceId,
       controllerNumber: ctrl.controllerNumber,
       status: ctrl.status,
+      isHost: ctrl.status === 'ready' && ctrl.deviceId === this.hostControllerId,
       label: ctrl.label,
       color: ctrl.color,
       playerId: ctrl.playerId,
@@ -325,32 +374,11 @@ export class GameEngine {
     return num;
   }
 
-  private buildActorFromContext(actor?: MenuActorContext): MenuLastActor | null {
-    if (!actor) {
-      return null;
-    }
-    const ctrl = this.resolveActorController(actor);
-    if (ctrl) {
-      return {
-        deviceId: ctrl.deviceId,
-        label: ctrl.label,
-        color: ctrl.color,
-        at: Date.now(),
-      };
-    }
-    if (actor.isTv) {
-      return {
-        deviceId: 'tv',
-        label: 'TV',
-        color: '#FFD166',
-        at: Date.now(),
-      };
-    }
-    return null;
-  }
-
   registerController(socketId: string, payload: ControllerRegisterPayload): ControllerDevice {
     this.clearQrGraceTimer();
+    if (payload.deviceId === this.hostControllerId) {
+      this.clearHostFailoverTimer();
+    }
 
     const existing = this.controllersByDeviceId.get(payload.deviceId);
     const candidatePlayerId = payload.rememberedPlayerId ?? existing?.playerId ?? null;
@@ -369,6 +397,9 @@ export class GameEngine {
       existing.playerName = profile?.name ?? null;
       existing.avatarId = profile?.avatarId ?? null;
       existing.status = nextStatus;
+      if (nextStatus === 'ready' && existing.readyAt === null) {
+        existing.readyAt = Date.now();
+      }
       existing.label =
         nextStatus === 'ready' && profile?.name
           ? profile.name
@@ -381,6 +412,7 @@ export class GameEngine {
     const controllerNumber = this.pickNextControllerNumber();
     const color =
       CONTROLLER_COLORS[(controllerNumber - 1) % CONTROLLER_COLORS.length] ?? '#00C2FF';
+    const now = Date.now();
     const ctrl: InternalControllerState = {
       deviceId: payload.deviceId,
       socketId,
@@ -392,7 +424,8 @@ export class GameEngine {
       playerId: profile?.id ?? null,
       playerName: profile?.name ?? null,
       avatarId: profile?.avatarId ?? null,
-      connectedAt: Date.now(),
+      connectedAt: now,
+      readyAt: nextStatus === 'ready' ? now : null,
     };
 
     this.controllersByDeviceId.set(ctrl.deviceId, ctrl);
@@ -448,6 +481,7 @@ export class GameEngine {
       const controllerNumber = this.pickNextControllerNumber();
       const color =
         CONTROLLER_COLORS[(controllerNumber - 1) % CONTROLLER_COLORS.length] ?? '#00C2FF';
+      const now = Date.now();
       ctrl = {
         deviceId: payload.deviceId,
         socketId,
@@ -458,17 +492,28 @@ export class GameEngine {
         playerId: profile.id,
         playerName: profile.name,
         avatarId: finalAvatarId,
-        connectedAt: Date.now(),
+        connectedAt: now,
+        readyAt: now,
       };
       this.controllersByDeviceId.set(ctrl.deviceId, ctrl);
     }
 
     ctrl.status = 'ready';
+    if (ctrl.readyAt === null) {
+      ctrl.readyAt = Date.now();
+    }
     ctrl.playerId = profile.id;
     ctrl.playerName = profile.name;
     ctrl.avatarId = finalAvatarId;
     ctrl.label = profile.name;
     this.socketToDeviceId.set(socketId, ctrl.deviceId);
+
+    // Attribution automatique de l'hôte au 1er joueur validé (ready)
+    if (this.hostControllerId === null || this.hostControllerId === ctrl.deviceId) {
+      this.clearHostFailoverTimer();
+      this.hostControllerId = ctrl.deviceId;
+    }
+    this.ensureHost();
 
     // Si le joueur était déjà assis en LOBBY et change d'avatar ou de profil
     if (this.phase === 'LOBBY') {
@@ -500,49 +545,43 @@ export class GameEngine {
   }
 
   toggleQrModal(open?: boolean, actor?: MenuActorContext): void {
-    if (!this.isInMenuOrLobby()) {
+    if (!this.isInMenuOrLobby() || !this.isControllerHost(actor)) {
       return;
     }
     this.clearQrGraceTimer();
     const nextOpen = open !== undefined ? open : !this.menuState.qrModalOpen;
     this.menuState.qrModalOpen = nextOpen;
-    const lastActor = this.buildActorFromContext(actor);
-    if (lastActor) {
-      this.menuState.lastActor = lastActor;
-    }
     this.onStateChange();
   }
 
   updateSettings(patch: AppSettingsPatch, actor?: MenuActorContext): AppSettings {
+    if (actor && !this.isControllerHost(actor)) {
+      throw new GameEngineError('FORBIDDEN', 'Seul l’hôte peut modifier les paramètres.');
+    }
     this.settings = updateAppSettings(this.db, patch);
     this.menuState.settingsSavedAt = Date.now();
     if (!this.settings.autoOpenQrOnLaunch) {
       this.clearQrGraceTimer();
-    }
-    const lastActor = this.buildActorFromContext(actor);
-    if (lastActor) {
-      this.menuState.lastActor = lastActor;
     }
     this.onStateChange();
     return this.settings;
   }
 
   enterLobby(actor?: MenuActorContext): void {
-    if (this.phase !== 'HOME_MENU') {
+    if (this.phase !== 'HOME_MENU' || !this.isControllerHost(actor)) {
       return;
     }
     this.clearQrGraceTimer();
     this.phase = 'LOBBY';
     this.menuState.qrModalOpen = false;
     this.menuState.lobbyFocusIndex = 0;
-    const lastActor = this.buildActorFromContext(actor);
-    if (lastActor) {
-      this.menuState.lastActor = lastActor;
-    }
     this.onStateChange();
   }
 
   returnToHomeMenu(actor?: MenuActorContext): void {
+    if (actor && !this.isControllerHost(actor)) {
+      return;
+    }
     this.clearTimers();
     this.clearQrGraceTimer();
     this.phase = 'HOME_MENU';
@@ -570,17 +609,12 @@ export class GameEngine {
     this.menuState.focusIndex = 0;
     this.menuState.lobbyFocusIndex = 0;
     this.menuState.qrModalOpen = false;
-    const lastActor = this.buildActorFromContext(actor);
-    if (lastActor) {
-      this.menuState.lastActor = lastActor;
-    }
     this.onStateChange();
   }
 
   selectMenuView(payload: MenuSelectViewPayload, actor?: MenuActorContext): void {
-    const lastActor = this.buildActorFromContext(actor);
-    if (lastActor) {
-      this.menuState.lastActor = lastActor;
+    if (!this.isControllerHost(actor)) {
+      return;
     }
 
     if (payload.returnHome) {
@@ -662,6 +696,10 @@ export class GameEngine {
     actor?: MenuActorContext,
     onPlayerSeated?: (session: PlayerSessionPayload) => void,
   ): boolean {
+    if (!this.isControllerHost(actor)) {
+      return false;
+    }
+
     const now = Date.now();
     if (now - this.lastMenuNavAt < this.timings.menuNavThrottleMs) {
       return false;
@@ -669,14 +707,6 @@ export class GameEngine {
     this.lastMenuNavAt = now;
 
     const actorCtrl = this.resolveActorController(actor);
-    if (!actor?.isTv && actorCtrl && actorCtrl.status !== 'ready') {
-      return false;
-    }
-
-    const lastActor = this.buildActorFromContext(actor);
-    if (lastActor) {
-      this.menuState.lastActor = lastActor;
-    }
 
     // Si le modal QR est ouvert : fermeture explicite uniquement (dès >= 1 manette ready ou action TV)
     if (this.menuState.qrModalOpen) {
@@ -1085,12 +1115,74 @@ export class GameEngine {
     return DEFAULT_CHARACTERS[0]?.id ?? 'char-1';
   }
 
+  private computeIsPlayerHost(playerId: string): boolean {
+    if (this.hostControllerId !== null) {
+      const hostCtrl = this.controllersByDeviceId.get(this.hostControllerId);
+      return Boolean(hostCtrl && hostCtrl.status === 'ready' && playerId === hostCtrl.playerId);
+    }
+    return this.hostPlayerId === playerId;
+  }
+
   private ensureHost(): void {
+    if (this.hostControllerId !== null) {
+      const hostCtrl = this.controllersByDeviceId.get(this.hostControllerId);
+      if (hostCtrl && hostCtrl.status === 'ready' && hostCtrl.playerId) {
+        this.hostPlayerId = this.playersById.has(hostCtrl.playerId) ? hostCtrl.playerId : null;
+      } else {
+        this.hostPlayerId = null;
+      }
+      return;
+    }
     if (this.hostPlayerId && this.playersById.has(this.hostPlayerId)) {
       return;
     }
     const sorted = this.getSortedPlayersBySeat();
     this.hostPlayerId = sorted[0]?.playerId ?? null;
+  }
+
+  toggleLobbySeat(
+    socketId: string,
+    payload: LobbyToggleSeatPayload,
+  ): { seated: boolean; session: PlayerSessionPayload | null } {
+    if (this.phase !== 'LOBBY') {
+      throw new GameEngineError(
+        'INVALID_PHASE',
+        'Vous ne pouvez rejoindre un pupitre que dans le salon.',
+      );
+    }
+
+    const devId = payload.deviceId ?? this.socketToDeviceId.get(socketId);
+    const ctrl = devId ? this.controllersByDeviceId.get(devId) : undefined;
+    if (!ctrl || ctrl.status !== 'ready' || !ctrl.playerId) {
+      throw new GameEngineError('NOT_IDENTIFIED', 'Validez d’abord votre profil.');
+    }
+
+    const currentlySeated = this.playersById.has(ctrl.playerId);
+    const wantSeated = payload.seated !== undefined ? payload.seated : !currentlySeated;
+
+    if (wantSeated && !currentlySeated) {
+      const session = this.joinPlayer(socketId, {
+        playerId: ctrl.playerId,
+        avatarId: ctrl.avatarId ?? undefined,
+      });
+      return { seated: true, session };
+    }
+
+    if (!wantSeated && currentlySeated) {
+      const existing = this.playersById.get(ctrl.playerId);
+      if (existing) {
+        this.playersById.delete(ctrl.playerId);
+        this.tokenToPlayerId.delete(existing.sessionToken);
+        if (this.hostPlayerId === ctrl.playerId) {
+          this.hostPlayerId = null;
+          this.ensureHost();
+        }
+        this.onStateChange();
+      }
+      return { seated: false, session: null };
+    }
+
+    return { seated: currentlySeated, session: null };
   }
 
   private getSortedPlayersBySeat(): InternalPlayerState[] {
@@ -1129,7 +1221,7 @@ export class GameEngine {
         playerId: existing.playerId,
         name: existing.name,
         avatarId: existing.avatarId,
-        isHost: this.hostPlayerId === existing.playerId,
+        isHost: this.computeIsPlayerHost(existing.playerId),
       };
     }
 
@@ -1193,7 +1285,7 @@ export class GameEngine {
       playerId: state.playerId,
       name: state.name,
       avatarId: state.avatarId,
-      isHost: this.hostPlayerId === state.playerId,
+      isHost: this.computeIsPlayerHost(state.playerId),
     };
   }
 
@@ -1230,7 +1322,7 @@ export class GameEngine {
       playerId: player.playerId,
       name: player.name,
       avatarId: player.avatarId,
-      isHost: this.hostPlayerId === player.playerId,
+      isHost: this.computeIsPlayerHost(player.playerId),
     };
   }
 
@@ -1270,6 +1362,17 @@ export class GameEngine {
       if (ctrl && ctrl.socketId === socketId) {
         this.controllersByDeviceId.delete(deviceId);
         changed = true;
+
+        // Transfert automatique d'hôte après délai de grâce de 3s
+        if (deviceId === this.hostControllerId && !this.hostFailoverTimer) {
+          this.hostFailoverTimer = setTimeout(() => {
+            this.hostFailoverTimer = null;
+            if (!this.hostControllerId || !this.controllersByDeviceId.has(this.hostControllerId)) {
+              this.promoteNextHostController();
+              this.onStateChange();
+            }
+          }, this.timings.hostDisconnectGraceMs);
+        }
       }
     }
 
@@ -1991,12 +2094,19 @@ export class GameEngine {
 
   private buildPlayerSnapshots(): PlayerInGame[] {
     const ranks = this.computeRanksMap();
+    const hostCtrl = this.hostControllerId
+      ? this.controllersByDeviceId.get(this.hostControllerId)
+      : undefined;
     return this.getSortedPlayersBySeat().map((player) => {
       const rank = ranks.get(player.playerId) ?? 1;
       const avgResponseTimeMs =
         player.totalAnswered > 0
           ? Math.round(player.totalResponseTimeMs / player.totalAnswered)
           : 0;
+      const isHost =
+        this.hostControllerId !== null
+          ? hostCtrl?.status === 'ready' && player.playerId === hostCtrl.playerId
+          : this.hostPlayerId === player.playerId;
 
       return {
         playerId: player.playerId,
@@ -2006,7 +2116,7 @@ export class GameEngine {
         podiumColor: player.podiumColor,
         score: player.score,
         connected: player.connected,
-        isHost: this.hostPlayerId === player.playerId,
+        isHost,
         streak: player.streak,
         maxStreak: player.maxStreak,
         hasAnswered: this.pendingAnswers.has(player.playerId),
@@ -2066,6 +2176,10 @@ export class GameEngine {
     const canReplayAudio =
       this.phase === 'QUESTION_READING' || this.phase === 'ANSWERING' || this.phase === 'REVEAL';
 
+    const hostCtrl = this.hostControllerId
+      ? this.controllersByDeviceId.get(this.hostControllerId)
+      : undefined;
+
     return {
       gameId: this.gameId,
       phase: this.phase,
@@ -2082,6 +2196,8 @@ export class GameEngine {
       remainingMsWhenPaused: this.paused ? this.remainingMsWhenPaused : null,
       awards: this.phase === 'PODIUM_FINAL' ? this.awards : [],
       hostPlayerId: this.hostPlayerId,
+      hostControllerId: this.hostControllerId,
+      hostPlayerName: hostCtrl?.status === 'ready' ? hostCtrl.playerName : null,
       audioReplayCounter: this.audioReplayCounter,
       nextTtsFilename: this.getNextTtsFilename(),
       settings: this.settings,

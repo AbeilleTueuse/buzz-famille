@@ -108,6 +108,10 @@ async function run(): Promise<void> {
       socket.emit(SOCKET_EVENTS.CONTROLLER_IDENTIFY, { deviceId, name, avatarId });
       console.log(`[sim:bots] ${name} identifié (device=${deviceId}, avatar=${avatarId})`);
       bots.push(bot);
+      // Laisse le 1er bot obtenir de façon déterministe le rôle d'hôte unique
+      if (i === 0) {
+        await new Promise((r) => setTimeout(r, 120));
+      }
     }
 
     const hostBot = bots[0];
@@ -117,7 +121,7 @@ async function run(): Promise<void> {
 
     await new Promise((r) => setTimeout(r, 200));
 
-    // Fermeture explicite du modal QR puis entrée dans le LOBBY
+    // Fermeture explicite du modal QR puis entrée dans le LOBBY par l'hôte unique
     hostBot.socket.emit(SOCKET_EVENTS.MENU_NAVIGATE, {
       direction: 'ok',
       deviceId: hostBot.deviceId,
@@ -129,13 +133,22 @@ async function run(): Promise<void> {
     });
     await new Promise((r) => setTimeout(r, 180));
 
-    // Chaque bot appuie sur OK dans le LOBBY pour monter sur un pupitre
-    for (const bot of bots) {
+    // L'hôte monte via OK (télécommande) ; les non-hôtes montent via LOBBY_TOGGLE_SEAT
+    for (let i = 0; i < bots.length; i += 1) {
+      const bot = bots[i];
+      if (!bot) continue;
       const sessionPromise = waitForSession(bot);
-      bot.socket.emit(SOCKET_EVENTS.MENU_NAVIGATE, {
-        direction: 'ok',
-        deviceId: bot.deviceId,
-      });
+      if (i === 0) {
+        bot.socket.emit(SOCKET_EVENTS.MENU_NAVIGATE, {
+          direction: 'ok',
+          deviceId: bot.deviceId,
+        });
+      } else {
+        bot.socket.emit(SOCKET_EVENTS.LOBBY_TOGGLE_SEAT, {
+          deviceId: bot.deviceId,
+          seated: true,
+        });
+      }
       const session = await sessionPromise;
       console.log(
         `[sim:bots] ${bot.name} est monté sur le plateau (avatar=${session.avatarId}, host=${session.isHost})`,

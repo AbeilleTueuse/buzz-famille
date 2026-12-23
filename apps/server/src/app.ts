@@ -9,6 +9,7 @@ import {
   FamilyDeleteProfilePayloadSchema,
   FamilyUpdateAvatarPayloadSchema,
   HostControlPayloadSchema,
+  LobbyToggleSeatPayloadSchema,
   LobbyUpdateConfigPayloadSchema,
   MenuNavigatePayloadSchema,
   MenuSelectViewPayloadSchema,
@@ -164,7 +165,7 @@ export async function createServerApp(
       if (socket.data.role === 'admin' || socket.data.role === 'tv') {
         return true;
       }
-      return gameEngine.isPlayerHost(socket.data.playerId);
+      return gameEngine.isSocketHost(socket.id, socket.data.deviceId, socket.data.playerId);
     };
 
     socket.on(SOCKET_EVENTS.CLIENT_REGISTER, (rawPayload) => {
@@ -289,14 +290,21 @@ export async function createServerApp(
         });
         return;
       }
-      gameEngine.updateSettings(parsed.data.patch, {
-        deviceId: parsed.data.deviceId ?? socket.data.deviceId,
-        socketId: socket.id,
-        isTv: socket.data.role === 'tv' || socket.data.role === 'admin',
-      });
+      try {
+        gameEngine.updateSettings(parsed.data.patch, {
+          deviceId: parsed.data.deviceId ?? socket.data.deviceId,
+          socketId: socket.id,
+          isTv: socket.data.role === 'tv' || socket.data.role === 'admin',
+        });
+      } catch (error) {
+        emitSocketError(socket, error, 'SETTINGS_UPDATE_FAILED');
+      }
     });
 
     socket.on(SOCKET_EVENTS.FAMILY_DELETE_PROFILE, (rawPayload) => {
+      if (!isSocketAuthorizedAsHost()) {
+        return;
+      }
       const parsed = FamilyDeleteProfilePayloadSchema.safeParse(rawPayload);
       if (!parsed.success) {
         return;
@@ -309,6 +317,9 @@ export async function createServerApp(
     });
 
     socket.on(SOCKET_EVENTS.FAMILY_UPDATE_AVATAR, (rawPayload) => {
+      if (!isSocketAuthorizedAsHost()) {
+        return;
+      }
       const parsed = FamilyUpdateAvatarPayloadSchema.safeParse(rawPayload);
       if (!parsed.success) {
         return;
@@ -423,6 +434,34 @@ export async function createServerApp(
         gameEngine.updateConfig(parsed.data.config, isSocketAuthorizedAsHost());
       } catch (error) {
         emitSocketError(socket, error, 'CONFIG_UPDATE_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.LOBBY_TOGGLE_SEAT, (rawPayload) => {
+      const parsed = LobbyToggleSeatPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_SEAT_ACTION',
+          message: 'Action de pupitre invalide.',
+        });
+        return;
+      }
+
+      try {
+        const result = gameEngine.toggleLobbySeat(socket.id, {
+          deviceId: parsed.data.deviceId ?? socket.data.deviceId,
+          seated: parsed.data.seated,
+        });
+        if (result.session) {
+          socket.data.role = 'player';
+          socket.data.playerId = result.session.playerId;
+          socket.data.sessionToken = result.session.sessionToken;
+          socket.emit(SOCKET_EVENTS.PLAYER_SESSION, result.session);
+        } else if (!result.seated) {
+          socket.data.sessionToken = undefined;
+        }
+      } catch (error) {
+        emitSocketError(socket, error, 'LOBBY_SEAT_FAILED');
       }
     });
 

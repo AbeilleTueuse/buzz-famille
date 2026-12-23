@@ -104,14 +104,6 @@ export function ConsoleHomeView({
                     {formatFrenchTypography(item.desc)}
                   </div>
                 </div>
-                {focused && menuState.lastActor && (
-                  <span
-                    className="shrink-0 rounded-full border-2 border-buzz-navy px-2.5 py-0.5 text-[11px] font-black text-buzz-navy shadow"
-                    style={{ backgroundColor: menuState.lastActor.color }}
-                  >
-                    {menuState.lastActor.label}
-                  </span>
-                )}
               </button>
             );
           })}

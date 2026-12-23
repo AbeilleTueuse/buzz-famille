@@ -440,6 +440,14 @@ export function TvPage() {
 
         {/* Barre d'outils discrète hôte + Appareils + QR + Mute + Stats */}
         <div className="flex items-center gap-2">
+          {snapshot?.hostPlayerName &&
+            (phase === 'HOME_MENU' || phase === 'LOBBY' || phase === 'PODIUM_FINAL') && (
+              <span className="flex items-center gap-1.5 rounded-xl border-2 border-buzz-yellow/50 bg-buzz-yellow/15 px-3 py-1.5 text-xs font-black text-buzz-yellow">
+                <span>🎮</span>
+                <span>{formatFrenchTypography(`Hôte : ${snapshot.hostPlayerName}`)}</span>
+              </span>
+            )}
+
           <button
             type="button"
             onClick={() => connection.toggleQrModal()}
@@ -594,7 +602,17 @@ export function TvPage() {
                       style={{ backgroundColor: ctrl.color }}
                     >
                       <CharacterAvatar avatarId={ctrl.avatarId ?? 'char-1'} size={22} animated={false} />
-                      {ctrl.playerName ?? ctrl.label} : appuie sur OK pour rejoindre
+                      {ctrl.isHost && (
+                        <span className="rounded-full bg-buzz-navy px-1.5 py-0.5 text-[9px] font-black uppercase text-buzz-yellow">
+                          👑 Hôte
+                        </span>
+                      )}
+                      <span>
+                        {ctrl.playerName ?? ctrl.label} :{' '}
+                        {ctrl.isHost
+                          ? 'appuie sur OK pour rejoindre'
+                          : 'appuie sur Rejoindre'}
+                      </span>
                     </span>
                   ))}
                 </div>
@@ -1010,6 +1028,13 @@ export function TvPage() {
                       }`}
                     >
                       {player.lastPointsDelta > 0 ? `+${player.lastPointsDelta}` : '0'}
+                    </span>
+                  )}
+
+                  {/* Badge hôte dans le LOBBY */}
+                  {phase === 'LOBBY' && player.isHost && (
+                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-buzz-navy bg-buzz-yellow px-2 py-0.5 text-[10px] font-black uppercase text-buzz-navy shadow">
+                      👑 Hôte
                     </span>
                   )}
 

@@ -3,11 +3,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  ControllerDeviceSchema,
   ControllerIdentifyPayloadSchema,
   CreatePlayerInputSchema,
   DEFAULT_CHARACTERS,
   GameConfigSchema,
   GameStateSnapshotSchema,
+  LobbyToggleSeatPayloadSchema,
   PlayerJoinPayloadSchema,
   PlayerProfileSchema,
   RoundDefinitionSchema,
@@ -49,6 +51,23 @@ describe('@buzz/shared schemas', () => {
     expect(ControllerIdentifyPayloadSchema.parse({ deviceId: 'dev-1', name: 'Tom' }).name).toBe(
       'Tom',
     );
+    expect(
+      ControllerDeviceSchema.parse({
+        deviceId: 'dev-1',
+        controllerNumber: 1,
+        status: 'ready',
+        isHost: true,
+        label: 'Tom',
+        color: '#FF5A5F',
+        playerId: 'p-1',
+        playerName: 'Tom',
+        avatarId: 'char-1',
+        connectedAt: Date.now(),
+      }).isHost,
+    ).toBe(true);
+    expect(LobbyToggleSeatPayloadSchema.parse({ deviceId: 'dev-1', seated: true }).seated).toBe(
+      true,
+    );
   });
 
   it('validates RoundDefinition, GameConfig, and GameStateSnapshot', () => {
@@ -87,6 +106,8 @@ describe('@buzz/shared schemas', () => {
       remainingMsWhenPaused: null,
       awards: [],
       hostPlayerId: null,
+      hostControllerId: null,
+      hostPlayerName: null,
       audioReplayCounter: 0,
       nextTtsFilename: null,
       settings: {
@@ -102,7 +123,6 @@ describe('@buzz/shared schemas', () => {
         focusIndex: 0,
         lobbyFocusIndex: 0,
         qrModalOpen: true,
-        lastActor: null,
         settingsSavedAt: null,
         familyRevision: 0,
       },

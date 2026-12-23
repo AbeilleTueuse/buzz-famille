@@ -79,16 +79,21 @@ Tous les événements transitent par les constantes `SOCKET_EVENTS` et les types
 | --- | --- | --- |
 | `client:register` | Client → Serveur | Enregistre le rôle du socket (`tv`, `player`, `admin`) et met à jour les compteurs |
 | `controller:register` | Téléphone → Serveur | Enregistre la manette (`deviceId`, `rememberedPlayerId?`) en statut `identifying` (ou `ready` si déjà assise en partie active) |
-| `controller:identify` | Téléphone → Serveur | Associe un profil validé (`playerId` ou `name`, `avatarId?`) à la manette (`status: 'ready'`, doublons d'avatar autorisés, doublons de `playerId` bloqués) |
-| `menu:navigate` | Client → Serveur | Navigation télécommande / clavier (`up`, `down`, `left`, `right`, `ok`, `back`, anti-spam 120 ms) : menus, modal QR, `LOBBY` 2 temps et `PODIUM_FINAL` |
-| `menu:select_view` | Client → Serveur | Accès direct à une vue (`HOME`, `FAMILY`, `TROPHIES`, `SETTINGS`), entrée en `LOBBY` ou retour `HOME_MENU` |
-| `qr:toggle` | Client → Serveur | Ouvre ou ferme explicitement le modal QR Code (délai de grâce 3 s à la déconnexion du dernier appareil en menu) |
-| `settings:update` | Client → Serveur | Met à jour et persiste `app_settings` (`autoOpenQrOnLaunch`, volumes, `muted`) |
+| `controller:identify` | Téléphone → Serveur | Associe un profil validé (`playerId` ou `name`, `avatarId?`) à la manette (`status: 'ready'`, doublons d'avatar autorisés, doublons de `playerId` bloqués) ; le 1ᵉʳ joueur `ready` devient **Hôte unique** |
+| `menu:navigate` | Hôte / TV → Serveur | Navigation télécommande / clavier (`up`, `down`, `left`, `right`, `ok`, `back`, anti-spam 120 ms) : réservée strictement à l'hôte unique ou à `/tv` |
+| `lobby:toggle_seat` | Téléphone `ready` → Serveur | Permet à tout joueur validé (hôte ou non-hôte) de monter/descendre de son pupitre dans le `LOBBY` sans contrôler les options ni le lancement |
+| `menu:select_view` | Hôte / TV → Serveur | Accès direct à une vue (`HOME`, `FAMILY`, `TROPHIES`, `SETTINGS`), entrée en `LOBBY` ou retour `HOME_MENU` (filtré côté serveur pour l'hôte unique) |
+| `qr:toggle` | Hôte / TV → Serveur | Ouvre ou ferme explicitement le modal QR Code (délai de grâce 3 s à la déconnexion du dernier appareil en menu) |
+| `settings:update` | Hôte / TV → Serveur | Met à jour et persiste `app_settings` (`autoOpenQrOnLaunch`, volumes, `muted`) |
 | `system:ping` | Client → Serveur | Mesure de latence et preuve de connectivité temps réel |
 | `system:pong` | Serveur → Client | Réponse horodatée permettant le calcul du RTT côté client |
-| `game:state` | Serveur → Tous | Diffusion du `GameStateSnapshot` autoritaire (`menuState`, `settings`, `connectedControllers`, `reigningChampion`) |
-| `host:control` | Admin/TV → Serveur | Intention hôte (`pause`, `resume`, `skip`, `replay_audio`) |
+| `game:state` | Serveur → Tous | Diffusion du `GameStateSnapshot` autoritaire (`hostControllerId`, `hostPlayerName`, `menuState`, `settings`, `connectedControllers`, `reigningChampion`) |
+| `host:control` | Hôte / Admin / TV → Serveur | Intention hôte (`pause`, `resume`, `skip`, `replay_audio`) |
 | `system:error` | Serveur → Client | Notification d'erreur validée (payload invalide, action refusée) |
+
+### Hôte unique & transfert automatique (failover)
+- Le serveur conserve `hostControllerId` (premier appareil passé en `status: 'ready'`) et expose `hostPlayerName` ainsi que `isHost` sur chaque `ControllerDevice`.
+- En cas de déconnexion du téléphone hôte, un **délai de grâce de 3 secondes** absorbe les rafraîchissements de page ; si l'hôte ne revient pas, le rôle est automatiquement transféré au joueur `ready` connecté depuis le plus longtemps (ou remis à `null` s'il n'y a plus personne).
 
 ## 5. Schéma SQLite (Drizzle ORM)
 

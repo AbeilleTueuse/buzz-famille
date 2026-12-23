@@ -50,6 +50,7 @@ export const ControllerDeviceSchema = z.object({
   deviceId: z.string().min(1),
   controllerNumber: z.number().int().min(1),
   status: ControllerStatusSchema,
+  isHost: z.boolean(),
   label: z.string().min(1).max(32),
   color: z.string().min(1),
   playerId: z.string().min(1).nullable(),
@@ -69,20 +70,11 @@ export const ReigningChampionSchema = z.object({
 });
 export type ReigningChampion = z.infer<typeof ReigningChampionSchema>;
 
-export const MenuLastActorSchema = z.object({
-  deviceId: z.string().min(1),
-  label: z.string().min(1).max(32),
-  color: z.string().min(1),
-  at: z.number().int().positive(),
-});
-export type MenuLastActor = z.infer<typeof MenuLastActorSchema>;
-
 export const MenuStateSchema = z.object({
   activeView: MenuViewSchema,
   focusIndex: z.number().int().min(0),
   lobbyFocusIndex: z.number().int().min(0),
   qrModalOpen: z.boolean(),
-  lastActor: MenuLastActorSchema.nullable(),
   settingsSavedAt: z.number().int().positive().nullable(),
   familyRevision: z.number().int().min(0),
 });
@@ -305,6 +297,8 @@ export const GameStateSnapshotSchema = z.object({
   remainingMsWhenPaused: z.number().int().min(0).nullable(),
   awards: z.array(GameAwardSchema),
   hostPlayerId: z.string().min(1).nullable(),
+  hostControllerId: z.string().min(1).nullable(),
+  hostPlayerName: z.string().min(1).max(24).nullable(),
   audioReplayCounter: z.number().int().min(0),
   nextTtsFilename: z.string().min(1).nullable(),
   settings: AppSettingsSchema,
@@ -422,6 +416,12 @@ export const LobbyUpdateConfigPayloadSchema = z.object({
   config: GameConfigSchema,
 });
 export type LobbyUpdateConfigPayload = z.infer<typeof LobbyUpdateConfigPayloadSchema>;
+
+export const LobbyToggleSeatPayloadSchema = z.object({
+  deviceId: z.string().min(1).optional(),
+  seated: z.boolean().optional(),
+});
+export type LobbyToggleSeatPayload = z.infer<typeof LobbyToggleSeatPayloadSchema>;
 
 export const PlayerAnswerPayloadSchema = z.object({
   choiceIndex: z.number().int().min(0).max(3),

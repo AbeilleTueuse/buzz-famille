@@ -68,7 +68,12 @@ export function QrPairingModal({ networkInfo, controllers, onClose }: QrPairingM
                   size={24}
                   animated={false}
                 />
-                {ctrl.playerName ?? ctrl.label}
+                <span>{ctrl.playerName ?? ctrl.label}</span>
+                {ctrl.isHost && (
+                  <span className="rounded-full bg-buzz-navy px-1.5 py-0.5 text-[9px] font-black uppercase text-buzz-yellow">
+                    👑 Hôte
+                  </span>
+                )}
               </span>
             ))}
             {identifyingCount > 0 && (

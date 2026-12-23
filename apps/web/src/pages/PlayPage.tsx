@@ -1,8 +1,9 @@
 import { formatFrenchTypography, type PlayerProfile } from '@buzz/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { ProfileIdentifyView } from '../components/ProfileIdentifyView';
 import { RemoteControllerView } from '../components/RemoteControllerView';
+import { WaitingHostView } from '../components/WaitingHostView';
 import { readRememberedPlayerId, useSocketConnection } from '../lib/socket';
 import { useWakeLock } from '../lib/useWakeLock';
 
@@ -22,6 +23,9 @@ export function PlayPage() {
   const [localChoiceIndex, setLocalChoiceIndex] = useState<number | null>(null);
   const [showHostDrawer, setShowHostDrawer] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
+  const [hostPromotedToast, setHostPromotedToast] = useState(false);
+  const wasReadyRef = useRef(false);
+  const prevIsHostRef = useRef(false);
 
   const snapshot = connection.gameState;
   const phase = snapshot?.phase ?? 'HOME_MENU';
@@ -45,8 +49,23 @@ export function PlayPage() {
     return null;
   }, [snapshot, myController?.playerId, connection.session]);
 
-  const isHost = Boolean(me?.isHost || (me && snapshot?.hostPlayerId === me.playerId));
   const isControllerReady = myController?.status === 'ready';
+  const isHostController = Boolean(myController?.isHost);
+  const isHost = Boolean(isHostController || (!snapshot?.hostControllerId && me?.isHost));
+
+  // Notification fluide lorsqu'un joueur non-hôte devient automatiquement le nouvel hôte
+  useEffect(() => {
+    const promoted = wasReadyRef.current && isControllerReady && !prevIsHostRef.current && isHostController;
+    wasReadyRef.current = isControllerReady;
+    prevIsHostRef.current = isHostController;
+    if (!promoted) {
+      return;
+    }
+    navigator.vibrate?.([25, 40, 25]);
+    setHostPromotedToast(true);
+    const timer = window.setTimeout(() => setHostPromotedToast(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [isControllerReady, isHostController]);
 
   const rememberedProfile = useMemo(() => {
     const candidateId = myController?.playerId ?? readRememberedPlayerId();
@@ -137,6 +156,20 @@ export function PlayPage() {
   const readyControllersCount =
     snapshot?.connectedControllers.filter((c) => c.status === 'ready').length ?? 0;
 
+  const waitingStatusLabel = snapshot?.menuState.qrModalOpen
+    ? 'Appairage en cours'
+    : phase === 'HOME_MENU'
+      ? snapshot?.menuState.activeView === 'FAMILY'
+        ? 'La Famille'
+        : snapshot?.menuState.activeView === 'TROPHIES'
+          ? 'Salle des trophées'
+          : snapshot?.menuState.activeView === 'SETTINGS'
+            ? 'Paramètres'
+            : 'Menu principal'
+      : phase === 'PODIUM_FINAL'
+        ? 'Podium final'
+        : 'Salon de partie';
+
   const currentViewLabel = snapshot?.menuState.qrModalOpen
     ? 'Modal QR Code'
     : phase === 'HOME_MENU'
@@ -148,9 +181,13 @@ export function PlayPage() {
             ? 'Paramètres'
             : 'Menu Principal'
       : phase === 'LOBBY'
-        ? me
-          ? 'Lobby — Pilote la TV'
-          : 'Appuie sur OK pour rejoindre'
+        ? isHostController
+          ? me
+            ? 'Lobby — Pilote la TV'
+            : 'Appuie sur OK pour rejoindre'
+          : me
+            ? 'Sur le plateau'
+            : 'Salon de partie'
         : phase === 'PODIUM_FINAL'
           ? 'Podium final'
           : 'En jeu';
@@ -183,8 +220,13 @@ export function PlayPage() {
                 />
               </div>
               <div className="min-w-0 leading-tight">
-                <div className="flex items-center gap-1 truncate text-sm font-black">
+                <div className="flex items-center gap-1.5 text-sm font-black">
                   <span className="truncate">{myController?.playerName ?? myController?.label}</span>
+                  {isHostController && (
+                    <span className="shrink-0 rounded-full bg-buzz-yellow px-1.5 py-0.5 text-[9px] font-black uppercase text-buzz-navy">
+                      Hôte
+                    </span>
+                  )}
                   <span className="text-[10px] text-white/60">✎</span>
                 </div>
                 <div className="truncate text-[10px] font-bold uppercase text-buzz-cyan">
@@ -229,7 +271,7 @@ export function PlayPage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {!showIdentifyScreen && (phase === 'HOME_MENU' || phase === 'LOBBY') && (
+          {!showIdentifyScreen && isHostController && (phase === 'HOME_MENU' || phase === 'LOBBY') && (
             <button
               type="button"
               onClick={() => {
@@ -262,6 +304,13 @@ export function PlayPage() {
           />
         </div>
       </header>
+
+      {/* Notification de promotion d'hôte */}
+      {hostPromotedToast && (
+        <div className="shrink-0 animate-bounce rounded-2xl border-2 border-buzz-navy bg-buzz-yellow px-3 py-1.5 text-center text-xs font-black text-buzz-navy shadow-cartoon">
+          {formatFrenchTypography('👑 Tu es maintenant l’hôte !')}
+        </div>
+      )}
 
       {/* Message d'erreur serveur */}
       {connection.lastError && (
@@ -329,25 +378,36 @@ export function PlayPage() {
           onIdentify={handleIdentify}
         />
       ) : isRemoteMode ? (
-        /* MODE 1 : MANETTE UNIVERSELLE (HOME_MENU, modal QR, LOBBY, PODIUM_FINAL) */
+        /* MODE 1 : MANETTE (Hôte unique) ou VUE D'ATTENTE (Non-hôtes) */
         <section className="flex min-h-0 flex-1 flex-col rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-4 shadow-cartoon">
-          <RemoteControllerView
-            onNavigate={connection.navigateMenu}
-            qrModalOpen={snapshot.menuState.qrModalOpen}
-            canCloseQrModal={readyControllersCount > 0}
-            seatPromptOnly={phase === 'LOBBY' && !snapshot.menuState.qrModalOpen && !me}
-            modeHint={
-              snapshot.menuState.qrModalOpen
-                ? 'Appuyez sur OK pour accéder au menu TV'
-                : phase === 'LOBBY'
-                  ? me
-                    ? 'Lobby — Pilote la TV avec la croix'
-                    : 'Appuie sur OK pour monter sur le plateau'
-                  : phase === 'PODIUM_FINAL'
-                    ? 'Podium — Choisis Rejouer ou Menu principal sur la TV'
-                    : 'Utilise la croix pour piloter l’écran TV'
-            }
-          />
+          {isHostController ? (
+            <RemoteControllerView
+              onNavigate={connection.navigateMenu}
+              qrModalOpen={snapshot.menuState.qrModalOpen}
+              canCloseQrModal={readyControllersCount > 0}
+              seatPromptOnly={phase === 'LOBBY' && !snapshot.menuState.qrModalOpen && !me}
+              modeHint={
+                snapshot.menuState.qrModalOpen
+                  ? 'Appuyez sur OK pour accéder au menu TV'
+                  : phase === 'LOBBY'
+                    ? me
+                      ? 'Lobby — Pilote la TV avec la croix'
+                      : 'Appuie sur OK pour monter sur le plateau'
+                    : phase === 'PODIUM_FINAL'
+                      ? 'Podium — Choisis Rejouer ou Menu principal sur la TV'
+                      : 'Utilise la croix pour piloter l’écran TV'
+              }
+            />
+          ) : (
+            <WaitingHostView
+              hostPlayerName={snapshot.hostPlayerName}
+              phase={snapshot.menuState.qrModalOpen ? 'HOME_MENU' : phase}
+              statusLabel={waitingStatusLabel}
+              avatarId={myController?.avatarId ?? 'char-1'}
+              isSeated={Boolean(me)}
+              onToggleSeat={connection.toggleLobbySeat}
+            />
+          )}
         </section>
       ) : !me ? (
         /* Spectateur si manette connectée pendant une manche déjà lancée */

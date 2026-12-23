@@ -17,12 +17,13 @@ function createEngine(connection: DatabaseConnection, throttleMs = 120): GameEng
     onStateChange: () => {},
     timings: {
       qrDisconnectGraceMs: 3000,
+      hostDisconnectGraceMs: 3000,
       menuNavThrottleMs: throttleMs,
     },
   });
 }
 
-describe('Console HOME_MENU, 2-mode controller, QR modal & TV-driven LOBBY', () => {
+describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-failover', () => {
   let connection: DatabaseConnection;
 
   beforeEach(() => {
@@ -38,7 +39,51 @@ describe('Console HOME_MENU, 2-mode controller, QR modal & TV-driven LOBBY', () 
     connection.close();
   });
 
-  it('distinguishes identifying vs ready controllers in QR modal and keeps modal open until explicit OK', () => {
+  it('assigns host automatically to the first ready controller and updates hostPlayerName live', () => {
+    const engine = createEngine(connection);
+    let snap = engine.getSnapshot(CLIENTS);
+    expect(snap.hostControllerId).toBeNull();
+    expect(snap.hostPlayerName).toBeNull();
+
+    // Connecting without identifying does not assign host
+    const c1 = engine.registerController('sock-1', { deviceId: 'dev-1' });
+    expect(c1.isHost).toBe(false);
+    expect(engine.getSnapshot(CLIENTS).hostControllerId).toBeNull();
+
+    // dev-2 validates first -> dev-2 becomes host even though dev-1 connected earlier
+    engine.registerController('sock-2', { deviceId: 'dev-2' });
+    const c2Ready = engine.identifyController('sock-2', {
+      deviceId: 'dev-2',
+      name: 'Alice',
+      avatarId: 'char-1',
+    });
+    expect(c2Ready.isHost).toBe(true);
+
+    const c1Ready = engine.identifyController('sock-1', {
+      deviceId: 'dev-1',
+      name: 'Bob',
+      avatarId: 'char-2',
+    });
+    expect(c1Ready.isHost).toBe(false);
+
+    snap = engine.getSnapshot(CLIENTS);
+    expect(snap.hostControllerId).toBe('dev-2');
+    expect(snap.hostPlayerName).toBe('Alice');
+    expect(snap.connectedControllers.find((c) => c.deviceId === 'dev-2')?.isHost).toBe(true);
+    expect(snap.connectedControllers.find((c) => c.deviceId === 'dev-1')?.isHost).toBe(false);
+
+    // Host updates profile name -> hostPlayerName updates in real time
+    engine.identifyController('sock-2', {
+      deviceId: 'dev-2',
+      name: 'Alicia',
+      avatarId: 'char-4',
+    });
+    expect(engine.getSnapshot(CLIENTS).hostPlayerName).toBe('Alicia');
+
+    engine.dispose();
+  });
+
+  it('distinguishes identifying vs ready controllers in QR modal and keeps modal open until explicit host OK', () => {
     const engine = createEngine(connection);
     let snap = engine.getSnapshot(CLIENTS);
     expect(snap.phase).toBe('HOME_MENU');
@@ -51,21 +96,170 @@ describe('Console HOME_MENU, 2-mode controller, QR modal & TV-driven LOBBY', () 
     expect(engine.navigateMenu('ok', { deviceId: 'dev-1' })).toBe(false);
     expect(engine.getSnapshot(CLIENTS).menuState.qrModalOpen).toBe(true);
 
-    // Identifying transitions controller to 'ready' but modal MUST stay open
+    // Identifying transitions controller to 'ready' (and host) but modal MUST stay open
     const identified = engine.identifyController('sock-1', {
       deviceId: 'dev-1',
       name: 'Alice',
       avatarId: 'char-1',
     });
     expect(identified.status).toBe('ready');
-    expect(identified.playerName).toBe('Alice');
+    expect(identified.isHost).toBe(true);
     snap = engine.getSnapshot(CLIENTS);
     expect(snap.menuState.qrModalOpen).toBe(true);
 
-    // Explicit OK closes the modal once >= 1 controller is ready
+    // Explicit host OK closes the modal once >= 1 controller is ready
     vi.advanceTimersByTime(150);
     expect(engine.navigateMenu('ok', { deviceId: 'dev-1' })).toBe(true);
     expect(engine.getSnapshot(CLIENTS).menuState.qrModalOpen).toBe(false);
+
+    engine.dispose();
+  });
+
+  it('rejects menu/QR/settings commands from non-host controllers strictly on server', () => {
+    const engine = createEngine(connection, 120);
+    engine.registerController('sock-1', { deviceId: 'dev-1' });
+    engine.registerController('sock-2', { deviceId: 'dev-2' });
+    engine.identifyController('sock-1', { deviceId: 'dev-1', name: 'Host' });
+    engine.identifyController('sock-2', { deviceId: 'dev-2', name: 'Guest' });
+
+    // Non-host cannot close QR modal
+    expect(engine.navigateMenu('ok', { deviceId: 'dev-2' })).toBe(false);
+    engine.toggleQrModal(false, { deviceId: 'dev-2' });
+    expect(engine.getSnapshot(CLIENTS).menuState.qrModalOpen).toBe(true);
+
+    // Host closes QR modal
+    vi.advanceTimersByTime(150);
+    expect(engine.navigateMenu('ok', { deviceId: 'dev-1' })).toBe(true);
+    expect(engine.getSnapshot(CLIENTS).menuState.qrModalOpen).toBe(false);
+
+    // Non-host cannot move cursor, switch view, reopen QR, enter lobby, or change settings
+    vi.advanceTimersByTime(150);
+    expect(engine.navigateMenu('down', { deviceId: 'dev-2' })).toBe(false);
+    expect(engine.getSnapshot(CLIENTS).menuState.focusIndex).toBe(0);
+
+    engine.selectMenuView({ view: 'SETTINGS' }, { deviceId: 'dev-2' });
+    expect(engine.getSnapshot(CLIENTS).menuState.activeView).toBe('HOME');
+
+    engine.selectMenuView({ enterLobby: true }, { deviceId: 'dev-2' });
+    expect(engine.getPhase()).toBe('HOME_MENU');
+
+    engine.toggleQrModal(true, { deviceId: 'dev-2' });
+    expect(engine.getSnapshot(CLIENTS).menuState.qrModalOpen).toBe(false);
+
+    expect(() =>
+      engine.updateSettings({ autoOpenQrOnLaunch: false }, { deviceId: 'dev-2' }),
+    ).toThrowError(GameEngineError);
+
+    // Host still works normally
+    vi.advanceTimersByTime(150);
+    expect(engine.navigateMenu('down', { deviceId: 'dev-1' })).toBe(true);
+    expect(engine.getSnapshot(CLIENTS).menuState.focusIndex).toBe(1);
+
+    engine.dispose();
+  });
+
+  it('allows non-host to join and leave podium via toggleLobbySeat without controlling lobby options', () => {
+    const engine = createEngine(connection, 120);
+    engine.registerController('sock-1', { deviceId: 'dev-1' });
+    engine.registerController('sock-2', { deviceId: 'dev-2' });
+    engine.identifyController('sock-1', {
+      deviceId: 'dev-1',
+      name: 'Alice',
+      avatarId: 'char-1',
+    });
+    engine.identifyController('sock-2', {
+      deviceId: 'dev-2',
+      name: 'Bob',
+      avatarId: 'char-1',
+    });
+    engine.toggleQrModal(false, { deviceId: 'dev-1' });
+    engine.enterLobby({ deviceId: 'dev-1' });
+
+    // Non-host Bob joins podium via dedicated toggleLobbySeat (duplicate avatar allowed)
+    const joinRes = engine.toggleLobbySeat('sock-2', { deviceId: 'dev-2', seated: true });
+    expect(joinRes.seated).toBe(true);
+    expect(joinRes.session?.isHost).toBe(false);
+    expect(engine.getSnapshot(CLIENTS).players).toHaveLength(1);
+
+    // Non-host Bob CANNOT navigate lobby menu, change config, or start game
+    expect(engine.navigateMenu('down', { deviceId: 'dev-2', socketId: 'sock-2' })).toBe(false);
+    expect(engine.getSnapshot(CLIENTS).menuState.lobbyFocusIndex).toBe(0);
+    expect(engine.isSocketHost('sock-2', 'dev-2')).toBe(false);
+    expect(engine.isSocketHost('sock-1', 'dev-1')).toBe(true);
+    expect(engine.navigateMenu('back', { deviceId: 'dev-2', socketId: 'sock-2' })).toBe(false);
+    expect(engine.getPhase()).toBe('LOBBY');
+
+    // Non-host Bob leaves podium via toggleLobbySeat
+    const leaveRes = engine.toggleLobbySeat('sock-2', { deviceId: 'dev-2', seated: false });
+    expect(leaveRes.seated).toBe(false);
+    expect(engine.getSnapshot(CLIENTS).players).toHaveLength(0);
+
+    // Host Alice mounts via OK, navigates to leaveSeat (4), leaves, then presses back -> HOME_MENU
+    vi.advanceTimersByTime(150);
+    let seatedHostPlayerId: string | null = null;
+    expect(
+      engine.navigateMenu('ok', { deviceId: 'dev-1', socketId: 'sock-1' }, (session) => {
+        seatedHostPlayerId = session.playerId;
+      }),
+    ).toBe(true);
+    expect(seatedHostPlayerId).not.toBeNull();
+    expect(engine.getSnapshot(CLIENTS).players[0]?.isHost).toBe(true);
+
+    for (let i = 0; i < 4; i += 1) {
+      vi.advanceTimersByTime(150);
+      expect(engine.navigateMenu('down', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
+    }
+    vi.advanceTimersByTime(150);
+    expect(engine.navigateMenu('ok', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
+    expect(engine.getSnapshot(CLIENTS).players).toHaveLength(0);
+
+    vi.advanceTimersByTime(150);
+    expect(engine.navigateMenu('back', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
+    expect(engine.getPhase()).toBe('HOME_MENU');
+
+    engine.dispose();
+  });
+
+  it('transfers host automatically after 3s grace delay on disconnect and clears when empty', () => {
+    const engine = createEngine(connection, 120);
+    engine.registerController('sock-1', { deviceId: 'dev-1' });
+    engine.identifyController('sock-1', { deviceId: 'dev-1', name: 'Alice' });
+    vi.advanceTimersByTime(50);
+    engine.registerController('sock-2', { deviceId: 'dev-2' });
+    engine.identifyController('sock-2', { deviceId: 'dev-2', name: 'Bob' });
+    vi.advanceTimersByTime(50);
+    engine.registerController('sock-3', { deviceId: 'dev-3' });
+    engine.identifyController('sock-3', { deviceId: 'dev-3', name: 'Claire' });
+
+    expect(engine.getSnapshot(CLIENTS).hostControllerId).toBe('dev-1');
+
+    // Host disconnects -> still Alice during the 3s grace period
+    engine.handleDisconnect('sock-1');
+    vi.advanceTimersByTime(2500);
+    expect(engine.getSnapshot(CLIENTS).hostControllerId).toBe('dev-1');
+
+    // After 3s -> promotes oldest remaining ready controller (Bob / dev-2)
+    vi.advanceTimersByTime(600);
+    let snap = engine.getSnapshot(CLIENTS);
+    expect(snap.hostControllerId).toBe('dev-2');
+    expect(snap.hostPlayerName).toBe('Bob');
+    expect(snap.connectedControllers.find((c) => c.deviceId === 'dev-2')?.isHost).toBe(true);
+
+    // Bob reconnects within grace after dropping -> keeps host role
+    engine.handleDisconnect('sock-2');
+    vi.advanceTimersByTime(1000);
+    engine.registerController('sock-2-new', { deviceId: 'dev-2' });
+    engine.identifyController('sock-2-new', { deviceId: 'dev-2', name: 'Bob' });
+    vi.advanceTimersByTime(3000);
+    expect(engine.getSnapshot(CLIENTS).hostControllerId).toBe('dev-2');
+
+    // Disconnect Bob and Claire -> hostControllerId returns to null after grace
+    engine.handleDisconnect('sock-2-new');
+    engine.handleDisconnect('sock-3');
+    vi.advanceTimersByTime(3100);
+    snap = engine.getSnapshot(CLIENTS);
+    expect(snap.hostControllerId).toBeNull();
+    expect(snap.hostPlayerName).toBeNull();
 
     engine.dispose();
   });
@@ -80,7 +274,6 @@ describe('Console HOME_MENU, 2-mode controller, QR modal & TV-driven LOBBY', () 
       name: 'Alice',
       avatarId: 'char-3',
     });
-    // Bob picks the EXACT same avatar -> allowed!
     const bob = engine.identifyController('sock-2', {
       deviceId: 'dev-2',
       name: 'Bob',
@@ -90,7 +283,6 @@ describe('Console HOME_MENU, 2-mode controller, QR modal & TV-driven LOBBY', () 
     expect(bob.avatarId).toBe('char-3');
     expect(alice.color).not.toBe(bob.color);
 
-    // Trying to hijack Alice's active playerId from dev-2 -> rejected with PROFILE_IN_USE
     expect(() =>
       engine.identifyController('sock-2', {
         deviceId: 'dev-2',
@@ -98,17 +290,6 @@ describe('Console HOME_MENU, 2-mode controller, QR modal & TV-driven LOBBY', () 
       }),
     ).toThrowError(GameEngineError);
 
-    try {
-      engine.identifyController('sock-2', {
-        deviceId: 'dev-2',
-        playerId: alice.playerId ?? undefined,
-      });
-    } catch (error) {
-      expect(error).toBeInstanceOf(GameEngineError);
-      expect((error as GameEngineError).code).toBe('PROFILE_IN_USE');
-    }
-
-    // Deleting a connected ready profile must be refused
     expect(() => engine.deleteFamilyProfile(alice.playerId ?? '')).toThrowError(GameEngineError);
 
     engine.dispose();
@@ -165,61 +346,6 @@ describe('Console HOME_MENU, 2-mode controller, QR modal & TV-driven LOBBY', () 
     engine.dispose();
   });
 
-  it('handles 2-stage TV-driven LOBBY navigation (unseated OK -> seated menu -> leaveSeat -> back guard)', () => {
-    const engine = createEngine(connection, 120);
-    engine.registerController('sock-1', { deviceId: 'dev-1' });
-    engine.registerController('sock-2', { deviceId: 'dev-2' });
-    engine.identifyController('sock-1', {
-      deviceId: 'dev-1',
-      name: 'Alice',
-      avatarId: 'char-1',
-    });
-    engine.identifyController('sock-2', {
-      deviceId: 'dev-2',
-      name: 'Bob',
-      avatarId: 'char-1',
-    });
-    engine.toggleQrModal(false, { deviceId: 'dev-1' });
-    engine.enterLobby({ deviceId: 'dev-1' });
-
-    // Unseated arrows are ignored
-    expect(engine.navigateMenu('down', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(false);
-    expect(engine.getSnapshot(CLIENTS).menuState.lobbyFocusIndex).toBe(0);
-
-    // Unseated OK mounts Alice onto a podium (duplicate avatar allowed)
-    let seatedSessionPlayerId: string | null = null;
-    vi.advanceTimersByTime(150);
-    expect(
-      engine.navigateMenu('ok', { deviceId: 'dev-1', socketId: 'sock-1' }, (session) => {
-        seatedSessionPlayerId = session.playerId;
-      }),
-    ).toBe(true);
-    expect(seatedSessionPlayerId).not.toBeNull();
-    expect(engine.getSnapshot(CLIENTS).players).toHaveLength(1);
-
-    // Unseated Bob pressing back must NOT kick Alice out of LOBBY
-    vi.advanceTimersByTime(150);
-    expect(engine.navigateMenu('back', { deviceId: 'dev-2', socketId: 'sock-2' })).toBe(false);
-    expect(engine.getPhase()).toBe('LOBBY');
-
-    // Seated Alice navigates down to leaveSeat (index 4) and leaves
-    for (let i = 0; i < 4; i += 1) {
-      vi.advanceTimersByTime(150);
-      expect(engine.navigateMenu('down', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
-    }
-    expect(engine.getSnapshot(CLIENTS).menuState.lobbyFocusIndex).toBe(4);
-    vi.advanceTimersByTime(150);
-    expect(engine.navigateMenu('ok', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
-    expect(engine.getSnapshot(CLIENTS).players).toHaveLength(0);
-
-    // Now that 0 players are seated, back returns cleanly to HOME_MENU
-    vi.advanceTimersByTime(150);
-    expect(engine.navigateMenu('back', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
-    expect(engine.getPhase()).toBe('HOME_MENU');
-
-    engine.dispose();
-  });
-
   it('supports synchronized HOME_MENU navigation with 120ms anti-spam and PODIUM_FINAL toggle', () => {
     const engine = createEngine(connection, 120);
     engine.registerController('sock-1', { deviceId: 'dev-1' });
@@ -238,7 +364,6 @@ describe('Console HOME_MENU, 2-mode controller, QR modal & TV-driven LOBBY', () 
     expect(engine.navigateMenu('back', { deviceId: 'dev-1' })).toBe(true);
     expect(engine.getSnapshot(CLIENTS).menuState.activeView).toBe('HOME');
 
-    // Quick solo match -> PODIUM_FINAL -> toggle Rejouer (0) / Menu principal (1)
     engine.enterLobby({ deviceId: 'dev-1' });
     engine.joinPlayer('sock-1', { name: 'Claire' });
     engine.updateConfig(

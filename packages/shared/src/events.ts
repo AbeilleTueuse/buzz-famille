@@ -9,6 +9,7 @@ import type {
   FamilyUpdateAvatarPayload,
   GameStateSnapshot,
   HostControlPayload,
+  LobbyToggleSeatPayload,
   LobbyUpdateConfigPayload,
   MenuNavigatePayload,
   MenuSelectViewPayload,
@@ -42,6 +43,7 @@ export interface ClientToServerEvents {
   [SOCKET_EVENTS.PLAYER_LEAVE]: () => void;
   [SOCKET_EVENTS.PLAYER_SELECT_AVATAR]: (payload: PlayerSelectAvatarPayload) => void;
   [SOCKET_EVENTS.LOBBY_UPDATE_CONFIG]: (payload: LobbyUpdateConfigPayload) => void;
+  [SOCKET_EVENTS.LOBBY_TOGGLE_SEAT]: (payload: LobbyToggleSeatPayload) => void;
   [SOCKET_EVENTS.GAME_START]: () => void;
   [SOCKET_EVENTS.GAME_RESET]: () => void;
   [SOCKET_EVENTS.PLAYER_ANSWER]: (payload: PlayerAnswerPayload) => void;

@@ -106,6 +106,7 @@ export interface SocketConnectionState {
   navigateMenu: (direction: MenuNavDirection) => void;
   selectMenuView: (payload: MenuSelectViewPayload) => void;
   toggleQrModal: (open?: boolean) => void;
+  toggleLobbySeat: (seated?: boolean) => void;
   updateSettings: (patch: AppSettingsPatch) => void;
   identifyController: (payload: Omit<ControllerIdentifyPayload, 'deviceId'>) => void;
   deleteFamilyProfile: (playerId: string) => void;
@@ -198,6 +199,13 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     socketRef.current?.emit(SOCKET_EVENTS.QR_TOGGLE, {
       open,
       deviceId: deviceIdRef.current ?? undefined,
+    });
+  }, []);
+
+  const toggleLobbySeat = useCallback((seated?: boolean) => {
+    socketRef.current?.emit(SOCKET_EVENTS.LOBBY_TOGGLE_SEAT, {
+      deviceId: deviceIdRef.current ?? undefined,
+      seated,
     });
   }, []);
 
@@ -381,6 +389,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     navigateMenu,
     selectMenuView,
     toggleQrModal,
+    toggleLobbySeat,
     updateSettings,
     identifyController,
     deleteFamilyProfile,

@@ -112,6 +112,7 @@ export const SOCKET_EVENTS = {
   PLAYER_SELECT_AVATAR: 'player:select_avatar',
   PLAYER_SESSION: 'player:session',
   LOBBY_UPDATE_CONFIG: 'lobby:update_config',
+  LOBBY_TOGGLE_SEAT: 'lobby:toggle_seat',
   GAME_START: 'game:start',
   GAME_RESET: 'game:reset',
   PLAYER_ANSWER: 'player:answer',
