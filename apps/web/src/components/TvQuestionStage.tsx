@@ -31,12 +31,22 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
   const prevTopsRef = useRef<Map<string, number>>(new Map());
   const prevAnsweredIdsRef = useRef<Set<string>>(new Set());
   const revealTriggeredKeyRef = useRef<string | null>(null);
+  const latestRevealDataRef = useRef<{
+    reveal: GameStateSnapshot['reveal'];
+    stageConfig: ReturnType<typeof getTvRoundStageConfig>;
+  }>({
+    reveal: null,
+    stageConfig: getTvRoundStageConfig(null),
+  });
 
   const phase = snapshot.phase;
   const question = snapshot.currentQuestion;
   const reveal = phase === 'REVEAL' ? snapshot.reveal : null;
   const isReveal = phase === 'REVEAL' && reveal !== null;
   const stageConfig = getTvRoundStageConfig(snapshot.currentRound?.id);
+  const revealKey = isReveal && reveal ? `${reveal.questionId}-${snapshot.phaseStartedAt}` : null;
+
+  latestRevealDataRef.current = { reveal, stageConfig };
 
   // 0 = pré-reveal (ordre précédent), 1 = pastilles révélées, 2 = comptage scores, 3 = échange FLIP + badges
   const [revealStage, setRevealStage] = useState<0 | 1 | 2 | 3>(0);
@@ -104,9 +114,9 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
     return copy;
   }, [players, isReveal, useNewOrder, resultsByPlayer]);
 
-  // Entrée échelonnée des choix à l'apparition de la question (GPU-only transform + opacity)
+  // Entrée échelonnée des choix à l'apparition de la question (useLayoutEffect = 0 flash pré-peinture)
   const questionId = question?.id ?? null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!questionId || !rootRef.current) {
       return;
     }
@@ -120,6 +130,7 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
           duration: 0.34,
           stagger: 0.055,
           ease: 'power2.out',
+          overwrite: 'auto',
           clearProps: 'transform,opacity',
         },
       );
@@ -129,17 +140,20 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
 
   // Chorégraphie Buzz! PS3 en 3 temps lors de l'entrée en REVEAL
   useEffect(() => {
-    if (!isReveal || !reveal || !rootRef.current) {
+    if (!revealKey || !rootRef.current) {
       return;
     }
-    const revealKey = `${reveal.questionId}-${snapshot.phaseStartedAt}`;
+    const { reveal: activeReveal, stageConfig: activeStageConfig } = latestRevealDataRef.current;
+    if (!activeReveal) {
+      return;
+    }
     if (revealTriggeredKeyRef.current === revealKey) {
       return;
     }
     revealTriggeredKeyRef.current = revealKey;
 
     // Force l'affichage initial des scores à previousScore directement sur le DOM (0 re-render)
-    for (const r of reveal.playerResults) {
+    for (const r of activeReveal.playerResults) {
       const span = scoreSpanElsRef.current.get(r.playerId);
       if (span) {
         span.textContent = String(r.previousScore);
@@ -149,15 +163,15 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
     const ctx = gsap.context(() => {
       // Temps 1 (0.0s -> 0.55s) : révélation pastilles + FX + stinger Rick (fahh / sweep / speed_king)
       setRevealStage(1);
-      stageConfig.triggerRevealFx(reveal);
+      activeStageConfig.triggerRevealFx(activeReveal);
 
-      if (reveal.hostReaction.stinger === 'fahh') {
+      if (activeReveal.hostReaction.stinger === 'fahh') {
         audioEngine.playClashFahh();
-      } else if (reveal.hostReaction.stinger === 'sweep') {
+      } else if (activeReveal.hostReaction.stinger === 'sweep') {
         audioEngine.playSweep();
-      } else if (reveal.hostReaction.stinger === 'speed_king') {
+      } else if (activeReveal.hostReaction.stinger === 'speed_king') {
         audioEngine.playSpeedKing();
-      } else if (reveal.playerResults.some((r) => r.isCorrect)) {
+      } else if (activeReveal.playerResults.some((r) => r.isCorrect)) {
         audioEngine.playCorrect();
       } else {
         audioEngine.playWrong();
@@ -172,6 +186,7 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
           duration: 0.38,
           stagger: 0.05,
           ease: 'back.out(1.6)',
+          overwrite: 'auto',
           clearProps: 'transform',
         },
       );
@@ -179,12 +194,14 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
       // Temps 2 (0.55s -> 1.25s) : comptage fluide des scores sur les refs DOM (0 re-render React)
       gsap.delayedCall(0.55, () => {
         setRevealStage(2);
-        const anyScoreChanged = reveal.playerResults.some((r) => r.score !== r.previousScore);
+        const anyScoreChanged = activeReveal.playerResults.some(
+          (r) => r.score !== r.previousScore,
+        );
         if (anyScoreChanged) {
           setScoreCounting(true);
           audioEngine.playScoreTick();
         }
-        for (const r of reveal.playerResults) {
+        for (const r of activeReveal.playerResults) {
           if (r.score === r.previousScore) {
             continue;
           }
@@ -217,11 +234,11 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
         }
         prevTopsRef.current = tops;
 
-        const someoneMoved = reveal.playerResults.some((r) => r.rankDelta !== 0);
+        const someoneMoved = activeReveal.playerResults.some((r) => r.rankDelta !== 0);
         if (someoneMoved) {
           audioEngine.playRankWhoosh();
         }
-        if (reveal.isNewLeader) {
+        if (activeReveal.isNewLeader) {
           audioEngine.playNewLeader();
         }
 
@@ -231,45 +248,56 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
     }, rootRef);
 
     return () => ctx.revert();
-  }, [isReveal, reveal, snapshot.phaseStartedAt, stageConfig]);
+  }, [revealKey]);
 
   // Application de l'animation FLIP physique GPU-only (translate3d + scale, 0 box-shadow animé)
   useLayoutEffect(() => {
-    if (!useNewOrder || !reveal || prevTopsRef.current.size === 0) {
+    if (!useNewOrder || !revealKey || prevTopsRef.current.size === 0 || !rootRef.current) {
       return;
     }
 
     const prevTops = prevTopsRef.current;
     prevTopsRef.current = new Map();
 
-    for (const player of orderedPlayers) {
-      const el = rankCardElsRef.current.get(player.playerId);
-      const prevTop = prevTops.get(player.playerId);
-      if (!el || prevTop === undefined) {
-        continue;
+    const animatedEls: HTMLDivElement[] = [];
+    const ctx = gsap.context(() => {
+      for (const [playerId, el] of rankCardElsRef.current.entries()) {
+        const prevTop = prevTops.get(playerId);
+        if (prevTop === undefined) {
+          continue;
+        }
+        const nextTop = el.offsetTop;
+        const deltaY = prevTop - nextTop;
+        if (Math.abs(deltaY) > 1) {
+          animatedEls.push(el);
+          gsap.killTweensOf(el);
+          gsap.fromTo(
+            el,
+            {
+              y: deltaY,
+              scale: deltaY > 0 ? 1.05 : 0.97,
+              zIndex: deltaY > 0 ? 25 : 5,
+            },
+            {
+              y: 0,
+              scale: 1,
+              duration: 0.72,
+              ease: 'power3.out',
+              overwrite: 'auto',
+              clearProps: 'transform,zIndex',
+            },
+          );
+        }
       }
-      const nextTop = el.offsetTop;
-      const deltaY = prevTop - nextTop;
-      if (Math.abs(deltaY) > 1) {
+    }, rootRef);
+
+    return () => {
+      for (const el of animatedEls) {
         gsap.killTweensOf(el);
-        gsap.fromTo(
-          el,
-          {
-            y: deltaY,
-            scale: deltaY > 0 ? 1.05 : 0.97,
-            zIndex: deltaY > 0 ? 25 : 5,
-          },
-          {
-            y: 0,
-            scale: 1,
-            duration: 0.72,
-            ease: 'power3.out',
-            clearProps: 'transform,zIndex',
-          },
-        );
       }
-    }
-  }, [useNewOrder, orderedPlayers, reveal]);
+      ctx.revert();
+    };
+  }, [useNewOrder, revealKey]);
 
   if (!question) {
     return null;
@@ -387,42 +415,43 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
                     : '';
 
             return (
-              <div
-                key={style.key}
-                className={`buzz-choice-bar buzz-bevel-card relative flex min-h-0 flex-1 items-center gap-4 overflow-hidden rounded-2xl border-4 border-buzz-navy px-6 py-3 shadow-cartoon transition-[transform,opacity] duration-300 ${style.bg} ${style.text} ${stateClass}`}
-              >
-                {/* Calque doré GPU-only (opacity) sur la bonne réponse en REVEAL */}
-                {isCorrect && (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 rounded-xl border-4 border-yellow-200"
-                  />
-                )}
+              <div key={style.key} className="buzz-choice-bar flex min-h-0 flex-1">
+                <div
+                  className={`buzz-bevel-card relative flex h-full w-full items-center gap-4 overflow-hidden rounded-2xl border-4 border-buzz-navy px-6 py-3 shadow-cartoon transition-[transform,opacity] duration-300 ${style.bg} ${style.text} ${stateClass}`}
+                >
+                  {/* Calque doré GPU-only (opacity) sur la bonne réponse en REVEAL */}
+                  {isCorrect && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-xl border-4 border-yellow-200"
+                    />
+                  )}
 
-                <span className="flex-1 text-pretty text-2xl font-black leading-tight lg:text-3xl">
-                  {phase === 'QUESTION_READING' ? '• • •' : formatFrenchTypography(choice)}
-                </span>
+                  <span className="flex-1 text-pretty text-2xl font-black leading-tight lg:text-3xl">
+                    {phase === 'QUESTION_READING' ? '• • •' : formatFrenchTypography(choice)}
+                  </span>
 
-                {isReveal && (
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <span className="rounded-xl bg-buzz-navy px-3.5 py-1 text-base font-black text-white tabular-nums">
-                      {isCorrect ? '✓ ' : ''}
-                      {voteCount} vote{voteCount > 1 ? 's' : ''}
-                    </span>
-                    {voters.length > 0 && (
-                      <div className="flex items-center gap-1">
-                        {voters.map((voter) => (
-                          <span
-                            key={voter.playerId}
-                            title={voter.name}
-                            className="h-4 w-4 rounded-full border-2 border-buzz-navy"
-                            style={{ backgroundColor: voter.podiumColor }}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
+                  {isReveal && (
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span className="rounded-xl bg-buzz-navy px-3.5 py-1 text-base font-black text-white tabular-nums">
+                        {isCorrect ? '✓ ' : ''}
+                        {voteCount} vote{voteCount > 1 ? 's' : ''}
+                      </span>
+                      {voters.length > 0 && (
+                        <div className="flex items-center gap-1">
+                          {voters.map((voter) => (
+                            <span
+                              key={voter.playerId}
+                              title={voter.name}
+                              className="h-4 w-4 rounded-full border-2 border-buzz-navy"
+                              style={{ backgroundColor: voter.podiumColor }}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             );
           })}

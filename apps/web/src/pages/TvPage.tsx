@@ -4,7 +4,6 @@ import {
   type GamePresetDescriptor,
   type NetworkInfo,
 } from '@buzz/shared';
-import gsap from 'gsap';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BuzzStudioBackdrop, type StudioMood } from '../components/BuzzStudioBackdrop';
 import { CharacterAvatar } from '../components/CharacterAvatar';
@@ -74,7 +73,6 @@ function FpsDiagnosticBadge() {
 
 export function TvPage() {
   const connection = useSocketConnection('tv');
-  const stageRef = useRef<HTMLDivElement | null>(null);
   const [networkInfo, setNetworkInfo] = useState<NetworkInfo | null>(null);
   const [muted, setMuted] = useState(() => audioEngine.isMuted());
   const [audioUnlocked, setAudioUnlocked] = useState(() => audioEngine.isAudioUnlocked());
@@ -178,24 +176,6 @@ export function TvPage() {
       active = false;
     };
   }, []);
-
-  // GSAP stage entrance (GPU-only transform + opacity)
-  useEffect(() => {
-    if (!stageRef.current) {
-      return;
-    }
-    const ctx = gsap.context(() => {
-      gsap.from('.tv-phase-card', {
-        scale: 0.96,
-        y: 16,
-        opacity: 0,
-        duration: 0.34,
-        ease: 'power2.out',
-        clearProps: 'transform,opacity',
-      });
-    }, stageRef);
-    return () => ctx.revert();
-  }, [phaseGroup, snapshot?.currentQuestion?.id]);
 
   // SFX de transition de phase & célébration podium via TvFxCanvas (zéro DOM confetti)
   useEffect(() => {
@@ -519,10 +499,7 @@ export function TvPage() {
     players.length >= (snapshot.config.soloTestMode ? 1 : 2);
 
   return (
-    <div
-      ref={stageRef}
-      className="relative flex h-screen w-screen flex-col overflow-hidden bg-buzz-navy text-white"
-    >
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-buzz-navy text-white">
       {/* Décor studio 2.5D GPU-only (0 filter: blur) */}
       <BuzzStudioBackdrop mood={studioMood} />
 
@@ -616,6 +593,7 @@ export function TvPage() {
       <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-6 md:px-14 xl:px-16">
         {phase === 'HOME_MENU' && snapshot && (
           <ConsoleHomeView
+            key="home-menu"
             snapshot={snapshot}
             networkInfo={networkInfo}
             onSelectView={(view, focusIndex) => connection.selectMenuView({ view, focusIndex })}
@@ -646,7 +624,10 @@ export function TvPage() {
 
             if (lobbyStep === 'SELECT_PRESET') {
               return (
-                <div className="tv-phase-card buzz-panel-surface flex w-full max-w-4xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon">
+                <div
+                  key="lobby-preset"
+                  className="tv-phase-card buzz-panel-surface flex w-full max-w-4xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
+                >
                   <h1 className="cartoon-outline text-center text-5xl font-black text-white lg:text-6xl">
                     Type de <span className="text-buzz-yellow">partie</span>
                   </h1>
@@ -690,7 +671,10 @@ export function TvPage() {
             );
 
             return (
-              <div className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col gap-6 rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon">
+              <div
+                key="lobby-seating"
+                className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col gap-6 rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <h1 className="cartoon-outline text-5xl font-black text-white lg:text-6xl">
@@ -737,7 +721,7 @@ export function TvPage() {
                   onClick={connection.startGame}
                   className={`buzz-bevel-card w-full rounded-2xl border-4 border-buzz-navy px-6 py-5 text-center text-3xl font-black uppercase shadow-cartoon transition-transform duration-150 ${
                     canStartFromTv
-                      ? 'scale-[1.02] border-white bg-buzz-green text-buzz-navy hover:scale-[1.03]'
+                      ? 'scale-[1.02] border-white bg-buzz-green text-buzz-navy'
                       : 'cursor-not-allowed bg-white/15 text-white/55'
                   }`}
                 >
@@ -748,7 +732,10 @@ export function TvPage() {
           })()}
 
         {phase === 'ROUND_INTRO' && snapshot?.currentRound && (
-          <div className="tv-phase-card buzz-bevel-card flex items-center gap-10 rounded-3xl border-4 border-buzz-navy bg-gradient-to-br from-buzz-violet to-indigo-950 px-14 py-10 text-left shadow-cartoon">
+          <div
+            key={`round-intro-${snapshot.roundIndex}`}
+            className="tv-phase-card buzz-bevel-card flex items-center gap-10 rounded-3xl border-4 border-buzz-navy bg-gradient-to-br from-buzz-violet to-indigo-950 px-14 py-10 text-left shadow-cartoon"
+          >
             <RickHost mood="celebrate" size={185} showPortal showDesk={false} />
             <div className="flex flex-col items-start">
               <span
@@ -782,7 +769,10 @@ export function TvPage() {
         )}
 
         {phase === 'THEME_SELECT' && snapshot?.themeSelection && (
-          <div className="tv-phase-card flex w-full max-w-[92rem] flex-col gap-6">
+          <div
+            key={`theme-select-${snapshot.roundIndex}`}
+            className="tv-phase-card flex w-full max-w-[92rem] flex-col gap-6"
+          >
             <div className="buzz-panel-surface flex items-center justify-center gap-6 rounded-3xl border-4 border-buzz-navy px-8 py-5 shadow-cartoon">
               <CharacterAvatar
                 avatarId={snapshot.themeSelection.chooserAvatarId}
@@ -840,7 +830,10 @@ export function TvPage() {
         })()}
 
         {phase === 'SCOREBOARD' && (
-          <div className="tv-phase-card buzz-panel-surface w-full max-w-5xl rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon">
+          <div
+            key={`scoreboard-${snapshot?.roundIndex ?? 0}`}
+            className="tv-phase-card buzz-panel-surface w-full max-w-5xl rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
+          >
             <h2 className="cartoon-outline text-center text-5xl font-black text-buzz-yellow">
               Classement intermédiaire
             </h2>
@@ -878,7 +871,10 @@ export function TvPage() {
         )}
 
         {phase === 'PODIUM_FINAL' && (
-          <div className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col items-center gap-5 rounded-3xl border-4 border-buzz-navy p-7 shadow-cartoon">
+          <div
+            key="podium-final"
+            className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col items-center gap-5 rounded-3xl border-4 border-buzz-navy p-7 shadow-cartoon"
+          >
             <div className="flex items-center justify-center gap-6">
               <RickHost mood="celebrate" size={118} showPortal showDesk={false} />
               <h1 className="cartoon-outline text-center text-6xl font-black text-buzz-yellow">

@@ -7,7 +7,7 @@ import {
   type PlayerInGame,
 } from '@buzz/shared';
 import gsap from 'gsap';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { audioEngine } from '../lib/audio';
 import { tvFx } from '../lib/fxCanvas';
 import { BuzzCountdownTimer } from './BuzzCountdownTimer';
@@ -186,9 +186,9 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
     audioEngine.playTowerEliminated();
   }, [sprint, players]);
 
-  // Entrée échelonnée des choix à chaque question
+  // Entrée échelonnée des choix à chaque question (useLayoutEffect = 0 flash pré-peinture)
   const questionId = question?.id ?? null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!questionId || !rootRef.current) {
       return;
     }
@@ -202,6 +202,7 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
           duration: 0.3,
           stagger: 0.045,
           ease: 'power2.out',
+          overwrite: 'auto',
           clearProps: 'transform,opacity',
         },
       );
@@ -442,38 +443,39 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
                       : '';
 
               return (
-                <div
-                  key={style.key}
-                  className={`buzz-choice-bar buzz-bevel-card relative flex min-h-0 flex-1 items-center gap-3 overflow-hidden rounded-2xl border-4 border-buzz-navy px-5 py-2.5 shadow-cartoon transition-[transform,opacity] duration-300 ${style.bg} ${style.text} ${stateClass}`}
-                >
-                  {isCorrect && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-xl border-4 border-yellow-200"
-                    />
-                  )}
-                  <span className="flex-1 text-pretty text-xl font-black leading-tight lg:text-2xl">
-                    {phase === 'QUESTION_READING' ? '• • •' : formatFrenchTypography(choice)}
-                  </span>
-                  {isReveal && (
-                    <div className="flex shrink-0 flex-col items-end gap-0.5">
-                      <span className="rounded-lg bg-buzz-navy px-2.5 py-0.5 text-sm font-black text-white tabular-nums">
-                        {isCorrect ? '✓ ' : ''}
-                        {voteCount}
-                      </span>
-                      {voters.length > 0 && (
-                        <div className="flex items-center gap-1">
-                          {voters.map((voter) => (
-                            <span
-                              key={voter.playerId}
-                              className="h-3.5 w-3.5 rounded-full border-2 border-buzz-navy"
-                              style={{ backgroundColor: voter.podiumColor }}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                <div key={style.key} className="buzz-choice-bar flex min-h-0 flex-1">
+                  <div
+                    className={`buzz-bevel-card relative flex h-full w-full items-center gap-3 overflow-hidden rounded-2xl border-4 border-buzz-navy px-5 py-2.5 shadow-cartoon transition-[transform,opacity] duration-300 ${style.bg} ${style.text} ${stateClass}`}
+                  >
+                    {isCorrect && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 rounded-xl border-4 border-yellow-200"
+                      />
+                    )}
+                    <span className="flex-1 text-pretty text-xl font-black leading-tight lg:text-2xl">
+                      {phase === 'QUESTION_READING' ? '• • •' : formatFrenchTypography(choice)}
+                    </span>
+                    {isReveal && (
+                      <div className="flex shrink-0 flex-col items-end gap-0.5">
+                        <span className="rounded-lg bg-buzz-navy px-2.5 py-0.5 text-sm font-black text-white tabular-nums">
+                          {isCorrect ? '✓ ' : ''}
+                          {voteCount}
+                        </span>
+                        {voters.length > 0 && (
+                          <div className="flex items-center gap-1">
+                            {voters.map((voter) => (
+                              <span
+                                key={voter.playerId}
+                                className="h-3.5 w-3.5 rounded-full border-2 border-buzz-navy"
+                                style={{ backgroundColor: voter.podiumColor }}
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })}

@@ -131,7 +131,11 @@ export function ConsoleHomeView({
                 key={item.id}
                 type="button"
                 onClick={() => handleItemClick(item.id)}
-                onMouseEnter={() => onSelectView('HOME', idx)}
+                onMouseEnter={() => {
+                  if (!focused) {
+                    onSelectView('HOME', idx);
+                  }
+                }}
                 className={`buzz-bevel-card relative flex w-full items-center gap-4 rounded-2xl border-4 border-buzz-navy px-7 py-4.5 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
                   focused
                     ? `${item.color} scale-[1.03] border-white`
@@ -260,7 +264,11 @@ export function ConsoleHomeView({
             return (
               <div
                 key={row.label}
-                onMouseEnter={() => onSelectView('SETTINGS', idx)}
+                onMouseEnter={() => {
+                  if (!focused) {
+                    onSelectView('SETTINGS', idx);
+                  }
+                }}
                 className={`flex items-center justify-between gap-6 rounded-2xl border-2 border-l-8 px-6 py-3.5 transition-transform duration-150 ${row.accent} ${
                   focused
                     ? 'scale-[1.01] border-buzz-yellow bg-buzz-yellow/15'
@@ -448,7 +456,11 @@ export function ConsoleHomeView({
             return (
               <div
                 key={profile.id}
-                onMouseEnter={() => onSelectView('FAMILY', globalIdx)}
+                onMouseEnter={() => {
+                  if (!focused) {
+                    onSelectView('FAMILY', globalIdx);
+                  }
+                }}
                 className={`flex items-center gap-4 rounded-2xl border-2 border-l-8 px-4 py-3 transition-transform duration-150 ${accentClass} ${
                   focused
                     ? 'scale-[1.01] border-buzz-yellow bg-buzz-yellow/15'
