@@ -8,6 +8,14 @@ set -euo pipefail
 URL="${1:-${BUZZ_TV_URL:-http://192.168.1.78:3001/tv}}"
 HEALTH_URL="$(printf '%s' "$URL" | sed -E 's#^(https?://[^/]+).*#\1/api/health#')"
 
+# Appliquer le 1920x1080 @ 60 Hz avant le lancement de Chrome (éviter les artefacts 120 Hz)
+if command -v xrandr >/dev/null 2>&1; then
+  sleep 2
+  for o in HDMI-A-0 HDMI-A-1 HDMI-1; do
+    xrandr --output "$o" --mode 1920x1080 --rate 60.00 2>/dev/null && break
+  done
+fi
+
 # Désactiver la veille écran / DPMS X11
 if command -v xset >/dev/null 2>&1; then
   xset s off || true
@@ -15,14 +23,20 @@ if command -v xset >/dev/null 2>&1; then
   xset s noblank || true
 fi
 
-# Masquer automatiquement le curseur de la souris si unclutter est installé
+# Masquer automatiquement le curseur de la souris (unclutter / unclutter-xfixes, sinon xdotool)
 if command -v unclutter >/dev/null 2>&1; then
-  unclutter -idle 1 -root >/dev/null 2>&1 &
+  if unclutter --help 2>&1 | grep -q -- '--timeout'; then
+    unclutter --timeout 1 --start-hidden >/dev/null 2>&1 &
+  else
+    unclutter -idle 1 -root >/dev/null 2>&1 &
+  fi
+elif command -v xdotool >/dev/null 2>&1; then
+  xdotool mousemove 9999 9999 >/dev/null 2>&1 || true
 fi
 
-# Attendre que le Wi-Fi et le serveur Buzz Family soient prêts (max 30 s)
+# Attendre que le Wi-Fi et le serveur Buzz Family soient prêts (max 45 s)
 if command -v curl >/dev/null 2>&1; then
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 45); do
     if curl -fsS --max-time 2 "$HEALTH_URL" >/dev/null 2>&1 || curl -fsS --max-time 2 "$URL" >/dev/null 2>&1; then
       break
     fi
@@ -49,10 +63,8 @@ exec "$CHROME_BIN" \
   --autoplay-policy=no-user-gesture-required \
   --ignore-gpu-blocklist \
   --enable-gpu-rasterization \
-  --enable-accelerated-2d-canvas \
   --use-gl=angle \
-  --use-angle=gl-egl \
-  --force-device-scale-factor=1 \
+  --use-angle=gl \
   --noerrdialogs \
   --disable-infobars \
   --no-first-run \
