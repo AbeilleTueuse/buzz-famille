@@ -66,7 +66,7 @@ Des scripts prêts à l'emploi sont fournis dans `scripts/ps4/` :
 # Sur la PS4 Linux (une seule fois) :
 ./scripts/ps4/install-ps4-kiosk.sh http://192.168.1.78:3001/tv
 ```
-Le lanceur `~/start-buzz-tv.sh` désactive la veille X11, attend que `/api/health` réponde, masque le curseur (`unclutter` si installé), débloque l'autoplay audio et active l'accélération GPU Mesa (`--ignore-gpu-blocklist`, `--enable-gpu-rasterization`, `--enable-accelerated-2d-canvas`, `--use-angle=gl-egl`, `--force-device-scale-factor=1`). Active aussi `#ignore-gpu-blocklist`, `#enable-gpu-rasterization` et `#canvas-oop-rasterization` dans `chrome://flags`, puis vérifie `chrome://gpu`.
+Le lanceur `~/start-buzz-tv.sh` force le `1920x1080 @ 60 Hz` sur la sortie HDMI (`HDMI-A-0`, `HDMI-A-1` ou `HDMI-1`), désactive la veille X11, masque le curseur (`unclutter`, sinon `xdotool`), attend que `/api/health` réponde (max 45 s), débloque l'autoplay audio et active l'accélération GPU Mesa validée à 60 FPS sur PS4 Fedora 38 (`--ignore-gpu-blocklist`, `--enable-gpu-rasterization`, `--use-gl=angle`, `--use-angle=gl`). Vérifie ensuite `chrome://gpu` pour confirmer que le rendu utilise bien le GPU AMD Liverpool (et non `llvmpipe`).
 
 ---
 
