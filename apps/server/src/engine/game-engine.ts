@@ -55,6 +55,7 @@ import {
 import { getAppSettings, updateAppSettings } from '../db/settings.js';
 import type { RoundRegistry } from '../rounds/registry.js';
 import type { RoundRuntimeContext } from '../rounds/types.js';
+import { buildHostReaction } from './host-reactions.js';
 
 export interface GameEngineTimings {
   roundIntroMs: number;
@@ -82,7 +83,7 @@ const DEFAULT_TIMINGS: GameEngineTimings = {
   readingMsPerChar: 42,
   audioEndMicroPauseMs: 400,
   ttsSafetyBufferMs: 3000,
-  revealMs: 4200,
+  revealMs: 4800,
   scoreboardMs: 4800,
   allAnsweredDelayMs: 450,
   qrDisconnectGraceMs: 3000,
@@ -122,6 +123,8 @@ interface InternalPlayerState {
   podiumColor: string;
   connected: boolean;
   score: number;
+  previousScore: number;
+  previousRank: number;
   streak: number;
   maxStreak: number;
   lastPointsDelta: number;
@@ -137,6 +140,7 @@ interface InternalPlayerState {
 interface PendingAnswer {
   choiceIndex: number;
   responseTimeMs: number;
+  order: number;
 }
 
 export class GameEngineError extends Error {
@@ -202,7 +206,10 @@ export class GameEngine {
   private askedQuestionIds: string[] = [];
   private roundEventsLog: CompletedRoundEventRecord[] = [];
   private pendingAnswers = new Map<string, PendingAnswer>();
+  private answerOrderCounter = 0;
   private currentReveal: QuestionReveal | null = null;
+  private questionsSinceLastFahh = 99;
+  private reactionSeed = 0;
   private awards: GameAward[] = [];
   private themeSelection: ThemeSelection | null = null;
   private currentRoundTheme: string | null = null;
@@ -663,7 +670,10 @@ export class GameEngine {
     this.askedQuestionIds = [];
     this.roundEventsLog = [];
     this.pendingAnswers.clear();
+    this.answerOrderCounter = 0;
     this.currentReveal = null;
+    this.questionsSinceLastFahh = 99;
+    this.reactionSeed = 0;
     this.awards = [];
     this.themeSelection = null;
     this.currentRoundTheme = null;
@@ -1318,6 +1328,8 @@ export class GameEngine {
       podiumColor,
       connected: true,
       score: 0,
+      previousScore: 0,
+      previousRank: 1,
       streak: 0,
       maxStreak: 0,
       lastPointsDelta: 0,
@@ -1567,7 +1579,10 @@ export class GameEngine {
     this.askedQuestionIds = [];
     this.roundEventsLog = [];
     this.pendingAnswers.clear();
+    this.answerOrderCounter = 0;
     this.currentReveal = null;
+    this.questionsSinceLastFahh = 99;
+    this.reactionSeed = 0;
     this.awards = [];
     this.themeSelection = null;
     this.currentRoundTheme = null;
@@ -1580,6 +1595,8 @@ export class GameEngine {
 
     for (const player of this.playersById.values()) {
       player.score = 0;
+      player.previousScore = 0;
+      player.previousRank = 1;
       player.streak = 0;
       player.maxStreak = 0;
       player.lastPointsDelta = 0;
@@ -1788,8 +1805,12 @@ export class GameEngine {
     this.phase = 'QUESTION_READING';
     this.audioEndedQuestionId = null;
     this.pendingAnswers.clear();
+    this.answerOrderCounter = 0;
     this.currentReveal = null;
+    const preQuestionRanks = this.computeRanksMap();
     for (const player of this.playersById.values()) {
+      player.previousScore = player.score;
+      player.previousRank = preQuestionRanks.get(player.playerId) ?? 1;
       player.lastPointsDelta = 0;
       player.lastResult = 'none';
     }
@@ -1846,7 +1867,12 @@ export class GameEngine {
     }
 
     const responseTimeMs = Math.max(0, Date.now() - this.phaseStartedAt);
-    this.pendingAnswers.set(playerId, { choiceIndex, responseTimeMs });
+    this.answerOrderCounter += 1;
+    this.pendingAnswers.set(playerId, {
+      choiceIndex,
+      responseTimeMs,
+      order: this.answerOrderCounter,
+    });
     this.onStateChange();
 
     const activePlayers = Array.from(this.playersById.values()).filter((p) => p.connected);
@@ -1881,12 +1907,51 @@ export class GameEngine {
     const choiceCounts: [number, number, number, number] = [0, 0, 0, 0];
     const playerResults: PlayerAnswerSummary[] = [];
     const nowIso = new Date().toISOString();
+    const sortedPlayers = this.getSortedPlayersBySeat();
+
+    // Snapshot des scores/rangs avant l'attribution des points de cette question
+    const prevRanks = this.computeRanksMap();
+    const prevLeaderCandidate = [...sortedPlayers]
+      .filter((p) => p.score > 0)
+      .sort((a, b) => (prevRanks.get(a.playerId) ?? 99) - (prevRanks.get(b.playerId) ?? 99) || a.seatIndex - b.seatIndex)[0];
+    const prevLeaderId = prevLeaderCandidate?.playerId ?? null;
+
+    const prevStreaks = new Map<string, number>();
+    for (const player of sortedPlayers) {
+      player.previousScore = player.score;
+      player.previousRank = prevRanks.get(player.playerId) ?? 1;
+      prevStreaks.set(player.playerId, player.streak);
+    }
+
+    // Classement de vitesse parmi les bonnes réponses (générique pour toutes les manches)
+    const correctEntries = sortedPlayers
+      .map((player) => {
+        const pending = this.pendingAnswers.get(player.playerId);
+        const isCorrect = pending !== undefined && pending.choiceIndex === question.correctIndex;
+        return isCorrect && pending ? { player, pending } : null;
+      })
+      .filter((entry): entry is { player: InternalPlayerState; pending: PendingAnswer } => entry !== null)
+      .sort(
+        (a, b) =>
+          a.pending.responseTimeMs - b.pending.responseTimeMs ||
+          a.pending.order - b.pending.order ||
+          a.player.seatIndex - b.player.seatIndex,
+      );
+
+    const correctSpeedRankByPlayerId = new Map<string, number>();
+    correctEntries.forEach((entry, idx) => {
+      correctSpeedRankByPlayerId.set(entry.player.playerId, idx + 1);
+    });
+    const totalCorrectCount = correctEntries.length;
+    const fastestCorrectEntry = correctEntries[0] ?? null;
+
     const context = this.buildRuntimeContext();
 
-    for (const player of this.getSortedPlayersBySeat()) {
+    for (const player of sortedPlayers) {
       const pending = this.pendingAnswers.get(player.playerId);
       const isCorrect = pending !== undefined && pending.choiceIndex === question.correctIndex;
       const responseTimeMs = pending?.responseTimeMs ?? null;
+      const speedRank = isCorrect ? (correctSpeedRankByPlayerId.get(player.playerId) ?? null) : null;
 
       if (pending) {
         choiceCounts[pending.choiceIndex as 0 | 1 | 2 | 3] += 1;
@@ -1899,6 +1964,9 @@ export class GameEngine {
         timeLimitMs,
         currentStreak: player.streak,
         isCorrect,
+        correctSpeedRank: speedRank,
+        totalCorrectCount,
+        answerOrder: pending?.order ?? null,
       });
 
       player.score += outcome.pointsDelta;
@@ -1926,6 +1994,12 @@ export class GameEngine {
         pointsEarned: outcome.pointsDelta,
         streakBonus: outcome.streakBonus,
         newStreak: outcome.newStreak,
+        previousScore: player.previousScore,
+        score: player.score,
+        previousRank: player.previousRank,
+        rank: player.previousRank,
+        rankDelta: 0,
+        speedRank,
       });
 
       this.roundEventsLog.push({
@@ -1940,9 +2014,67 @@ export class GameEngine {
         payload: {
           choiceIndex: pending?.choiceIndex ?? null,
           streakBonus: outcome.streakBonus,
+          speedRank,
         },
         createdAt: nowIso,
       });
+    }
+
+    const nextRanks = this.computeRanksMap();
+    for (const result of playerResults) {
+      const nextRank = nextRanks.get(result.playerId) ?? result.previousRank;
+      result.rank = nextRank;
+      result.rankDelta = result.previousRank - nextRank;
+    }
+
+    const nextLeaderCandidate = [...sortedPlayers]
+      .filter((p) => p.score > 0)
+      .sort((a, b) => (nextRanks.get(a.playerId) ?? 99) - (nextRanks.get(b.playerId) ?? 99) || a.seatIndex - b.seatIndex)[0];
+    const newLeaderId = nextLeaderCandidate?.playerId ?? null;
+    const isNewLeader = newLeaderId !== null && newLeaderId !== prevLeaderId;
+
+    const topScorerResult = [...playerResults]
+      .filter((r) => r.pointsEarned > 0)
+      .sort(
+        (a, b) =>
+          b.pointsEarned - a.pointsEarned ||
+          (a.responseTimeMs ?? Number.MAX_SAFE_INTEGER) -
+            (b.responseTimeMs ?? Number.MAX_SAFE_INTEGER),
+      )[0];
+    const questionWinnerId = topScorerResult?.playerId ?? fastestCorrectEntry?.player.playerId ?? null;
+
+    const brokenStreakPlayer = sortedPlayers
+      .filter((p) => p.lastResult === 'wrong' && (prevStreaks.get(p.playerId) ?? 0) >= 3)
+      .sort((a, b) => (prevStreaks.get(b.playerId) ?? 0) - (prevStreaks.get(a.playerId) ?? 0))[0];
+
+    const hostReaction = buildHostReaction({
+      totalPlayers: sortedPlayers.length,
+      correctCount: totalCorrectCount,
+      isNewLeader,
+      newLeaderId,
+      newLeaderName: nextLeaderCandidate?.name ?? null,
+      fastestCorrectPlayer: fastestCorrectEntry
+        ? {
+            playerId: fastestCorrectEntry.player.playerId,
+            name: fastestCorrectEntry.player.name,
+            responseTimeMs: fastestCorrectEntry.pending.responseTimeMs,
+          }
+        : null,
+      brokenStreakPlayer: brokenStreakPlayer
+        ? {
+            playerId: brokenStreakPlayer.playerId,
+            name: brokenStreakPlayer.name,
+            previousStreak: prevStreaks.get(brokenStreakPlayer.playerId) ?? 0,
+          }
+        : null,
+      questionsSinceLastFahh: this.questionsSinceLastFahh,
+      seed: this.reactionSeed++,
+    });
+
+    if (hostReaction.stinger === 'fahh') {
+      this.questionsSinceLastFahh = 0;
+    } else {
+      this.questionsSinceLastFahh += 1;
     }
 
     plugin.onReveal?.(context);
@@ -1952,6 +2084,11 @@ export class GameEngine {
       correctIndex: question.correctIndex,
       choiceCounts,
       playerResults,
+      isNewLeader,
+      newLeaderId,
+      questionWinnerId,
+      fastestCorrectPlayerId: fastestCorrectEntry?.player.playerId ?? null,
+      hostReaction,
     };
 
     this.phase = 'REVEAL';
@@ -2229,7 +2366,10 @@ export class GameEngine {
     this.askedQuestionIds = [];
     this.roundEventsLog = [];
     this.pendingAnswers.clear();
+    this.answerOrderCounter = 0;
     this.currentReveal = null;
+    this.questionsSinceLastFahh = 99;
+    this.reactionSeed = 0;
     this.awards = [];
     this.themeSelection = null;
     this.currentRoundTheme = null;
@@ -2341,16 +2481,19 @@ export class GameEngine {
         seatIndex: player.seatIndex,
         podiumColor: player.podiumColor,
         score: player.score,
+        previousScore: player.previousScore,
         connected: player.connected,
         isHost,
         streak: player.streak,
         maxStreak: player.maxStreak,
         hasAnswered: this.pendingAnswers.has(player.playerId),
+        answerOrder: this.pendingAnswers.get(player.playerId)?.order ?? null,
         lastPointsDelta: player.lastPointsDelta,
         correctCount: player.correctCount,
         totalAnswered: player.totalAnswered,
         avgResponseTimeMs,
         rank,
+        previousRank: player.previousRank,
         pose: this.resolvePoseForPlayer(player),
         activeEffects: this.resolveEffectsForPlayer(player, rank),
       };

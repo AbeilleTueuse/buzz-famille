@@ -123,6 +123,18 @@ describe('Production static web serving (serveWebDist)', () => {
     const jsRes = await ctx.app.inject({ method: 'GET', url: '/static/bundle.js' });
     expect(jsRes.statusCode).toBe(200);
     expect(jsRes.body).toContain('console.log("ok")');
+    expect(jsRes.headers['cache-control']).toContain('immutable');
+
+    const manifestRes = await ctx.app.inject({ method: 'GET', url: '/api/assets-manifest' });
+    expect(manifestRes.statusCode).toBe(200);
+    const manifestBody = manifestRes.json() as {
+      characters: string[];
+      host: string[];
+      sfx: string[];
+    };
+    expect(Array.isArray(manifestBody.characters)).toBe(true);
+    expect(Array.isArray(manifestBody.host)).toBe(true);
+    expect(Array.isArray(manifestBody.sfx)).toBe(true);
 
     for (const route of ['/', '/tv', '/play', '/admin']) {
       const pageRes = await ctx.app.inject({ method: 'GET', url: route });

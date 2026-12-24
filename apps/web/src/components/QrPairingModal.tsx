@@ -11,8 +11,8 @@ export function QrPairingModal({ networkInfo, controllers }: QrPairingModalProps
   const identifyingCount = controllers.length - readyControllers.length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-6 backdrop-blur-md">
-      <div className="relative flex w-full max-w-4xl flex-col items-center gap-6 rounded-3xl border-4 border-buzz-yellow bg-buzz-surface/95 p-8 text-center shadow-cartoon sm:p-10">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050A18]/92 p-6">
+      <div className="buzz-panel-surface relative flex w-full max-w-4xl flex-col items-center gap-6 rounded-3xl border-4 border-buzz-yellow p-8 text-center shadow-cartoon sm:p-10">
         <h2 className="cartoon-outline text-4xl font-black text-white sm:text-5xl lg:text-6xl">
           Connectez vos <span className="text-buzz-yellow">téléphones</span>
         </h2>

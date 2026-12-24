@@ -11,6 +11,7 @@ import {
 import { useEffect, useState } from 'react';
 import { CharacterAvatar } from './CharacterAvatar';
 import { FamilyStatsPanel } from './FamilyStatsPanel';
+import { RickHost } from './RickHost';
 
 interface ConsoleHomeViewProps {
   snapshot: GameStateSnapshot;
@@ -24,11 +25,51 @@ interface ConsoleHomeViewProps {
 }
 
 const HOME_ITEMS_META = [
-  { id: 'play', label: 'JOUER', desc: 'Choisir une partie et lancer', color: 'bg-buzz-green text-buzz-navy' },
-  { id: 'family', label: 'LA FAMILLE', desc: 'Profils et statistiques', color: 'bg-buzz-cyan text-buzz-navy' },
-  { id: 'trophies', label: 'STATISTIQUES', desc: 'Classement et records', color: 'bg-buzz-yellow text-buzz-navy' },
-  { id: 'pair', label: 'APPAIRER', desc: 'Ouvrir le QR Code', color: 'bg-buzz-violet text-white' },
-  { id: 'settings', label: 'PARAMÈTRES', desc: 'QR Code et audio', color: 'bg-buzz-coral text-white' },
+  {
+    id: 'play',
+    label: 'JOUER',
+    desc: 'Choisir une partie et lancer',
+    color: 'bg-buzz-green text-buzz-navy',
+    accentBorder: 'border-l-buzz-green',
+  },
+  {
+    id: 'family',
+    label: 'LA FAMILLE',
+    desc: 'Profils et statistiques',
+    color: 'bg-buzz-cyan text-buzz-navy',
+    accentBorder: 'border-l-buzz-cyan',
+  },
+  {
+    id: 'trophies',
+    label: 'STATISTIQUES',
+    desc: 'Classement et records',
+    color: 'bg-buzz-yellow text-buzz-navy',
+    accentBorder: 'border-l-buzz-yellow',
+  },
+  {
+    id: 'pair',
+    label: 'APPAIRER',
+    desc: 'Ouvrir le QR Code',
+    color: 'bg-buzz-violet text-white',
+    accentBorder: 'border-l-buzz-violet',
+  },
+  {
+    id: 'settings',
+    label: 'PARAMÈTRES',
+    desc: 'QR Code et audio',
+    color: 'bg-buzz-coral text-white',
+    accentBorder: 'border-l-buzz-coral',
+  },
+] as const;
+
+const FAMILY_PAGE_SIZE = 6;
+const PROFILE_ACCENTS = [
+  'border-l-buzz-cyan',
+  'border-l-buzz-yellow',
+  'border-l-buzz-green',
+  'border-l-buzz-coral',
+  'border-l-buzz-violet',
+  'border-l-pink-400',
 ] as const;
 
 export function ConsoleHomeView({
@@ -80,9 +121,9 @@ export function ConsoleHomeView({
 
   if (menuState.activeView === 'HOME') {
     return (
-      <div className="tv-phase-card grid w-full max-w-[92rem] items-center gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-        {/* Menu principal 5 entrées */}
-        <div className="space-y-4">
+      <div className="tv-phase-card grid w-full max-w-[96rem] items-center gap-8 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)]">
+        {/* Menu principal paginé 5 entrées à alternance de couleurs (0 scroll, GPU-only) */}
+        <div className="space-y-3.5" style={{ contain: 'layout paint' }}>
           {HOME_ITEMS_META.map((item, idx) => {
             const focused = menuState.focusIndex === idx;
             return (
@@ -91,64 +132,81 @@ export function ConsoleHomeView({
                 type="button"
                 onClick={() => handleItemClick(item.id)}
                 onMouseEnter={() => onSelectView('HOME', idx)}
-                className={`relative flex w-full items-center gap-4 rounded-2xl border-4 border-buzz-navy px-7 py-5 text-left shadow-cartoon transition-all ${
+                className={`buzz-bevel-card relative flex w-full items-center gap-4 rounded-2xl border-4 border-buzz-navy px-7 py-4.5 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
                   focused
-                    ? `${item.color} scale-[1.03] ring-4 ring-white`
-                    : 'bg-buzz-surface/95 text-white hover:bg-buzz-surface'
+                    ? `${item.color} scale-[1.03] border-white`
+                    : `buzz-panel-surface border-l-[12px] ${item.accentBorder} text-white opacity-95 hover:opacity-100`
                 }`}
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 py-0.5">
                   <div className="text-3xl font-black tracking-wide lg:text-4xl">{item.label}</div>
-                  <div className={`text-base font-bold lg:text-lg ${focused ? 'opacity-85' : 'text-white/70'}`}>
+                  <div className={`text-base font-bold lg:text-lg ${focused ? 'opacity-85' : 'text-white/75'}`}>
                     {formatFrenchTypography(item.desc)}
                   </div>
                 </div>
+                {focused && (
+                  <span className="text-2xl font-black" aria-hidden="true">
+                    ▶
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
 
-        {/* Mise en avant du Champion en titre */}
-        <div className="flex flex-col items-center rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-8 text-center shadow-cartoon">
-          <span className="rounded-full bg-buzz-yellow px-5 py-1.5 text-base font-black uppercase tracking-wider text-buzz-navy">
+        {/* Scène d'accueil : Rick Animateur + Champion en titre */}
+        <div className="buzz-panel-surface buzz-bevel-card flex flex-col items-center rounded-3xl border-4 border-buzz-navy px-8 pb-6 pt-7 text-center shadow-cartoon">
+          <span className="rounded-full border-2 border-buzz-navy bg-buzz-yellow px-5 py-1 text-sm font-black uppercase tracking-wider text-buzz-navy">
             {reigningChampion ? 'Champion en titre' : 'Nouveau plateau'}
           </span>
 
-          {reigningChampion ? (
-            <>
-              <div className="mt-5">
+          <div className="mt-4 flex items-end justify-center gap-5">
+            <RickHost mood="celebrate" size={142} showPortal showDesk={false} />
+
+            {reigningChampion ? (
+              <div className="flex flex-col items-center">
                 <CharacterAvatar
                   avatarId={reigningChampion.avatarId}
                   pose="happy"
                   effects={['crown']}
-                  size={180}
+                  size={132}
                 />
+                <div className="cartoon-outline mt-1 text-3xl font-black text-buzz-yellow">
+                  {reigningChampion.name}
+                </div>
+                <div className="text-sm font-bold text-buzz-cyan tabular-nums">
+                  {formatFrenchTypography(
+                    `${reigningChampion.score} pts · ${reigningChampion.wins} ${reigningChampion.wins > 1 ? 'victoires' : 'victoire'}`,
+                  )}
+                </div>
               </div>
-              <h2 className="cartoon-outline mt-3 text-5xl font-black text-buzz-yellow lg:text-6xl">
-                {reigningChampion.name}
-              </h2>
-              <p className="mt-2 text-xl font-bold text-buzz-cyan lg:text-2xl">
-                {formatFrenchTypography(
-                  `${reigningChampion.score} pts · ${reigningChampion.wins} ${reigningChampion.wins > 1 ? 'victoires' : 'victoire'}`,
-                )}
-              </p>
-            </>
-          ) : (
-            <>
-              <div className="my-6 flex flex-wrap justify-center gap-3">
+            ) : (
+              <div className="grid grid-cols-2 gap-2 pb-2">
                 {DEFAULT_CHARACTERS.slice(0, 4).map((c) => (
-                  <CharacterAvatar key={c.id} avatarId={c.id} size={88} animated={false} />
+                  <CharacterAvatar key={c.id} avatarId={c.id} size={58} animated={false} />
                 ))}
               </div>
-              <h2 className="cartoon-outline text-4xl font-black text-white lg:text-5xl">
+            )}
+          </div>
+
+          <h2 className="cartoon-outline mt-4 text-3xl font-black text-white lg:text-4xl">
+            {reigningChampion ? (
+              <>
+                Qui va détrôner <span className="text-buzz-yellow">{reigningChampion.name}</span>
+                {'\u00A0'}?
+              </>
+            ) : (
+              <>
                 Qui sera le premier <span className="text-buzz-yellow">champion</span>
                 {'\u00A0'}?
-              </h2>
-              <p className="mt-3 text-lg font-semibold text-white/75 lg:text-xl">
-                {formatFrenchTypography('Sélectionnez JOUER pour lancer votre première partie !')}
-              </p>
-            </>
-          )}
+              </>
+            )}
+          </h2>
+          <p className="mt-2 text-base font-semibold text-white/80 lg:text-lg">
+            {formatFrenchTypography(
+              'Accumul’ points · Rapid-O-Buzzer · Classique — avec Rick aux commandes !',
+            )}
+          </p>
         </div>
       </div>
     );
@@ -159,15 +217,32 @@ export function ConsoleHomeView({
       {
         label: 'Ouvrir le QR Code au lancement',
         desc: 'Si désactivé, le jeu ouvre directement le menu.',
+        accent: 'border-l-buzz-cyan',
       },
-      { label: 'Voix de l’animateur', desc: 'Volume des questions lues.' },
-      { label: 'Musique', desc: 'Volume d’ambiance du plateau.' },
-      { label: 'Bruitages', desc: 'Clics, réponses et fanfare.' },
-      { label: 'Sourdine', desc: 'Coupe tout le son.' },
+      {
+        label: 'Voix de l’animateur',
+        desc: 'Volume des questions lues.',
+        accent: 'border-l-buzz-yellow',
+      },
+      {
+        label: 'Musique',
+        desc: 'Volume d’ambiance du plateau.',
+        accent: 'border-l-buzz-green',
+      },
+      {
+        label: 'Bruitages',
+        desc: 'Buzz, réponses, fanfare et FAAAAHHHHH.',
+        accent: 'border-l-buzz-violet',
+      },
+      {
+        label: 'Sourdine',
+        desc: 'Coupe tout le son.',
+        accent: 'border-l-buzz-coral',
+      },
     ];
 
     return (
-      <div className="tv-phase-card w-full max-w-5xl rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-8 shadow-cartoon">
+      <div className="tv-phase-card buzz-panel-surface w-full max-w-5xl rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon">
         <div className="mb-5 flex items-center justify-between gap-3">
           <h2 className="cartoon-outline text-4xl font-black text-buzz-yellow lg:text-5xl">
             Paramètres
@@ -179,17 +254,17 @@ export function ConsoleHomeView({
           )}
         </div>
 
-        <div className="space-y-3.5">
+        <div className="space-y-3">
           {rows.map((row, idx) => {
             const focused = menuState.focusIndex === idx;
             return (
               <div
                 key={row.label}
                 onMouseEnter={() => onSelectView('SETTINGS', idx)}
-                className={`flex items-center justify-between gap-6 rounded-2xl border-2 px-6 py-4 transition ${
+                className={`flex items-center justify-between gap-6 rounded-2xl border-2 border-l-8 px-6 py-3.5 transition-transform duration-150 ${row.accent} ${
                   focused
-                    ? 'border-buzz-yellow bg-buzz-yellow/15 ring-2 ring-buzz-yellow/50'
-                    : 'border-white/10 bg-black/25'
+                    ? 'scale-[1.01] border-buzz-yellow bg-buzz-yellow/15'
+                    : 'border-white/10 bg-black/30'
                 }`}
               >
                 <div className="min-w-0">
@@ -207,7 +282,7 @@ export function ConsoleHomeView({
                     onClick={() =>
                       onUpdateSettings({ autoOpenQrOnLaunch: !settings.autoOpenQrOnLaunch })
                     }
-                    className={`shrink-0 rounded-xl border-2 border-buzz-navy px-6 py-2.5 text-base font-black lg:text-lg ${
+                    className={`shrink-0 rounded-xl border-2 border-buzz-navy px-6 py-2 text-base font-black lg:text-lg ${
                       settings.autoOpenQrOnLaunch
                         ? 'bg-buzz-green text-buzz-navy'
                         : 'bg-white/15 text-white'
@@ -228,7 +303,7 @@ export function ConsoleHomeView({
                       onChange={(e) => onUpdateSettings({ hostVolume: Number(e.target.value) })}
                       className="h-3 w-44 accent-buzz-cyan"
                     />
-                    <span className="w-14 text-right font-mono text-lg font-bold lg:text-xl">
+                    <span className="w-14 text-right font-mono text-lg font-bold tabular-nums lg:text-xl">
                       {Math.round(settings.hostVolume * 100)}%
                     </span>
                   </div>
@@ -245,7 +320,7 @@ export function ConsoleHomeView({
                       onChange={(e) => onUpdateSettings({ musicVolume: Number(e.target.value) })}
                       className="h-3 w-44 accent-buzz-yellow"
                     />
-                    <span className="w-14 text-right font-mono text-lg font-bold lg:text-xl">
+                    <span className="w-14 text-right font-mono text-lg font-bold tabular-nums lg:text-xl">
                       {Math.round(settings.musicVolume * 100)}%
                     </span>
                   </div>
@@ -262,7 +337,7 @@ export function ConsoleHomeView({
                       onChange={(e) => onUpdateSettings({ sfxVolume: Number(e.target.value) })}
                       className="h-3 w-44 accent-buzz-green"
                     />
-                    <span className="w-14 text-right font-mono text-lg font-bold lg:text-xl">
+                    <span className="w-14 text-right font-mono text-lg font-bold tabular-nums lg:text-xl">
                       {Math.round(settings.sfxVolume * 100)}%
                     </span>
                   </div>
@@ -272,7 +347,7 @@ export function ConsoleHomeView({
                   <button
                     type="button"
                     onClick={() => onUpdateSettings({ muted: !settings.muted })}
-                    className={`shrink-0 rounded-xl border-2 border-buzz-navy px-6 py-2.5 text-base font-black lg:text-lg ${
+                    className={`shrink-0 rounded-xl border-2 border-buzz-navy px-6 py-2 text-base font-black lg:text-lg ${
                       settings.muted
                         ? 'bg-buzz-coral text-white'
                         : 'bg-buzz-green text-buzz-navy'
@@ -286,9 +361,9 @@ export function ConsoleHomeView({
           })}
 
           {networkInfo && (
-            <div className="rounded-2xl border border-white/10 bg-black/30 px-6 py-4">
+            <div className="rounded-2xl border border-white/10 bg-black/30 px-6 py-3.5">
               <div className="text-sm font-black uppercase text-buzz-cyan">Adresse locale</div>
-              <div className="mt-1 font-mono text-xl font-bold text-buzz-yellow">
+              <div className="mt-0.5 font-mono text-xl font-bold text-buzz-yellow">
                 {networkInfo.joinUrl}
               </div>
             </div>
@@ -311,32 +386,73 @@ export function ConsoleHomeView({
       if (next) onUpdateAvatar(profile.id, next.id);
     };
 
+    const totalPages = Math.max(1, Math.ceil(profiles.length / FAMILY_PAGE_SIZE));
+    const currentPage = Math.min(totalPages - 1, Math.floor(menuState.focusIndex / FAMILY_PAGE_SIZE));
+    const startIdx = currentPage * FAMILY_PAGE_SIZE;
+    const visibleProfiles = profiles.slice(startIdx, startIdx + FAMILY_PAGE_SIZE);
+
     return (
-      <div className="tv-phase-card flex max-h-[82vh] w-full max-w-6xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-8 shadow-cartoon">
-        <div>
+      <div
+        className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
+        style={{ contain: 'layout paint' }}
+      >
+        <div className="flex items-center justify-between gap-4">
           <h2 className="cartoon-outline text-4xl font-black text-buzz-cyan lg:text-5xl">
             La Famille
           </h2>
+          {totalPages > 1 && (
+            <div className="flex items-center gap-2 text-sm font-black">
+              <button
+                type="button"
+                disabled={currentPage === 0}
+                onClick={() => onSelectView('FAMILY', Math.max(0, startIdx - FAMILY_PAGE_SIZE))}
+                className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 hover:bg-white/20 disabled:opacity-35"
+              >
+                ◀ Préc.
+              </button>
+              <span className="tabular-nums text-buzz-yellow">
+                Page {currentPage + 1}/{totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={currentPage >= totalPages - 1}
+                onClick={() =>
+                  onSelectView(
+                    'FAMILY',
+                    Math.min(profiles.length - 1, startIdx + FAMILY_PAGE_SIZE),
+                  )
+                }
+                className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 hover:bg-white/20 disabled:opacity-35"
+              >
+                Suiv. ▶
+              </button>
+            </div>
+          )}
         </div>
 
-        <div className="rounded-2xl border border-buzz-cyan/30 bg-buzz-cyan/10 px-5 py-3 text-base font-bold text-buzz-cyan">
+        <div className="rounded-2xl border border-buzz-cyan/30 bg-buzz-cyan/10 px-5 py-2.5 text-base font-bold text-buzz-cyan">
           {formatFrenchTypography('Modifie ton profil depuis ton téléphone.')}
         </div>
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 overflow-y-auto pr-1 sm:grid-cols-2">
-          {profiles.map((profile, idx) => {
-            const focused = menuState.focusIndex === idx;
+        {/* Grille paginée sans scroll lourd avec alternance de couleurs */}
+        <div key={currentPage} className="buzz-page-enter grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          {visibleProfiles.map((profile, localIdx) => {
+            const globalIdx = startIdx + localIdx;
+            const focused = menuState.focusIndex === globalIdx;
             const isConnected = activePlayerIds.has(profile.id);
             const acc =
               profile.stats.totalAnswers > 0
                 ? Math.round((profile.stats.correctAnswers / profile.stats.totalAnswers) * 100)
                 : 0;
+            const accentClass = PROFILE_ACCENTS[globalIdx % PROFILE_ACCENTS.length] ?? PROFILE_ACCENTS[0];
             return (
               <div
                 key={profile.id}
-                onMouseEnter={() => onSelectView('FAMILY', idx)}
-                className={`flex items-center gap-4 rounded-2xl border-2 px-4 py-3.5 ${
-                  focused ? 'border-buzz-yellow bg-buzz-yellow/15' : 'border-white/10 bg-black/25'
+                onMouseEnter={() => onSelectView('FAMILY', globalIdx)}
+                className={`flex items-center gap-4 rounded-2xl border-2 border-l-8 px-4 py-3 transition-transform duration-150 ${accentClass} ${
+                  focused
+                    ? 'scale-[1.01] border-buzz-yellow bg-buzz-yellow/15'
+                    : 'border-white/10 bg-black/30'
                 }`}
               >
                 <button
@@ -345,7 +461,7 @@ export function ConsoleHomeView({
                   title="Cliquer pour changer d'avatar"
                   className="shrink-0 rounded-xl p-0.5 hover:bg-white/10"
                 >
-                  <CharacterAvatar avatarId={profile.avatarId} size={68} animated={false} />
+                  <CharacterAvatar avatarId={profile.avatarId} size={64} animated={false} />
                 </button>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -386,35 +502,37 @@ export function ConsoleHomeView({
     );
   }
 
-  // TROPHIES
+  // TROPHIES (layout fixe 1080p sans overflow-y-auto)
   return (
-    <div className="tv-phase-card flex max-h-[82vh] w-full max-w-6xl flex-col gap-5 overflow-y-auto rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-8 shadow-cartoon">
-      <div>
+    <div
+      className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col gap-4 rounded-3xl border-4 border-buzz-navy p-7 shadow-cartoon"
+      style={{ contain: 'layout paint' }}
+    >
+      <div className="flex items-center justify-between gap-4">
         <h2 className="cartoon-outline text-4xl font-black text-buzz-yellow lg:text-5xl">
           Statistiques
         </h2>
-      </div>
-
-      {reigningChampion && (
-        <div className="flex items-center gap-5 rounded-2xl border-2 border-buzz-yellow/50 bg-buzz-yellow/10 px-6 py-4">
-          <CharacterAvatar
-            avatarId={reigningChampion.avatarId}
-            pose="happy"
-            effects={['crown']}
-            size={84}
-            animated={false}
-          />
-          <div>
-            <div className="text-sm font-black uppercase text-buzz-yellow">Champion en titre</div>
-            <div className="text-3xl font-black lg:text-4xl">{reigningChampion.name}</div>
-            <div className="text-base font-bold text-buzz-cyan lg:text-lg">
-              {formatFrenchTypography(
-                `${reigningChampion.score} pts · ${reigningChampion.wins} ${reigningChampion.wins > 1 ? 'victoires' : 'victoire'}`,
-              )}
+        {reigningChampion && (
+          <div className="flex items-center gap-4 rounded-2xl border-2 border-buzz-yellow/50 bg-buzz-yellow/10 px-5 py-2">
+            <CharacterAvatar
+              avatarId={reigningChampion.avatarId}
+              pose="happy"
+              effects={['crown']}
+              size={56}
+              animated={false}
+            />
+            <div>
+              <div className="text-xs font-black uppercase text-buzz-yellow">Champion en titre</div>
+              <div className="text-2xl font-black">{reigningChampion.name}</div>
+              <div className="text-xs font-bold text-buzz-cyan tabular-nums">
+                {formatFrenchTypography(
+                  `${reigningChampion.score} pts · ${reigningChampion.wins} ${reigningChampion.wins > 1 ? 'victoires' : 'victoire'}`,
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       <FamilyStatsPanel compact />
     </div>

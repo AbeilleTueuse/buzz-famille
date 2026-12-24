@@ -10,77 +10,117 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-@keyframes spotlight-left {
-  0%,
-  100% {
-    transform: rotate(-18deg);
-    opacity: 0.28;
-  }
-  50% {
-    transform: rotate(8deg);
-    opacity: 0.45;
-  }
+/* =====================================================================
+ * DÉCOR PLATEAU TV BUZZ! 2.5D — 100 % GPU COMPOSITOR (0 filter: blur())
+ * ===================================================================== */
+
+.buzz-studio-wall {
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 0%, rgba(0, 194, 255, 0.24) 0%, rgba(16, 25, 54, 0) 68%),
+    linear-gradient(180deg, #16244f 0%, #0d1633 56%, #070c1e 100%);
 }
 
-@keyframes spotlight-right {
-  0%,
-  100% {
-    transform: rotate(18deg);
-    opacity: 0.28;
-  }
-  50% {
-    transform: rotate(-8deg);
-    opacity: 0.45;
-  }
+.buzz-stage-floor-wrap {
+  perspective: 820px;
+  perspective-origin: 50% 0%;
 }
 
-@keyframes buzz-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.04);
-  }
+.buzz-stage-floor {
+  transform: rotateX(64deg) translateZ(0);
+  transform-origin: center top;
+  background-image:
+    linear-gradient(to right, rgba(0, 194, 255, 0.16) 2px, transparent 2px),
+    linear-gradient(to bottom, rgba(255, 209, 102, 0.14) 2px, transparent 2px),
+    radial-gradient(circle at 50% 25%, rgba(0, 194, 255, 0.25) 0%, rgba(7, 12, 30, 0.92) 72%);
+  background-size: 72px 72px, 72px 72px, 100% 100%;
 }
 
-.tv-spotlight-left {
-  animation: spotlight-left 7s ease-in-out infinite;
-  transform-origin: top left;
+.buzz-beam-left,
+.buzz-beam-right {
+  clip-path: polygon(42% 0%, 58% 0%, 100% 100%, 0% 100%);
+  will-change: transform;
 }
 
-.tv-spotlight-right {
-  animation: spotlight-right 8s ease-in-out infinite;
-  transform-origin: top right;
-}
-
-.tv-curtain-left {
-  background: repeating-linear-gradient(
-    90deg,
-    #8b1234 0px,
-    #b61b46 18px,
-    #6b0a26 36px
+.buzz-beam-left {
+  background: linear-gradient(
+    180deg,
+    rgba(0, 229, 255, 0.32) 0%,
+    rgba(0, 194, 255, 0.12) 48%,
+    rgba(0, 194, 255, 0) 100%
   );
-  box-shadow: inset -12px 0 24px rgba(0, 0, 0, 0.45);
+  transform-origin: 50% 0%;
+  animation: buzz-beam-sweep-left 8.5s ease-in-out infinite;
 }
 
-.tv-curtain-right {
-  background: repeating-linear-gradient(
-    90deg,
-    #6b0a26 0px,
-    #b61b46 18px,
-    #8b1234 36px
+.buzz-beam-right {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 209, 102, 0.28) 0%,
+    rgba(255, 209, 102, 0.1) 48%,
+    rgba(255, 209, 102, 0) 100%
   );
-  box-shadow: inset 12px 0 24px rgba(0, 0, 0, 0.45);
+  transform-origin: 50% 0%;
+  animation: buzz-beam-sweep-right 9.5s ease-in-out infinite;
 }
 
+@keyframes buzz-beam-sweep-left {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-24deg);
+  }
+  50% {
+    transform: translate3d(0, 0, 0) rotate(10deg);
+  }
+}
+
+@keyframes buzz-beam-sweep-right {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(24deg);
+  }
+  50% {
+    transform: translate3d(0, 0, 0) rotate(-10deg);
+  }
+}
+
+/* Colonnes LED verticales sur les bords TV (statiques, 0 repaint) */
+.buzz-led-column {
+  background-image: repeating-linear-gradient(
+    180deg,
+    rgba(255, 209, 102, 0.45) 0px,
+    rgba(255, 209, 102, 0.45) 8px,
+    rgba(7, 12, 30, 0.2) 8px,
+    rgba(7, 12, 30, 0.2) 22px
+  );
+}
+
+/* Effet plateau TV 2.5D brillant sans backdrop-filter */
+.buzz-bevel-card {
+  background-image: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.04) 42%,
+    rgba(0, 0, 0, 0.06) 43%,
+    rgba(0, 0, 0, 0.2) 100%
+  );
+}
+
+.buzz-panel-surface {
+  background: linear-gradient(180deg, rgba(31, 46, 88, 0.96) 0%, rgba(16, 25, 54, 0.97) 100%);
+}
+
+/* Ombres texte dures 0 blur pour lisibilité canapé 1080p */
 .cartoon-outline {
   text-shadow:
-    0 3px 0 rgba(7, 12, 30, 0.9),
-    0 -1px 0 rgba(7, 12, 30, 0.7),
-    2px 0 0 rgba(7, 12, 30, 0.7),
-    -2px 0 0 rgba(7, 12, 30, 0.7);
+    0 3px 0 rgba(7, 12, 30, 0.95),
+    0 -1px 0 rgba(7, 12, 30, 0.75),
+    2px 0 0 rgba(7, 12, 30, 0.75),
+    -2px 0 0 rgba(7, 12, 30, 0.75);
 }
+
+/* =====================================================================
+ * ANIMATIONS GPU-ONLY (transform / opacity exclusivement)
+ * ===================================================================== */
 
 @keyframes eq-bounce {
   0%,
@@ -96,6 +136,155 @@ body {
   animation: eq-bounce 0.65s ease-in-out infinite;
   transform-origin: bottom;
 }
+
+@keyframes avatar-idle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) scaleY(1.025);
+  }
+}
+
+@keyframes avatar-thinking {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-3deg);
+  }
+  50% {
+    transform: translate3d(0, -2px, 0) rotate(4deg);
+  }
+}
+
+@keyframes avatar-happy {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) scale(1.07);
+  }
+}
+
+@keyframes avatar-shocked {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  20% {
+    transform: translate3d(-5px, 0, 0) rotate(-3deg);
+  }
+  40% {
+    transform: translate3d(5px, 0, 0) rotate(3deg);
+  }
+  60% {
+    transform: translate3d(-4px, 0, 0) rotate(-2deg);
+  }
+  80% {
+    transform: translate3d(4px, 0, 0) rotate(2deg);
+  }
+}
+
+.avatar-anim-idle {
+  animation: avatar-idle 2.8s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.avatar-anim-thinking {
+  animation: avatar-thinking 1.6s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.avatar-anim-happy {
+  animation: avatar-happy 0.56s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.avatar-anim-shocked {
+  animation: avatar-shocked 0.45s ease-in-out 2;
+  transform-origin: center bottom;
+}
+
+@keyframes rick-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes rick-talk-jaw {
+  0%,
+  100% {
+    transform: scaleY(0.55);
+  }
+  50% {
+    transform: scaleY(1.25);
+  }
+}
+
+@keyframes buzz-portal-spin {
+  from {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  to {
+    transform: translate3d(0, 0, 0) rotate(360deg);
+  }
+}
+
+@keyframes buzz-fahh-pop {
+  0% {
+    transform: translate3d(0, 12px, 0) scale(0.45) rotate(-10deg);
+    opacity: 0;
+  }
+  35% {
+    transform: translate3d(0, -4px, 0) scale(1.12) rotate(-3deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(-4deg);
+    opacity: 1;
+  }
+}
+
+@keyframes buzz-slide-in-right {
+  from {
+    transform: translate3d(28px, 0, 0);
+    opacity: 0;
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+.rick-float {
+  animation: rick-float 2.6s ease-in-out infinite;
+}
+
+.rick-jaw-talk {
+  animation: rick-talk-jaw 0.19s ease-in-out infinite;
+  transform-origin: center top;
+}
+
+.buzz-portal-spin {
+  animation: buzz-portal-spin 7s linear infinite;
+}
+
+.buzz-fahh-pop {
+  animation: buzz-fahh-pop 0.42s cubic-bezier(0.22, 1.35, 0.36, 1) forwards;
+}
+
+.buzz-page-enter {
+  animation: buzz-slide-in-right 0.24s ease-out forwards;
+}
+
+/* =====================================================================
+ * VERROUILLAGE VIEWPORT MOBILE /play
+ * ===================================================================== */
 
 html.play-viewport-locked,
 body.play-viewport-locked {

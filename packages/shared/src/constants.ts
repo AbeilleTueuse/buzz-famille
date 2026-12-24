@@ -23,7 +23,21 @@ export const LOBBY_STEPS = ['SELECT_PRESET', 'SEATING'] as const;
 
 export const LOBBY_MENU_ITEMS = ['start'] as const;
 
-export const GAME_PRESET_IDS = ['quick', 'classic', 'marathon', 'solo'] as const;
+export const GAME_PRESET_IDS = ['quick', 'rapid', 'classic', 'marathon', 'solo'] as const;
+
+export const SPEED_BUZZER_TIER_POINTS = [500, 350, 250, 175, 125, 100, 75, 50] as const;
+
+export const HOST_MOODS = [
+  'idle',
+  'speaking',
+  'celebrate',
+  'impressed',
+  'sarcastic',
+  'clash',
+  'shocked',
+] as const;
+
+export const HOST_STINGERS = ['none', 'fahh', 'new_leader', 'sweep', 'speed_king'] as const;
 
 export interface PresetRoundSpec {
   roundTypeId: (typeof ROUND_TYPE_IDS)[number];
@@ -48,23 +62,30 @@ export const GAME_PRESETS: readonly GamePresetDescriptor[] = [
     soloTestMode: false,
   },
   {
+    id: 'rapid',
+    label: 'Rapid-O-Buzzer',
+    detail: '1 manche · 8 questions · Réflexes',
+    rounds: [{ roundTypeId: 'speed-buzzer', questionCount: 8, timeLimitSec: 12 }],
+    soloTestMode: false,
+  },
+  {
     id: 'classic',
     label: 'Partie classique',
-    detail: '2 manches · 13 questions',
+    detail: '2 manches · 14 questions',
     rounds: [
       { roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 },
-      { roundTypeId: 'classic', questionCount: 5, timeLimitSec: 15 },
+      { roundTypeId: 'speed-buzzer', questionCount: 6, timeLimitSec: 12 },
     ],
     soloTestMode: false,
   },
   {
     id: 'marathon',
     label: 'Grand quiz',
-    detail: '3 manches · 24 questions',
+    detail: '3 manches · 22 questions',
     rounds: [
       { roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 },
-      { roundTypeId: 'classic', questionCount: 8, timeLimitSec: 15 },
-      { roundTypeId: 'classic', questionCount: 8, timeLimitSec: 20 },
+      { roundTypeId: 'speed-buzzer', questionCount: 7, timeLimitSec: 12 },
+      { roundTypeId: 'classic', questionCount: 7, timeLimitSec: 15 },
     ],
     soloTestMode: false,
   },

@@ -15,6 +15,9 @@ export interface RoundAnswerInput {
   timeLimitMs: number;
   currentStreak: number;
   isCorrect: boolean;
+  correctSpeedRank: number | null;
+  totalCorrectCount: number;
+  answerOrder: number | null;
 }
 
 export interface RoundAnswerOutcome {

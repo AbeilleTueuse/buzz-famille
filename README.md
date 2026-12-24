@@ -48,10 +48,25 @@ npm.cmd run start
 | `Entrée` | Valider (`OK`) / fermer le modal QR Code |
 | `Échap` | Retour / fermer le modal QR Code ou le panneau stats |
 | `Q` | Ouvrir / fermer manuellement le modal QR Code (dans `HOME_MENU` / `LOBBY`) |
+| `F` | Afficher / masquer le compteur FPS diagnostic (également activable via `?fps=1`) |
 
-Endpoints REST utiles : `/api/settings` (`GET` / `PATCH`), `/api/stats/champion` (`GET`), `/api/stats/leaderboard` (`GET`), `/api/players` (`GET` / `POST`), `/api/players/:id` (`PATCH` / `DELETE`), `/api/players/:id/stats` (`GET`).
+Endpoints REST utiles : `/api/assets-manifest` (`GET`), `/api/settings` (`GET` / `PATCH`), `/api/stats/champion` (`GET`), `/api/stats/leaderboard` (`GET`), `/api/players` (`GET` / `POST`), `/api/players/:id` (`PATCH` / `DELETE`), `/api/players/:id/stats` (`GET`).
 
-> **Sprites personnalisés (optionnel)** : dépose des PNG dans `assets/characters/<id>/<pose>.png` (`char-1` à `char-8` ; poses : `idle`, `thinking`, `happy`, `shocked`). Le client `/tv` les charge en priorité avec repli automatique sur les SVG.
+> **Manches disponibles** : `point-builder` (*Accumul' points*), `speed-buzzer` (*Rapid-O-Buzzer* — 500 / 350 / 250 / 175… pts selon la vitesse de bonne réponse) et `classic` (*Classique*). Préréglages du salon : `quick`, `rapid`, `classic`, `marathon`, `solo`.
+
+> **Sprites & SFX personnalisés (optionnel)** :
+> - Joueurs : `assets/characters/<id>/<pose>.png` (`char-1` à `char-8` ; poses : `idle`, `thinking`, `happy`, `shocked`).
+> - Animateur Rick : `assets/host/rick/<mood>.png` (`idle`, `speaking`, `celebrate`, `impressed`, `sarcastic`, `clash`, `shocked`).
+> - Effets sonores : `assets/sfx/` (ex. `clash-fahh.mp3` pour le « *FAAAAHHHHH !* » des clashs de Rick — voir `assets/sfx/README.md`).
+> Le serveur expose le manifeste via `/api/assets-manifest` pour éviter toute requête 404 ; si un fichier est absent, le SVG / la synthèse Web Audio prend automatiquement le relais.
+
+### Déploiement kiosque sur PS4 Fat Linux
+Des scripts prêts à l'emploi sont fournis dans `scripts/ps4/` :
+```bash
+# Sur la PS4 Linux (une seule fois) :
+./scripts/ps4/install-ps4-kiosk.sh http://192.168.1.78:3001/tv
+```
+Le lanceur `~/start-buzz-tv.sh` désactive la veille X11, attend que `/api/health` réponde, masque le curseur (`unclutter` si installé), débloque l'autoplay audio et active l'accélération GPU Mesa (`--ignore-gpu-blocklist`, `--enable-gpu-rasterization`, `--enable-accelerated-2d-canvas`, `--use-angle=gl-egl`, `--force-device-scale-factor=1`). Active aussi `#ignore-gpu-blocklist`, `#enable-gpu-rasterization` et `#canvas-oop-rasterization` dans `chrome://flags`, puis vérifie `chrome://gpu`.
 
 ---
 

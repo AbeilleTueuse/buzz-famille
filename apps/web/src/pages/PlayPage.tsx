@@ -871,6 +871,15 @@ export function PlayPage() {
               🔥 Bonus série +{myRevealResult.streakBonus}
             </span>
           )}
+          {myRevealResult && myRevealResult.isCorrect && myRevealResult.speedRank && (
+            <span className="mt-2 rounded-full bg-buzz-navy px-3.5 py-1 text-xs font-black text-buzz-cyan tabular-nums">
+              ⚡ #{myRevealResult.speedRank}
+              {myRevealResult.speedRank === 1 ? ' le plus rapide' : ''}
+              {myRevealResult.responseTimeMs !== null
+                ? ` · ${(myRevealResult.responseTimeMs / 1000).toFixed(2).replace('.', ',')} s`
+                : ''}
+            </span>
+          )}
         </section>
       )}
     </main>
