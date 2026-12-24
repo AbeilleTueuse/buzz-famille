@@ -369,6 +369,7 @@ export function TvPage() {
     if (!snapshot || snapshot.phase !== 'QUESTION_READING' || !snapshot.currentQuestion) {
       if (snapshot?.phase !== 'QUESTION_READING') {
         lastReadQuestionIdRef.current = null;
+        setIsHostSpeaking(false);
       }
       return;
     }
@@ -977,34 +978,58 @@ export function TvPage() {
               Classement intermédiaire
             </h2>
             <div className="mt-6 space-y-3">
-              {rankedPlayers.map((player, idx) => (
-                <div
-                  key={player.playerId}
-                  className={`flex items-center gap-5 rounded-2xl border-2 border-l-8 bg-black/35 px-6 py-2.5 ${
-                    idx === 0
-                      ? 'border-buzz-yellow border-l-buzz-yellow'
-                      : idx === 1
-                        ? 'border-white/15 border-l-buzz-cyan'
-                        : idx === 2
-                          ? 'border-white/15 border-l-buzz-green'
-                          : 'border-white/15 border-l-buzz-violet'
-                  }`}
-                >
-                  <span className="w-12 text-center text-3xl font-black tabular-nums text-buzz-cyan">
-                    #{player.rank}
-                  </span>
-                  <CharacterAvatar
-                    avatarId={player.avatarId}
-                    pose={player.rank === 1 ? 'happy' : 'idle'}
-                    size={58}
-                    animated={false}
-                  />
-                  <span className="flex-1 text-2xl font-black md:text-3xl">{player.name}</span>
-                  <span className="rounded-xl bg-buzz-yellow px-5 py-1.5 text-2xl font-black tabular-nums text-buzz-navy md:text-3xl">
-                    {player.score} pts
-                  </span>
-                </div>
-              ))}
+              {rankedPlayers.map((player, idx) => {
+                const pieBonus =
+                  snapshot?.roundState?.kind === 'pie-fight'
+                    ? (snapshot.roundState.players.find((p) => p.playerId === player.playerId)
+                        ?.placementBonus ?? null)
+                    : null;
+                return (
+                  <div
+                    key={player.playerId}
+                    className={`flex items-center gap-5 rounded-2xl border-2 border-l-8 bg-black/35 px-6 py-2.5 ${
+                      idx === 0
+                        ? 'border-buzz-yellow border-l-buzz-yellow'
+                        : idx === 1
+                          ? 'border-white/15 border-l-buzz-cyan'
+                          : idx === 2
+                            ? 'border-white/15 border-l-buzz-green'
+                            : 'border-white/15 border-l-buzz-violet'
+                    }`}
+                  >
+                    <span className="w-12 text-center text-3xl font-black tabular-nums text-buzz-cyan">
+                      #{player.rank}
+                    </span>
+                    <CharacterAvatar
+                      avatarId={player.avatarId}
+                      pose={player.rank === 1 ? 'happy' : 'idle'}
+                      size={58}
+                      animated={false}
+                    />
+                    <span className="flex-1 text-2xl font-black md:text-3xl">{player.name}</span>
+                    {pieBonus !== null && (
+                      <span
+                        className={`rounded-xl border-2 border-buzz-navy px-3.5 py-1 text-base font-black tabular-nums ${
+                          pieBonus >= 1000
+                            ? 'bg-buzz-yellow text-buzz-navy'
+                            : pieBonus > 0
+                              ? 'bg-pink-400 text-buzz-navy'
+                              : 'bg-white/15 text-white/75'
+                        }`}
+                      >
+                        {pieBonus >= 1000
+                          ? `🏆 +${pieBonus} pts`
+                          : pieBonus > 0
+                            ? `+${pieBonus} pts`
+                            : '0 pt'}
+                      </span>
+                    )}
+                    <span className="rounded-xl bg-buzz-yellow px-5 py-1.5 text-2xl font-black tabular-nums text-buzz-navy md:text-3xl">
+                      {player.score} pts
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

@@ -306,11 +306,9 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
   const answeredCount = players.filter((p) => p.hasAnswered).length;
   const hostMood = isReveal
     ? reveal.hostReaction.mood
-    : isHostSpeaking
+    : phase === 'QUESTION_READING' && isHostSpeaking
       ? 'speaking'
-      : phase === 'ANSWERING'
-        ? 'idle'
-        : 'speaking';
+      : 'idle';
 
   const heroPlayer = isReveal
     ? reveal.newLeaderId && reveal.isNewLeader
@@ -333,7 +331,9 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
               {stageConfig.badgeLabel}
             </span>
             <span className="rounded-lg bg-white/15 px-2.5 py-0.5 text-white tabular-nums">
-              Q{question.questionNumber}/{question.totalQuestionsInRound}
+              {snapshot.currentRound?.unlimitedUntilWinner
+                ? `Q${question.questionNumber}`
+                : `Q${question.questionNumber}/${question.totalQuestionsInRound}`}
             </span>
             <span className="rounded-lg bg-black/35 px-2.5 py-0.5 text-buzz-yellow">
               {formatFrenchTypography(question.category)}
@@ -493,7 +493,7 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
 
           <RickHost
             mood={hostMood}
-            speaking={isHostSpeaking}
+            speaking={phase === 'QUESTION_READING' && isHostSpeaking}
             line={isReveal ? reveal.hostReaction.line : null}
             stinger={isReveal ? reveal.hostReaction.stinger : 'none'}
             size={isReveal ? 148 : 168}
@@ -510,6 +510,11 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
         >
           {orderedPlayers.map((player) => {
             const result = resultsByPlayer.get(player.playerId);
+            const pieState =
+              snapshot.roundState?.kind === 'pie-fight'
+                ? (snapshot.roundState.players.find((p) => p.playerId === player.playerId) ?? null)
+                : null;
+            const isEliminatedInPie = pieState?.status === 'eliminated';
             const showVoteReveal = isReveal && revealStage >= 1 && result !== undefined;
             const showDeltaBadge =
               isReveal && revealStage >= 3 && result !== undefined && result.rankDelta !== 0;
@@ -545,7 +550,7 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
                 className={`buzz-panel-surface relative flex items-center gap-3 rounded-2xl border-4 border-buzz-navy shadow-cartoon ${
                   isCompact ? 'px-3 py-1.5' : 'px-4 py-2.5'
                 } ${isCardNewLeader ? 'border-buzz-yellow' : ''} ${
-                  player.connected ? '' : 'opacity-45'
+                  !player.connected || isEliminatedInPie ? 'opacity-45' : ''
                 }`}
               >
                 {/* Ruban Nouveau Leader */}
@@ -613,9 +618,20 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
                     >
                       {player.name}
                     </span>
-                    {player.streak >= 2 && (
+                    {player.streak >= 2 && !isEliminatedInPie && (
                       <span className="shrink-0 rounded-full bg-buzz-yellow px-1.5 py-0.5 text-[10px] font-black text-buzz-navy">
                         🔥{player.streak}
+                      </span>
+                    )}
+                    {pieState && (
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${
+                          isEliminatedInPie
+                            ? 'bg-buzz-coral text-white'
+                            : 'bg-black/45 text-white'
+                        }`}
+                      >
+                        {isEliminatedInPie ? '💀 ÉLIMINÉ' : '❤️'.repeat(pieState.lives)}
                       </span>
                     )}
                     {showDeltaBadge && result && (

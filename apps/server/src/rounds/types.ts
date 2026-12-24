@@ -88,5 +88,6 @@ export interface RoundPlugin {
   getPublicRoundState?(): RoundPublicState | null;
   getFinalRankingOrder?(): string[] | null;
   getRecentlyEliminatedPlayerIds?(): string[];
+  getRoundEndPointBonuses?(context: RoundRuntimeContext): Record<string, number>;
   dispose?(): void;
 }

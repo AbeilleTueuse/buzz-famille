@@ -1,5 +1,4 @@
 import {
-  PIE_FIGHT_CONFIG,
   POINT_STEALER_CONFIG,
   formatFrenchTypography,
   type PlayerProfile,
@@ -248,6 +247,18 @@ export function PlayPage() {
   const isEliminatedInSprint =
     myTower?.status === 'eliminated' &&
     (phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL');
+
+  const pieRoundState = snapshot?.roundState?.kind === 'pie-fight' ? snapshot.roundState : null;
+  const myPieState =
+    pieRoundState && me
+      ? (pieRoundState.players.find((p) => p.playerId === me.playerId) ?? null)
+      : null;
+  const isEliminatedInPie =
+    myPieState?.status === 'eliminated' &&
+    (phase === 'QUESTION_READING' ||
+      phase === 'ANSWERING' ||
+      phase === 'REVEAL' ||
+      (phase === 'ACTION_PHASE' && snapshot?.actionPhase?.resolvedTargetId !== me?.playerId));
 
   const isRemoteMode =
     phase === 'HOME_MENU' ||
@@ -1100,6 +1111,20 @@ export function PlayPage() {
             {formatFrenchTypography('Ta tour a touché le sol ! Regarde la finale sur la TV !')}
           </p>
         </section>
+      ) : isEliminatedInPie ? (
+        /* Écran d'élimination de L'Entartage */
+        <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl border-4 border-pink-400 bg-buzz-surface p-5 text-center shadow-cartoon">
+          <CharacterAvatar avatarId={me.avatarId} pose="shocked" effects={['pie_splat']} size={96} />
+          <h2 className="text-[clamp(1.4rem,6vw,2rem)] font-black uppercase text-pink-300">
+            🥧 Éliminé !
+          </h2>
+          <span className="rounded-full bg-buzz-navy px-4 py-1 text-sm font-black text-buzz-yellow">
+            2 tartes reçues — hors jeu !
+          </span>
+          <p className="text-sm text-white/80">
+            {formatFrenchTypography('Regarde la suite sur la TV !')}
+          </p>
+        </section>
       ) : phase === 'ROUND_INTRO' || phase === 'QUESTION_READING' || phase === 'SCOREBOARD' ? (
         /* MODE 2A : Lecture / Intro / Scoreboard */
         <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
@@ -1127,6 +1152,15 @@ export function PlayPage() {
                 {myTower.status === 'frozen'
                   ? '🛡️ Figé'
                   : `${(myTower.altitudeMs / 1000).toFixed(1).replace('.', ',')} s`}
+              </span>
+            </div>
+          )}
+          {myPieState && (
+            <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border-2 border-pink-400 bg-buzz-navy/85 px-3 py-1.5 text-xs font-black">
+              <span className="uppercase text-pink-300">🥧 L'Entartage</span>
+              <span className="text-white">
+                {'❤️'.repeat(myPieState.lives)}
+                {myPieState.lives === 1 ? ' Dernière vie !' : ''}
               </span>
             </div>
           )}
@@ -1163,10 +1197,20 @@ export function PlayPage() {
             </div>
           )}
         </section>
-      ) : phase === 'ACTION_PHASE' && snapshot.actionPhase ? (
+      ) : phase === 'ACTION_PHASE' ? (
         /* MODE 2D : Action spéciale (Entartage / Voleur de points) */
         (() => {
           const ap = snapshot.actionPhase;
+          if (!ap) {
+            return (
+              <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
+                <p className="animate-pulse text-base font-black text-buzz-yellow">
+                  {formatFrenchTypography('Préparation de l’action…')}
+                </p>
+              </section>
+            );
+          }
+
           const isPie = ap.kind === 'pie-throw';
           const isActor = me.playerId === ap.actorPlayerId;
           const isVictim = ap.resolvedTargetId === me.playerId;
@@ -1175,16 +1219,25 @@ export function PlayPage() {
             const resolvedTarget =
               snapshot.players.find((p) => p.playerId === ap.resolvedTargetId) ?? null;
             const victimLost = resolvedTarget ? Math.max(0, -resolvedTarget.lastPointsDelta) : 0;
+            const targetPieState = pieRoundState?.players.find(
+              (p) => p.playerId === ap.resolvedTargetId,
+            );
+            const isTargetEliminated = targetPieState?.status === 'eliminated';
+            const remainingLives = targetPieState?.lives ?? 0;
 
             const heading = isVictim
               ? isPie
-                ? 'Entarté !'
+                ? isTargetEliminated
+                  ? '💀 Éliminé !'
+                  : 'Entarté !'
                 : victimLost > 0
                   ? `Volé par ${ap.actorName} !`
                   : 'Caisse vide !'
               : isActor
                 ? isPie
-                  ? 'En plein dans le mille !'
+                  ? isTargetEliminated
+                    ? `${ap.resolvedTargetName} éliminé !`
+                    : 'En plein dans le mille !'
                   : 'Coup de maître !'
                 : isPie
                   ? `${ap.resolvedTargetName} entarté !`
@@ -1192,26 +1245,28 @@ export function PlayPage() {
 
             const pillText = isVictim
               ? isPie
-                ? ap.actualPointsDelta < 0
-                  ? `${ap.actualPointsDelta} pts`
-                  : '0 pt perdu'
+                ? isTargetEliminated
+                  ? '0 vie restante'
+                  : `❤️ ${remainingLives} vie restante`
                 : victimLost > 0
                   ? `-${victimLost} pts`
                   : '0 pt perdu'
               : isActor
                 ? isPie
-                  ? ap.actualPointsDelta < 0
-                    ? `${ap.actualPointsDelta} pts sur ${ap.resolvedTargetName}`
-                    : `${ap.resolvedTargetName} était à 0 pt`
-                  : victimLost > 0
+                  ? isTargetEliminated
+                    ? '💀 Hors jeu !'
+                    : `${ap.resolvedTargetName} : ❤️ ${remainingLives} vie`
+                  : victimLost >= POINT_STEALER_CONFIG.STEAL_AMOUNT
                     ? `+${ap.actualPointsDelta} pts volés à ${ap.resolvedTargetName}`
-                    : `+${ap.actualPointsDelta} pts (bonus banque)`
+                    : victimLost > 0
+                      ? `+${ap.actualPointsDelta} pts (dont ${victimLost} à ${ap.resolvedTargetName})`
+                      : `+${ap.actualPointsDelta} pts (bonus banque)`
                 : isPie
-                  ? ap.actualPointsDelta < 0
-                    ? `${ap.actualPointsDelta} pts`
-                    : '0 pt perdu'
+                  ? isTargetEliminated
+                    ? '💀 Éliminé !'
+                    : `❤️ ${remainingLives} vie restante`
                   : victimLost > 0
-                    ? `+${ap.actualPointsDelta} pts`
+                    ? `+${ap.actualPointsDelta} pts (-${victimLost})`
                     : `Banque +${ap.actualPointsDelta} pts`;
 
             return (
@@ -1225,7 +1280,7 @@ export function PlayPage() {
                 }`}
               >
                 <span className="text-6xl" aria-hidden="true">
-                  {isPie ? '🥧' : '💰'}
+                  {isPie ? (isTargetEliminated ? '💀' : '🥧') : '💰'}
                 </span>
                 <h2 className="text-[clamp(1.4rem,6vw,2rem)] font-black uppercase">
                   {formatFrenchTypography(heading)}
@@ -1269,21 +1324,24 @@ export function PlayPage() {
                 >
                   {targets.map((target) => {
                     const isSelected = localActionTargetId === target.playerId;
-                    const previewLoss = Math.min(
-                      PIE_FIGHT_CONFIG.PIE_PENALTY_POINTS,
-                      Math.max(0, target.score),
+                    const targetPie = pieRoundState?.players.find(
+                      (p) => p.playerId === target.playerId,
                     );
-                    const previewSteal = Math.min(
-                      POINT_STEALER_CONFIG.STEAL_AMOUNT,
+                    const targetLives = targetPie?.lives ?? 2;
+                    const isFatalPie = isPie && targetLives <= 1;
+                    const previewVictimLoss = Math.min(
+                      POINT_STEALER_CONFIG.VICTIM_LOSS_AMOUNT,
                       Math.max(0, target.score),
                     );
                     const ctaLabel = isPie
-                      ? previewLoss > 0
-                        ? `🥧 Entarter (-${previewLoss})`
-                        : '🥧 Entarter (0 pt)'
-                      : previewSteal > 0
-                        ? `💰 Voler (+${previewSteal})`
-                        : `🏦 Banque (+${POINT_STEALER_CONFIG.EMPTY_BANK_FALLBACK_POINTS})`;
+                      ? isFatalPie
+                        ? '💀 Éliminer ! (-1 vie)'
+                        : '🥧 Entarter (-1 vie)'
+                      : previewVictimLoss >= POINT_STEALER_CONFIG.STEAL_AMOUNT
+                        ? `💰 Voler ${POINT_STEALER_CONFIG.STEAL_AMOUNT} pts`
+                        : previewVictimLoss > 0
+                          ? `💰 Piquer ${previewVictimLoss} (+${POINT_STEALER_CONFIG.STEAL_AMOUNT})`
+                          : `🏦 Banque (+${POINT_STEALER_CONFIG.STEAL_AMOUNT} pts)`;
 
                     return (
                       <button
@@ -1311,13 +1369,22 @@ export function PlayPage() {
                         >
                           {target.name}
                         </span>
-                        <span className="text-[11px] font-black tabular-nums text-white/85">
-                          #{target.rank} · {target.score} pts
-                        </span>
+                        {isPie ? (
+                          <span className="text-[11px] font-black text-white/90">
+                            {'❤️'.repeat(targetLives)}
+                            {targetLives === 1 ? ' Dernière vie !' : ''}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-black tabular-nums text-white/85">
+                            #{target.rank} · {target.score} pts
+                          </span>
+                        )}
                         <span
                           className={`w-full rounded-xl border-2 border-buzz-navy px-2 py-1 text-[11px] font-black uppercase tabular-nums ${
                             isPie
-                              ? 'bg-pink-400 text-buzz-navy'
+                              ? isFatalPie
+                                ? 'bg-buzz-coral text-white'
+                                : 'bg-pink-400 text-buzz-navy'
                               : 'bg-buzz-yellow text-buzz-navy'
                           }`}
                         >
@@ -1352,20 +1419,22 @@ export function PlayPage() {
             </section>
           );
         })()
-      ) : (
+      ) : phase === 'REVEAL' && snapshot.reveal ? (
         /* MODE 2C : Révélation (REVEAL) */
         (() => {
           const isActionRound = Boolean(snapshot.currentRound?.hasActionPhase);
           const isPieRound = snapshot.currentRound?.id === 'pie-fight';
           const isStealRound = snapshot.currentRound?.id === 'point-stealer';
+          const aliveCountForPie = pieRoundState?.aliveCount ?? snapshot.players.length;
+          const canTriggerAction = isPieRound ? aliveCountForPie > 1 : snapshot.players.length > 1;
           const willTriggerActionForMe =
             isActionRound &&
-            snapshot.players.length > 1 &&
+            canTriggerAction &&
             Boolean(myRevealResult?.isCorrect) &&
             myRevealResult?.speedRank === 1;
           const missedActionSpeedRank =
             isActionRound &&
-            snapshot.players.length > 1 &&
+            canTriggerAction &&
             Boolean(myRevealResult?.isCorrect) &&
             Boolean(myRevealResult?.speedRank && myRevealResult.speedRank > 1);
 
@@ -1387,20 +1456,27 @@ export function PlayPage() {
                       ? 'Bonne réponse !'
                       : 'Raté !'
                     : myRevealResult?.isCorrect
-                      ? 'Bravo !'
+                      ? isActionRound && myRevealResult.speedRank !== 1
+                        ? 'Bonne réponse !'
+                        : 'Bravo !'
                       : 'Raté !',
                 )}
               </h2>
-              {!myTower && (
+              {!myTower && !isActionRound && (
                 <p className="mt-1.5 text-xl font-black">
                   {formatFrenchTypography(
-                    isStealRound && willTriggerActionForMe
-                      ? `💰 À toi de voler jusqu’à ${POINT_STEALER_CONFIG.STEAL_AMOUNT} pts !`
-                      : myRevealResult && myRevealResult.pointsEarned > 0
-                        ? `+${myRevealResult.pointsEarned} pts`
-                        : '+0 pt',
+                    myRevealResult && myRevealResult.pointsEarned > 0
+                      ? `+${myRevealResult.pointsEarned} pts`
+                      : '+0 pt',
                   )}
                 </p>
+              )}
+              {isStealRound && willTriggerActionForMe && (
+                <span className="mt-2 rounded-full border-2 border-buzz-navy bg-buzz-yellow px-4 py-1 text-sm font-black uppercase text-buzz-navy shadow-cartoon">
+                  {formatFrenchTypography(
+                    `💰 À toi de voler ${POINT_STEALER_CONFIG.STEAL_AMOUNT} pts !`,
+                  )}
+                </span>
               )}
               {isPieRound && willTriggerActionForMe && (
                 <span className="mt-2 rounded-full border-2 border-buzz-navy bg-pink-400 px-4 py-1 text-sm font-black uppercase text-buzz-navy shadow-cartoon">
@@ -1412,7 +1488,7 @@ export function PlayPage() {
                   {formatFrenchTypography(
                     isPieRound
                       ? 'Seul le #1 le plus rapide lance la tarte !'
-                      : 'Seul le #1 le plus rapide vole des points !',
+                      : `Seul le #1 le plus rapide vole ${POINT_STEALER_CONFIG.STEAL_AMOUNT} pts !`,
                   )}
                 </span>
               )}
@@ -1445,6 +1521,13 @@ export function PlayPage() {
             </section>
           );
         })()
+      ) : (
+        /* Fallback neutre (jamais d'écran rouge "Raté !" hors révélation) */
+        <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
+          <p className="animate-pulse text-base font-black text-buzz-cyan">
+            {formatFrenchTypography('Synchronisation avec le plateau…')}
+          </p>
+        </section>
       )}
     </main>
   );

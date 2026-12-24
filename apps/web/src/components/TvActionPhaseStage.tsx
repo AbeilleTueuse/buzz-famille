@@ -60,8 +60,17 @@ export function TvActionPhaseStage({ snapshot }: TvActionPhaseStageProps) {
 
   const isPie = action.kind === 'pie-throw';
   const isResolved = action.resolvedTargetId !== null;
+  const pieState = snapshot.roundState?.kind === 'pie-fight' ? snapshot.roundState : null;
   const resolvedTarget = action.resolvedTargetId
     ? (snapshot.players.find((p) => p.playerId === action.resolvedTargetId) ?? null)
+    : null;
+  const resolvedTargetPie =
+    pieState && action.resolvedTargetId
+      ? (pieState.players.find((p) => p.playerId === action.resolvedTargetId) ?? null)
+      : null;
+  const isTargetEliminated = resolvedTargetPie?.status === 'eliminated';
+  const pieWinnerName = pieState?.winnerPlayerId
+    ? (snapshot.players.find((p) => p.playerId === pieState.winnerPlayerId)?.name ?? null)
     : null;
   const victimLost = resolvedTarget ? Math.max(0, -resolvedTarget.lastPointsDelta) : 0;
   const eligiblePlayers = snapshot.players.filter((p) =>
@@ -74,15 +83,17 @@ export function TvActionPhaseStage({ snapshot }: TvActionPhaseStageProps) {
 
   const rickLine = isResolved
     ? isPie
-      ? action.actualPointsDelta < 0
-        ? `SPLAAATCH ! ${action.resolvedTargetName} prend ${action.actualPointsDelta} pts en pleine face ! FAAAAHHHHH !`
-        : `${action.resolvedTargetName} était déjà à sec, mais quelle tarte magistrale !`
+      ? pieWinnerName
+        ? `🏆 ${pieWinnerName} remporte L'Entartage (+1 000 pts) !`
+        : isTargetEliminated
+          ? `SPLAAATCH ! ${action.resolvedTargetName} est ÉLIMINÉ ! FAAAAHHHHH !`
+          : `SPLAAATCH ! ${action.resolvedTargetName} perd 1 vie (❤️ ${resolvedTargetPie?.lives ?? 0} restante) !`
       : victimLost > 0
-        ? `HOLD-UP ! ${action.actorName} pique +${action.actualPointsDelta} pts à ${action.resolvedTargetName} !`
+        ? `HOLD-UP ! ${action.actorName} pique +${action.actualPointsDelta} pts à ${action.resolvedTargetName} (-${victimLost} pts) !`
         : `${action.resolvedTargetName} avait la caisse vide… bonus banque +${action.actualPointsDelta} pts !`
     : isPie
-      ? `${action.actorName}, choisis ta victime pour la tarte !`
-      : `${action.actorName}, pique les points de qui tu veux !`;
+      ? `${action.actorName}, choisis ta victime pour la tarte (-1 vie) !`
+      : `${action.actorName}, pique ${action.pointsAmount} pts à qui tu veux !`;
 
   const gridCols =
     eligiblePlayers.length <= 2
@@ -193,6 +204,8 @@ export function TvActionPhaseStage({ snapshot }: TvActionPhaseStageProps) {
           {eligiblePlayers.map((target) => {
             const isVictim = action.resolvedTargetId === target.playerId;
             const dimmed = isResolved && !isVictim;
+            const targetPie = pieState?.players.find((p) => p.playerId === target.playerId) ?? null;
+            const targetEliminated = targetPie?.status === 'eliminated';
 
             return (
               <div
@@ -233,23 +246,40 @@ export function TvActionPhaseStage({ snapshot }: TvActionPhaseStageProps) {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 text-lg font-black tabular-nums">
-                  <span className="text-buzz-cyan">#{target.rank}</span>
-                  <span className="text-white">{target.score} pts</span>
-                </div>
+                {isPie && targetPie ? (
+                  <div className="flex items-center gap-2 text-lg font-black">
+                    {targetEliminated ? (
+                      <span className="text-buzz-coral">💀 Hors jeu</span>
+                    ) : (
+                      <span className="text-white">
+                        {'❤️'.repeat(targetPie.lives)}
+                        {targetPie.lives === 1 ? ' Dernière vie !' : ''}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-lg font-black tabular-nums">
+                    <span className="text-buzz-cyan">#{target.rank}</span>
+                    <span className="text-white">{target.score} pts</span>
+                  </div>
+                )}
 
                 {isVictim && (
                   <span
                     className={`buzz-impact-pop rounded-full border-2 border-buzz-navy px-4 py-1 text-base font-black uppercase tabular-nums ${
-                      isPie ? 'bg-pink-400 text-buzz-navy' : 'bg-buzz-coral text-white'
+                      isPie
+                        ? targetEliminated
+                          ? 'bg-buzz-coral text-white'
+                          : 'bg-pink-400 text-buzz-navy'
+                        : 'bg-buzz-coral text-white'
                     }`}
                   >
                     {isPie
-                      ? action.actualPointsDelta < 0
-                        ? `SPLAT ! ${action.actualPointsDelta} pts`
-                        : 'SPLAT ! (0 pt perdu)'
-                      : target.lastPointsDelta < 0
-                        ? `VOLÉ ! ${target.lastPointsDelta} pts`
+                      ? targetEliminated
+                        ? '💀 ÉLIMINÉ !'
+                        : `-1 VIE ! (❤️ ${targetPie?.lives ?? 0} restante)`
+                      : victimLost > 0
+                        ? `VOLÉ ! -${victimLost} pts`
                         : 'CAISSE VIDE !'}
                   </span>
                 )}

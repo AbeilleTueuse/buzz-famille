@@ -274,6 +274,30 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
           socket.emit(SOCKET_EVENTS.PLAYER_RECONNECT, { sessionToken: storedToken });
         }
       }
+
+      const currentEntry =
+        document
+          .querySelector('script[type="module"][src*="/static/index-"]')
+          ?.getAttribute('src') ?? null;
+      if (currentEntry) {
+        void fetch('/api/health', { cache: 'no-store' })
+          .then((res) => (res.ok ? (res.json() as Promise<{ webBuildId?: string | null }>) : null))
+          .then((data) => {
+            const latest = data?.webBuildId ?? null;
+            if (
+              latest &&
+              latest.startsWith('/static/index-') &&
+              latest !== currentEntry &&
+              window.sessionStorage.getItem('buzz_reloaded_build') !== latest
+            ) {
+              window.sessionStorage.setItem('buzz_reloaded_build', latest);
+              window.location.reload();
+            }
+          })
+          .catch(() => {
+            // ignore transient network check errors
+          });
+      }
     };
 
     const onDisconnect = (): void => {

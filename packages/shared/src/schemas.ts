@@ -207,6 +207,7 @@ export const RoundDefinitionSchema = z.object({
   hasActionPhase: z.boolean(),
   supportsWager: z.boolean(),
   skipThemeSelection: z.boolean().optional(),
+  unlimitedUntilWinner: z.boolean().optional(),
 });
 export type RoundDefinition = z.infer<typeof RoundDefinitionSchema>;
 
@@ -283,8 +284,33 @@ export const FinalCountdownRoundStateSchema = z.object({
 });
 export type FinalCountdownRoundState = z.infer<typeof FinalCountdownRoundStateSchema>;
 
+export const PieFightPlayerStatusSchema = z.enum(['alive', 'eliminated']);
+export type PieFightPlayerStatus = z.infer<typeof PieFightPlayerStatusSchema>;
+
+export const PieFightPlayerStateSchema = z.object({
+  playerId: z.string().min(1),
+  lives: z.number().int().min(0),
+  maxLives: z.number().int().positive(),
+  status: PieFightPlayerStatusSchema,
+  eliminatedOrder: z.number().int().min(1).nullable(),
+  placementBonus: z.number().int().min(0),
+});
+export type PieFightPlayerState = z.infer<typeof PieFightPlayerStateSchema>;
+
+export const PieFightRoundStateSchema = z.object({
+  kind: z.literal('pie-fight'),
+  maxLives: z.number().int().positive(),
+  aliveCount: z.number().int().min(0),
+  totalPlayers: z.number().int().min(0),
+  winnerPlayerId: z.string().min(1).nullable(),
+  recentlyEliminatedIds: z.array(z.string().min(1)),
+  players: z.array(PieFightPlayerStateSchema),
+});
+export type PieFightRoundState = z.infer<typeof PieFightRoundStateSchema>;
+
 export const RoundPublicStateSchema = z.discriminatedUnion('kind', [
   FinalCountdownRoundStateSchema,
+  PieFightRoundStateSchema,
 ]);
 export type RoundPublicState = z.infer<typeof RoundPublicStateSchema>;
 
@@ -458,6 +484,7 @@ export const HealthResponseSchema = z.object({
   db: z.literal('ok'),
   questionCount: z.number().int().min(0),
   registeredRounds: z.array(RoundTypeIdSchema),
+  webBuildId: z.string().nullable().optional(),
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 

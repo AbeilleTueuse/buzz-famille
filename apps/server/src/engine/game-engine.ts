@@ -5,6 +5,7 @@ import {
   GAME_PRESETS,
   HOME_MENU_ITEMS,
   MAX_PLAYERS,
+  PIE_FIGHT_CONFIG,
   type ActionPhaseState,
   type AppSettings,
   type AppSettingsPatch,
@@ -2387,20 +2388,67 @@ export class GameEngine {
     const roundConfig = this.getCurrentRoundConfig();
     const plugin = roundConfig ? this.roundRegistry.get(roundConfig.roundTypeId) : undefined;
     const endedEarly = plugin?.shouldEndRoundEarly?.() ?? false;
-    const questionsInRound = this.roundQuestions[this.roundIndex] ?? [];
+    let questionsInRound = this.roundQuestions[this.roundIndex] ?? [];
+
+    if (
+      !endedEarly &&
+      this.questionIndex + 1 >= questionsInRound.length &&
+      plugin?.definition.unlimitedUntilWinner &&
+      questionsInRound.length < PIE_FIGHT_CONFIG.MAX_QUESTIONS_SAFETY_CAP
+    ) {
+      const more = selectQuestionsForMatch(this.db, 10, this.config.selectedCategories);
+      const fresh = more.filter((q) => !this.usedQuestionIdsInMatch.has(q.id));
+      const refill = fresh.length > 0 ? fresh : more;
+      const roomLeft = PIE_FIGHT_CONFIG.MAX_QUESTIONS_SAFETY_CAP - questionsInRound.length;
+      const toAppend = refill.slice(0, Math.max(0, roomLeft));
+      for (const q of toAppend) {
+        this.usedQuestionIdsInMatch.add(q.id);
+      }
+      if (toAppend.length > 0) {
+        questionsInRound = [...questionsInRound, ...toAppend];
+        this.roundQuestions[this.roundIndex] = questionsInRound;
+      }
+    }
 
     if (!endedEarly && this.questionIndex + 1 < questionsInRound.length) {
       this.questionIndex += 1;
       this.enterQuestionReading();
     } else {
+      let order: string[] | null = null;
       if (plugin) {
-        const order = plugin.getFinalRankingOrder?.() ?? null;
+        const bonuses = plugin.getRoundEndPointBonuses?.(this.buildRuntimeContext());
+        if (bonuses && Object.keys(bonuses).length > 0) {
+          const preRanks = this.computeRanksMap();
+          const nowIso = new Date().toISOString();
+          for (const player of this.playersById.values()) {
+            player.previousScore = player.score;
+            player.previousRank = preRanks.get(player.playerId) ?? 1;
+            const bonus = bonuses[player.playerId] ?? 0;
+            player.score += bonus;
+            player.lastPointsDelta = bonus;
+            if (bonus > 0 && roundConfig) {
+              this.roundEventsLog.push({
+                roundIndex: this.roundIndex,
+                roundType: roundConfig.roundTypeId,
+                questionId: null,
+                actorPlayerId: player.playerId,
+                targetPlayerId: null,
+                eventType: 'ROUND_PLACEMENT_BONUS',
+                pointsDelta: bonus,
+                responseTimeMs: null,
+                payload: { bonus },
+                createdAt: nowIso,
+              });
+            }
+          }
+        }
+        order = plugin.getFinalRankingOrder?.() ?? null;
         if (order) {
           this.finalRankingOrder = order;
         }
         plugin.onRoundEnd?.(this.buildRuntimeContext());
       }
-      if (endedEarly && this.roundIndex + 1 >= this.roundQuestions.length) {
+      if (endedEarly && Boolean(order) && this.roundIndex + 1 >= this.roundQuestions.length) {
         this.enterPodiumFinal();
       } else {
         this.enterScoreboard();
@@ -2927,6 +2975,7 @@ export class GameEngine {
       this.phase === 'QUESTION_READING' ||
       this.phase === 'ANSWERING' ||
       this.phase === 'REVEAL' ||
+      this.phase === 'ACTION_PHASE' ||
       this.phase === 'SCOREBOARD' ||
       this.phase === 'PODIUM_FINAL'
         ? (this.getActiveRoundPlugin()?.getPublicRoundState?.() ?? null)

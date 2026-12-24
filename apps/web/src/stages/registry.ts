@@ -62,16 +62,12 @@ const STAGE_REGISTRY = new Map<RoundTypeId, TvRoundStageConfig>([
       badgeClass: 'bg-pink-400 text-buzz-navy',
       studioMood: 'clash',
       musicMode: 'game',
-      introTagline: 'Le plus rapide entarte un rival (-300 pts) !',
+      introTagline: '2 vies chacun — le dernier debout rafle 1 000 pts !',
       showSpeedLadder: false,
       QuestionStageComponent: TvQuestionStage,
       formatBuzzPill: () => '🥧',
       formatRevealPoints: (result) =>
-        result.isCorrect
-          ? result.speedRank === 1
-            ? `🥧 +${result.pointsEarned}`
-            : `+${result.pointsEarned}`
-          : '✗',
+        result.isCorrect ? (result.speedRank === 1 ? '🥧 TARTE !' : '✓') : '✗',
       triggerRevealFx: (reveal) => triggerCommonRevealFx(reveal, false),
     },
   ],
@@ -83,16 +79,12 @@ const STAGE_REGISTRY = new Map<RoundTypeId, TvRoundStageConfig>([
       badgeClass: 'bg-amber-400 text-buzz-navy',
       studioMood: 'gold',
       musicMode: 'game',
-      introTagline: 'Le plus rapide vole jusqu’à 400 pts à un rival !',
+      introTagline: '0 pt par question — le #1 vole 300 pts à un rival !',
       showSpeedLadder: false,
       QuestionStageComponent: TvQuestionStage,
       formatBuzzPill: () => '💰',
       formatRevealPoints: (result) =>
-        result.isCorrect
-          ? result.speedRank === 1
-            ? '💰 VOL !'
-            : `+${result.pointsEarned}`
-          : '✗',
+        result.isCorrect ? (result.speedRank === 1 ? '💰 VOL !' : '✓') : '✗',
       triggerRevealFx: (reveal) => triggerCommonRevealFx(reveal, false),
     },
   ],

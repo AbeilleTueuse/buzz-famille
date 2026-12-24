@@ -79,12 +79,16 @@ function resolveBotPlayerId(bot: BotInstance, snapshot: GameStateSnapshot): stri
   return bot.playerId;
 }
 
-function isBotEliminatedInSprint(playerId: string, snapshot: GameStateSnapshot): boolean {
-  if (snapshot.roundState?.kind !== 'final-countdown') {
-    return false;
+function isBotEliminatedInRound(playerId: string, snapshot: GameStateSnapshot): boolean {
+  if (snapshot.roundState?.kind === 'final-countdown') {
+    const tower = snapshot.roundState.towers.find((t) => t.playerId === playerId);
+    return tower?.status === 'eliminated';
   }
-  const tower = snapshot.roundState.towers.find((t) => t.playerId === playerId);
-  return tower?.status === 'eliminated';
+  if (snapshot.roundState?.kind === 'pie-fight') {
+    const piePlayer = snapshot.roundState.players.find((p) => p.playerId === playerId);
+    return piePlayer?.status === 'eliminated';
+  }
+  return false;
 }
 
 function waitForSnapshot(
@@ -234,7 +238,7 @@ async function run(): Promise<void> {
           if (!pid || !seatedIds.has(pid)) {
             continue;
           }
-          if (isBotEliminatedInSprint(pid, snapshot)) {
+          if (isBotEliminatedInRound(pid, snapshot)) {
             continue;
           }
           if (bot.answeredQuestionIds.has(questionId)) {

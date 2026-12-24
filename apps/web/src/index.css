@@ -219,10 +219,10 @@ body {
 @keyframes rick-talk-jaw {
   0%,
   100% {
-    transform: scaleY(0.55);
+    transform: scaleY(0.76);
   }
   50% {
-    transform: scaleY(1.25);
+    transform: scaleY(1.12);
   }
 }
 
@@ -266,8 +266,15 @@ body {
 }
 
 .rick-jaw-talk {
-  animation: rick-talk-jaw 0.19s ease-in-out infinite;
-  transform-origin: center top;
+  animation: rick-talk-jaw 0.22s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 15%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rick-jaw-talk {
+    animation: none;
+  }
 }
 
 .buzz-portal-spin {

@@ -36,15 +36,25 @@ export const GAME_PRESET_IDS = [
 export const ACTION_PHASE_KINDS = ['pie-throw', 'point-steal'] as const;
 
 export const PIE_FIGHT_CONFIG = {
-  CORRECT_POINTS: 250,
-  PIE_PENALTY_POINTS: 300,
+  INITIAL_LIVES: 2,
   ACTION_TIMEOUT_MS: 12_000,
+  MAX_QUESTIONS_SAFETY_CAP: 60,
+  PLACEMENT_POINTS_BY_PLAYER_COUNT: {
+    2: [1000, 0],
+    3: [1000, 500, 0],
+    4: [1000, 500, 250, 0],
+    5: [1000, 600, 400, 200, 0],
+    6: [1000, 700, 500, 300, 150, 0],
+    7: [1000, 750, 550, 400, 250, 100, 0],
+    8: [1000, 800, 600, 450, 300, 200, 100, 0],
+  },
 } as const;
 
 export const POINT_STEALER_CONFIG = {
-  OTHER_CORRECT_POINTS: 150,
-  STEAL_AMOUNT: 400,
-  EMPTY_BANK_FALLBACK_POINTS: 250,
+  OTHER_CORRECT_POINTS: 0,
+  STEAL_AMOUNT: 300,
+  VICTIM_LOSS_AMOUNT: 300,
+  EMPTY_BANK_FALLBACK_POINTS: 300,
   ACTION_TIMEOUT_MS: 12_000,
 } as const;
 
@@ -97,7 +107,7 @@ export const GAME_PRESETS: readonly GamePresetDescriptor[] = [
     detail: "Accumul' · Tartes · Rapid · Vol · Finale",
     rounds: [
       { roundTypeId: 'point-builder', questionCount: 6, timeLimitSec: 15 },
-      { roundTypeId: 'pie-fight', questionCount: 5, timeLimitSec: 15 },
+      { roundTypeId: 'pie-fight', questionCount: 20, timeLimitSec: 15 },
       { roundTypeId: 'speed-buzzer', questionCount: 6, timeLimitSec: 12 },
       { roundTypeId: 'point-stealer', questionCount: 5, timeLimitSec: 15 },
       { roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 },
@@ -114,14 +124,14 @@ export const GAME_PRESETS: readonly GamePresetDescriptor[] = [
   {
     id: 'pie',
     label: "L'Entartage",
-    detail: '1 manche · 6 questions · Tartes à la crème',
-    rounds: [{ roundTypeId: 'pie-fight', questionCount: 6, timeLimitSec: 15 }],
+    detail: '1 manche · 2 vies · Dernier debout gagne 1 000 pts',
+    rounds: [{ roundTypeId: 'pie-fight', questionCount: 20, timeLimitSec: 15 }],
     soloTestMode: false,
   },
   {
     id: 'steal',
     label: 'Voleur de points',
-    detail: '1 manche · 6 questions · Vols stratégiques',
+    detail: '1 manche · 6 questions · Vole 300 pts à un rival',
     rounds: [{ roundTypeId: 'point-stealer', questionCount: 6, timeLimitSec: 15 }],
     soloTestMode: false,
   },

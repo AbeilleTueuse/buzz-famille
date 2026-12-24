@@ -6,7 +6,7 @@ export const pointStealerRoundPlugin: RoundPlugin = {
     id: 'point-stealer',
     name: 'Voleur de points',
     shortDescription:
-      'Le plus rapide à répondre juste vole jusqu’à 400 pts au joueur de son choix !',
+      '0 pt sur bonne réponse ! Le plus rapide vole 300 pts au joueur de son choix !',
     minPlayers: MIN_PLAYERS,
     maxPlayers: MAX_PLAYERS,
     defaultQuestionCount: 5,
@@ -29,13 +29,13 @@ export const pointStealerRoundPlugin: RoundPlugin = {
     if (isFastest) {
       if (context.players.length <= 1) {
         return {
-          pointsDelta: POINT_STEALER_CONFIG.EMPTY_BANK_FALLBACK_POINTS,
+          pointsDelta: POINT_STEALER_CONFIG.STEAL_AMOUNT,
           streakBonus: 0,
           newStreak: input.currentStreak + 1,
           triggersActionPhase: false,
           metadata: {
             questionIndex: context.questionIndex,
-            fallbackBankBonus: POINT_STEALER_CONFIG.EMPTY_BANK_FALLBACK_POINTS,
+            fallbackBankBonus: POINT_STEALER_CONFIG.STEAL_AMOUNT,
           },
         };
       }
@@ -80,8 +80,8 @@ export const pointStealerRoundPlugin: RoundPlugin = {
       kind: 'point-steal',
       actorPlayerId,
       eligibleTargetIds,
-      promptTitle: 'VOLE DES POINTS !',
-      promptSubtitle: `Choisis à qui piquer jusqu’à ${POINT_STEALER_CONFIG.STEAL_AMOUNT} pts`,
+      promptTitle: `VOLE ${POINT_STEALER_CONFIG.STEAL_AMOUNT} PTS !`,
+      promptSubtitle: `Choisis à qui piquer ${POINT_STEALER_CONFIG.STEAL_AMOUNT} pts`,
       pointsAmount: POINT_STEALER_CONFIG.STEAL_AMOUNT,
     };
   },
@@ -91,23 +91,14 @@ export const pointStealerRoundPlugin: RoundPlugin = {
     if (!target || targetPlayerId === actorPlayerId) {
       return null;
     }
-    const stolen = Math.min(POINT_STEALER_CONFIG.STEAL_AMOUNT, Math.max(0, target.score));
-    if (stolen > 0) {
-      return {
-        actorPlayerId,
-        targetPlayerId,
-        actorPointsDelta: stolen,
-        targetPointsDelta: -stolen,
-        actualPointsDelta: stolen,
-        eventType: 'POINT_STEAL',
-      };
-    }
+    const victimLoss = Math.min(POINT_STEALER_CONFIG.VICTIM_LOSS_AMOUNT, Math.max(0, target.score));
+    const actorGain = POINT_STEALER_CONFIG.STEAL_AMOUNT;
     return {
       actorPlayerId,
       targetPlayerId,
-      actorPointsDelta: POINT_STEALER_CONFIG.EMPTY_BANK_FALLBACK_POINTS,
-      targetPointsDelta: 0,
-      actualPointsDelta: POINT_STEALER_CONFIG.EMPTY_BANK_FALLBACK_POINTS,
+      actorPointsDelta: actorGain,
+      targetPointsDelta: -victimLoss,
+      actualPointsDelta: actorGain,
       eventType: 'POINT_STEAL',
     };
   },

@@ -9,9 +9,10 @@ import { MONOREPO_ROOT } from '../config.js';
 import { createDatabase, runMigrations, type DatabaseConnection } from '../db/index.js';
 import { loadSeedQuestionsFromFile, seedQuestions } from '../db/seed.js';
 import { GameEngine, GameEngineError } from '../engine/game-engine.js';
+import { getPieFightPlacementTable } from '../rounds/plugins/pie-fight.js';
 import { createDefaultRoundRegistry } from '../rounds/registry.js';
 
-const CLIENTS = { tv: 1, player: 3, admin: 0 };
+const CLIENTS = { tv: 1, player: 4, admin: 0 };
 
 function createEngine(connection: DatabaseConnection): GameEngine {
   return new GameEngine({
@@ -32,7 +33,7 @@ function getCorrectIndex(connection: DatabaseConnection, questionId: string): nu
   return row.correct_index;
 }
 
-describe('ACTION_PHASE rounds (pie-fight & point-stealer) + 5-round Soirée Buzz!', () => {
+describe('Authentic Buzz! ACTION_PHASE rounds (pie-fight 2 lives & 300pt point-stealer)', () => {
   let connection: DatabaseConnection;
 
   beforeEach(() => {
@@ -49,12 +50,23 @@ describe('ACTION_PHASE rounds (pie-fight & point-stealer) + 5-round Soirée Buzz
     connection.close();
   });
 
-  it('runs pie-fight ACTION_PHASE: validates actor/target, deducts -300 floored at 0, sets pie_splat, tracks attacks', () => {
+  it('defines placement bonus tables from 2 to 8 players (4p = [1000, 500, 250, 0])', () => {
+    expect(getPieFightPlacementTable(2)).toEqual([1000, 0]);
+    expect(getPieFightPlacementTable(3)).toEqual([1000, 500, 0]);
+    expect(getPieFightPlacementTable(4)).toEqual([1000, 500, 250, 0]);
+    expect(getPieFightPlacementTable(5)).toEqual([1000, 600, 400, 200, 0]);
+    expect(getPieFightPlacementTable(6)).toEqual([1000, 700, 500, 300, 150, 0]);
+    expect(getPieFightPlacementTable(7)).toEqual([1000, 750, 550, 400, 250, 100, 0]);
+    expect(getPieFightPlacementTable(8)).toEqual([1000, 800, 600, 450, 300, 200, 100, 0]);
+  });
+
+  it('runs pie-fight with 2 lives, 0 pt per question, eliminations until 1 survivor, and 1000/500/250/0 payout', () => {
     const engine = createEngine(connection);
     engine.enterLobby({ isTv: true });
     const alice = engine.joinPlayer('sock-a', { name: 'Alice', avatarId: 'char-1' });
     const bob = engine.joinPlayer('sock-b', { name: 'Bob', avatarId: 'char-2' });
     const claire = engine.joinPlayer('sock-c', { name: 'Claire', avatarId: 'char-3' });
+    const david = engine.joinPlayer('sock-d', { name: 'David', avatarId: 'char-4' });
 
     engine.updateConfig(
       {
@@ -65,73 +77,125 @@ describe('ACTION_PHASE rounds (pie-fight & point-stealer) + 5-round Soirée Buzz
       true,
     );
     engine.startGame(true);
-    engine.handleHostControl('skip', true); // THEME_SELECT
-    engine.handleHostControl('skip', true); // Q1 READING
-    engine.handleHostControl('skip', true); // Q1 ANSWERING
-
-    const q1Id = engine.getSnapshot(CLIENTS).currentQuestion?.id ?? '';
-    const q1Correct = getCorrectIndex(connection, q1Id);
-    const q1Wrong = (q1Correct + 1) % 4;
-
-    // Bob answers right first (250 pts -> gets to throw pie), Alice second (250 pts), Claire wrong (0 pts)
-    vi.advanceTimersByTime(200);
-    engine.submitAnswer('sock-b', q1Correct);
-    vi.advanceTimersByTime(300);
-    engine.submitAnswer('sock-a', q1Correct);
-    engine.submitAnswer('sock-c', q1Wrong);
-    vi.advanceTimersByTime(600);
-    expect(engine.getPhase()).toBe('REVEAL');
-
-    // Advance REVEAL -> ACTION_PHASE
+    // skipThemeSelection: true -> ROUND_INTRO skips straight to QUESTION_READING
     engine.handleHostControl('skip', true);
-    let snap = engine.getSnapshot(CLIENTS);
-    expect(snap.phase).toBe('ACTION_PHASE');
-    expect(snap.actionPhase?.kind).toBe('pie-throw');
-    expect(snap.actionPhase?.actorPlayerId).toBe(bob.playerId);
-    expect(snap.actionPhase?.eligibleTargetIds).toContain(alice.playerId);
-    expect(snap.actionPhase?.eligibleTargetIds).toContain(claire.playerId);
-    expect(snap.actionPhase?.eligibleTargetIds).not.toContain(bob.playerId);
+    expect(engine.getPhase()).toBe('QUESTION_READING');
 
-    // Non-actor rejected
-    expect(() => engine.submitPlayerAction('sock-a', claire.playerId)).toThrowError(
-      GameEngineError,
-    );
-    try {
-      engine.submitPlayerAction('sock-a', claire.playerId);
-    } catch (error) {
-      expect((error as GameEngineError).code).toBe('NOT_ACTION_ACTOR');
+    const eliminatedSockets = new Set<string>();
+    const playerSockets = [
+      { id: alice.playerId, sock: 'sock-a' },
+      { id: bob.playerId, sock: 'sock-b' },
+      { id: claire.playerId, sock: 'sock-c' },
+      { id: david.playerId, sock: 'sock-d' },
+    ];
+
+    // Ordre d'élimination forcé : David (4e -> 0), Claire (3e -> 250), Bob (2e -> 500), Alice gagne (1re -> 1000)
+    const eliminationPlan = [
+      david.playerId,
+      david.playerId,
+      claire.playerId,
+      claire.playerId,
+      bob.playerId,
+      bob.playerId,
+    ];
+
+    let stepCount = 0;
+    for (let i = 0; i < eliminationPlan.length; i += 1) {
+      const targetId = eliminationPlan[i]!;
+      expect(engine.getPhase()).toBe('QUESTION_READING');
+      engine.handleHostControl('skip', true); // ANSWERING
+
+      const snapAns = engine.getSnapshot(CLIENTS);
+      expect(snapAns.roundState?.kind).toBe('pie-fight');
+      const qId = snapAns.currentQuestion?.id ?? '';
+      const correct = getCorrectIndex(connection, qId);
+
+      // Si David est éliminé, vérifier qu'il ne peut plus répondre
+      if (eliminatedSockets.has('sock-d')) {
+        expect(() => engine.submitAnswer('sock-d', correct)).toThrowError(GameEngineError);
+      }
+
+      // Alice répond juste en premier ; tous les autres vivants répondent juste après
+      vi.advanceTimersByTime(100);
+      engine.submitAnswer('sock-a', correct);
+      vi.advanceTimersByTime(200);
+      for (const p of playerSockets) {
+        if (p.sock === 'sock-a' || eliminatedSockets.has(p.sock)) {
+          continue;
+        }
+        engine.submitAnswer(p.sock, correct);
+      }
+      vi.advanceTimersByTime(600);
+      expect(engine.getPhase()).toBe('REVEAL');
+
+      // 0 pt gagné en répondant juste !
+      const revSnap = engine.getSnapshot(CLIENTS);
+      expect(revSnap.players.find((p) => p.playerId === alice.playerId)?.score).toBe(0);
+      expect(revSnap.players.find((p) => p.playerId === bob.playerId)?.score).toBe(0);
+
+      // Passage REVEAL -> ACTION_PHASE
+      engine.handleHostControl('skip', true);
+      const actSnap = engine.getSnapshot(CLIENTS);
+      expect(actSnap.phase).toBe('ACTION_PHASE');
+      expect(actSnap.roundState?.kind).toBe('pie-fight');
+      expect(actSnap.actionPhase?.actorPlayerId).toBe(alice.playerId);
+
+      // Non-actor rejeté
+      if (!eliminatedSockets.has('sock-b')) {
+        expect(() => engine.submitPlayerAction('sock-b', targetId)).toThrowError(GameEngineError);
+      }
+      // Auto-ciblage rejeté
+      expect(() => engine.submitPlayerAction('sock-a', alice.playerId)).toThrowError(
+        GameEngineError,
+      );
+
+      // Les éliminés ne sont plus éligibles
+      for (const elimSock of eliminatedSockets) {
+        const elimPlayer = playerSockets.find((p) => p.sock === elimSock);
+        if (elimPlayer) {
+          expect(actSnap.actionPhase?.eligibleTargetIds).not.toContain(elimPlayer.id);
+        }
+      }
+
+      engine.submitPlayerAction('sock-a', targetId);
+      const resSnap = engine.getSnapshot(CLIENTS);
+      expect(resSnap.actionPhase?.resolvedTargetId).toBe(targetId);
+      expect(resSnap.actionPhase?.actualPointsDelta).toBe(0);
+      expect(resSnap.players.find((p) => p.playerId === targetId)?.activeEffects).toContain(
+        'pie_splat',
+      );
+      expect(resSnap.players.find((p) => p.playerId === alice.playerId)?.score).toBe(0);
+
+      const pieAfter =
+        resSnap.roundState?.kind === 'pie-fight'
+          ? resSnap.roundState.players.find((p) => p.playerId === targetId)
+          : null;
+      if (pieAfter?.status === 'eliminated') {
+        const targetSock = playerSockets.find((p) => p.id === targetId)?.sock;
+        if (targetSock) {
+          eliminatedSockets.add(targetSock);
+        }
+      }
+
+      engine.handleHostControl('skip', true);
+      stepCount += 1;
     }
 
-    // Invalid self-target rejected
-    expect(() => engine.submitPlayerAction('sock-b', bob.playerId)).toThrowError(GameEngineError);
-
-    // Bob throws pie at Alice (250 pts -> floored at 0, actualPointsDelta = -250)
-    engine.submitPlayerAction('sock-b', alice.playerId);
-    snap = engine.getSnapshot(CLIENTS);
-    expect(snap.actionPhase?.resolvedTargetId).toBe(alice.playerId);
-    expect(snap.actionPhase?.actualPointsDelta).toBe(-PIE_FIGHT_CONFIG.CORRECT_POINTS);
-    const aliceAfter = snap.players.find((p) => p.playerId === alice.playerId);
-    expect(aliceAfter?.score).toBe(0);
-    expect(aliceAfter?.activeEffects).toContain('pie_splat');
-
-    // Q2: all wrong -> skips ACTION_PHASE cleanly
-    engine.handleHostControl('skip', true); // Q2 READING
-    expect(engine.getPhase()).toBe('QUESTION_READING');
-    engine.handleHostControl('skip', true); // Q2 ANSWERING
-    const q2Id = engine.getSnapshot(CLIENTS).currentQuestion?.id ?? '';
-    const q2Wrong = (getCorrectIndex(connection, q2Id) + 1) % 4;
-    engine.submitAnswer('sock-a', q2Wrong);
-    engine.submitAnswer('sock-b', q2Wrong);
-    engine.submitAnswer('sock-c', q2Wrong);
-    vi.advanceTimersByTime(600);
-    expect(engine.getPhase()).toBe('REVEAL');
-    engine.handleHostControl('skip', true);
+    // 6 lancers (donc recharge dynamique après questionCount: 2 !) -> manche terminée sur SCOREBOARD
+    expect(stepCount).toBe(6);
     expect(engine.getPhase()).toBe('SCOREBOARD');
+
+    const sbSnap = engine.getSnapshot(CLIENTS);
+    expect(sbSnap.players.find((p) => p.playerId === alice.playerId)?.score).toBe(1000);
+    expect(sbSnap.players.find((p) => p.playerId === bob.playerId)?.score).toBe(500);
+    expect(sbSnap.players.find((p) => p.playerId === claire.playerId)?.score).toBe(250);
+    expect(sbSnap.players.find((p) => p.playerId === david.playerId)?.score).toBe(0);
+    expect(PIE_FIGHT_CONFIG.INITIAL_LIVES).toBe(2);
 
     engine.dispose();
   });
 
-  it('runs point-stealer ACTION_PHASE: steals up to 400 pts, bank fallback when target has 0, auto-timeout picks leader', () => {
+  it('runs point-stealer with 0 pt per question for everyone and 300pt steal / bank top-up', () => {
     const engine = createEngine(connection);
     engine.enterLobby({ isTv: true });
     const alice = engine.joinPlayer('sock-a', { name: 'Alice' });
@@ -141,7 +205,7 @@ describe('ACTION_PHASE rounds (pie-fight & point-stealer) + 5-round Soirée Buzz
     engine.updateConfig(
       {
         rounds: [
-          { roundTypeId: 'point-builder', questionCount: 1, timeLimitSec: 15 },
+          { roundTypeId: 'point-builder', questionCount: 2, timeLimitSec: 15 },
           { roundTypeId: 'point-stealer', questionCount: 2, timeLimitSec: 15 },
         ],
         soloTestMode: false,
@@ -151,20 +215,22 @@ describe('ACTION_PHASE rounds (pie-fight & point-stealer) + 5-round Soirée Buzz
     );
     engine.startGame(true);
 
-    // Round 1: Alice gets +250, Bob gets +250, Claire 0
+    // Manche 1 (2Q Accumul' points) : Alice = 500, Bob = 500, Claire = 0
     engine.handleHostControl('skip', true); // THEME_SELECT
     engine.handleHostControl('skip', true); // Q1 READING
-    engine.handleHostControl('skip', true); // Q1 ANSWERING
-    const r1q1 = getCorrectIndex(connection, engine.getSnapshot(CLIENTS).currentQuestion?.id ?? '');
-    engine.submitAnswer('sock-a', r1q1);
-    engine.submitAnswer('sock-b', r1q1);
-    engine.submitAnswer('sock-c', (r1q1 + 1) % 4);
-    vi.advanceTimersByTime(600);
-    engine.handleHostControl('skip', true); // SCOREBOARD
+    for (let q = 0; q < 2; q += 1) {
+      engine.handleHostControl('skip', true); // ANSWERING
+      const corr = getCorrectIndex(connection, engine.getSnapshot(CLIENTS).currentQuestion?.id ?? '');
+      engine.submitAnswer('sock-a', corr);
+      engine.submitAnswer('sock-b', corr);
+      engine.submitAnswer('sock-c', (corr + 1) % 4);
+      vi.advanceTimersByTime(600);
+      engine.handleHostControl('skip', true); // Q2 READING ou SCOREBOARD
+    }
     engine.handleHostControl('skip', true); // ROUND_INTRO (point-stealer)
     expect(engine.getSnapshot(CLIENTS).currentRound?.id).toBe('point-stealer');
 
-    // Steal Q1: Bob fastest correct (0 upfront + steal), Alice second (+150), Claire wrong
+    // Steal Q1 : Bob #1 (0 pt sur réponse), Alice #2 (0 pt sur réponse !), Claire faux
     engine.handleHostControl('skip', true); // THEME_SELECT
     engine.handleHostControl('skip', true); // Q1 READING
     engine.handleHostControl('skip', true); // Q1 ANSWERING
@@ -175,25 +241,22 @@ describe('ACTION_PHASE rounds (pie-fight & point-stealer) + 5-round Soirée Buzz
     engine.submitAnswer('sock-a', r2q1);
     engine.submitAnswer('sock-c', (r2q1 + 1) % 4);
     vi.advanceTimersByTime(600);
-    engine.handleHostControl('skip', true); // ACTION_PHASE
+    expect(engine.getSnapshot(CLIENTS).players.find((p) => p.playerId === alice.playerId)?.score).toBe(500);
+    expect(engine.getSnapshot(CLIENTS).players.find((p) => p.playerId === bob.playerId)?.score).toBe(500);
 
+    engine.handleHostControl('skip', true); // ACTION_PHASE
     let snap = engine.getSnapshot(CLIENTS);
     expect(snap.phase).toBe('ACTION_PHASE');
     expect(snap.actionPhase?.kind).toBe('point-steal');
-    expect(snap.players.find((p) => p.playerId === alice.playerId)?.score).toBe(
-      250 + POINT_STEALER_CONFIG.OTHER_CORRECT_POINTS,
-    );
 
-    // Bob steals from Alice (400 pts -> Alice drops 400 -> 0, Bob jumps 250 + 400 = 650)
+    // Bob vole 300 pts à Alice (500 -> 200, Bob 500 -> 800)
     engine.submitPlayerAction('sock-b', alice.playerId);
     snap = engine.getSnapshot(CLIENTS);
     expect(snap.actionPhase?.actualPointsDelta).toBe(POINT_STEALER_CONFIG.STEAL_AMOUNT);
-    expect(snap.players.find((p) => p.playerId === alice.playerId)?.score).toBe(0);
-    expect(snap.players.find((p) => p.playerId === bob.playerId)?.score).toBe(
-      250 + POINT_STEALER_CONFIG.STEAL_AMOUNT,
-    );
+    expect(snap.players.find((p) => p.playerId === alice.playerId)?.score).toBe(200);
+    expect(snap.players.find((p) => p.playerId === bob.playerId)?.score).toBe(800);
 
-    // Steal Q2: Claire fastest correct, targets Alice (0 pts) -> bank fallback +250
+    // Steal Q2 : Claire #1 vole Alice (200 pts -> Alice tombe à 0, Claire gagne 300 via complément banque)
     engine.handleHostControl('skip', true); // Q2 READING
     engine.handleHostControl('skip', true); // Q2 ANSWERING
     const r2q2 = getCorrectIndex(connection, engine.getSnapshot(CLIENTS).currentQuestion?.id ?? '');
@@ -204,19 +267,11 @@ describe('ACTION_PHASE rounds (pie-fight & point-stealer) + 5-round Soirée Buzz
     engine.handleHostControl('skip', true); // ACTION_PHASE
     engine.submitPlayerAction('sock-c', alice.playerId);
     snap = engine.getSnapshot(CLIENTS);
-    expect(snap.actionPhase?.actualPointsDelta).toBe(
-      POINT_STEALER_CONFIG.EMPTY_BANK_FALLBACK_POINTS,
-    );
-    expect(snap.players.find((p) => p.playerId === claire.playerId)?.score).toBe(
-      POINT_STEALER_CONFIG.EMPTY_BANK_FALLBACK_POINTS,
-    );
-    expect(snap.players.find((p) => p.playerId === alice.playerId)?.lastPointsDelta).toBe(0);
-    expect(snap.players.find((p) => p.playerId === claire.playerId)?.lastPointsDelta).toBe(
-      POINT_STEALER_CONFIG.EMPTY_BANK_FALLBACK_POINTS,
-    );
-
-    // Ensure auto-timeout branch works by skipping unresolved action via host control
-    expect(bob.playerId).toBeTruthy();
+    expect(snap.actionPhase?.actualPointsDelta).toBe(300);
+    expect(snap.players.find((p) => p.playerId === alice.playerId)?.score).toBe(0);
+    expect(snap.players.find((p) => p.playerId === alice.playerId)?.lastPointsDelta).toBe(-200);
+    expect(snap.players.find((p) => p.playerId === claire.playerId)?.score).toBe(300);
+    expect(snap.players.find((p) => p.playerId === claire.playerId)?.lastPointsDelta).toBe(300);
 
     engine.dispose();
   });
@@ -239,7 +294,7 @@ describe('ACTION_PHASE rounds (pie-fight & point-stealer) + 5-round Soirée Buzz
     engine.enterLobby({ deviceId: 'dev-human', socketId: 'sock-h1' });
     engine.updateConfig(
       {
-        rounds: [{ roundTypeId: 'pie-fight', questionCount: 6, timeLimitSec: 15 }],
+        rounds: [{ roundTypeId: 'pie-fight', questionCount: 20, timeLimitSec: 15 }],
         soloTestMode: false,
         selectedCategories: [],
       },
@@ -252,8 +307,7 @@ describe('ACTION_PHASE rounds (pie-fight & point-stealer) + 5-round Soirée Buzz
     expect(botPlayerId).toBeTruthy();
 
     engine.startGame(true);
-    engine.handleHostControl('skip', true); // THEME_SELECT
-    engine.handleHostControl('skip', true); // Q1 READING
+    engine.handleHostControl('skip', true); // Q1 READING (skipThemeSelection)
     engine.handleHostControl('skip', true); // Q1 ANSWERING
 
     const q1Id = engine.getSnapshot(CLIENTS).currentQuestion?.id ?? '';
@@ -278,22 +332,26 @@ describe('ACTION_PHASE rounds (pie-fight & point-stealer) + 5-round Soirée Buzz
 
     const resolvedSnap = engine.getSnapshot(CLIENTS);
     expect(resolvedSnap.actionPhase?.resolvedTargetId).toBe(botPlayerId);
-    expect(resolvedSnap.players.find((p) => p.playerId === botPlayerId)?.score).toBe(0);
     expect(resolvedSnap.players.find((p) => p.playerId === botPlayerId)?.activeEffects).toContain(
       'pie_splat',
     );
+    const botPie =
+      resolvedSnap.roundState?.kind === 'pie-fight'
+        ? resolvedSnap.roundState.players.find((p) => p.playerId === botPlayerId)
+        : null;
+    expect(botPie?.lives).toBe(1);
 
     engine.dispose();
   });
 
-  it('plays through the full 5-round Soirée Buzz! preset with proportional Sprint Final heights', () => {
+  it('plays through the full 5-round Soirée Buzz! preset with pie-fight elimination payout and proportional Sprint Final', () => {
     const engine = createEngine(connection);
     engine.enterLobby({ isTv: true });
     engine.updateConfig(
       {
         rounds: [
           { roundTypeId: 'point-builder', questionCount: 1, timeLimitSec: 15 },
-          { roundTypeId: 'pie-fight', questionCount: 1, timeLimitSec: 15 },
+          { roundTypeId: 'pie-fight', questionCount: 20, timeLimitSec: 15 },
           { roundTypeId: 'speed-buzzer', questionCount: 1, timeLimitSec: 12 },
           { roundTypeId: 'point-stealer', questionCount: 1, timeLimitSec: 15 },
           { roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 },
@@ -309,7 +367,7 @@ describe('ACTION_PHASE rounds (pie-fight & point-stealer) + 5-round Soirée Buzz
 
     const seenRoundIds: string[] = [];
 
-    for (let step = 0; step < 120; step += 1) {
+    for (let step = 0; step < 150; step += 1) {
       const snap = engine.getSnapshot(CLIENTS);
       if (snap.phase === 'PODIUM_FINAL') {
         break;

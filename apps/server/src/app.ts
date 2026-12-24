@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -142,6 +143,7 @@ export async function createServerApp(
     decorateReply: false,
   });
 
+  let webBuildId: string | null = null;
   if (config.serveWebDist) {
     const indexHtmlPath = path.join(config.webDistDir, 'index.html');
     if (!fs.existsSync(indexHtmlPath)) {
@@ -151,6 +153,11 @@ export async function createServerApp(
     }
 
     const indexHtmlBuffer = fs.readFileSync(indexHtmlPath);
+    const indexHtmlText = indexHtmlBuffer.toString('utf8');
+    const entryMatch = indexHtmlText.match(/src="(\/static\/index-[^"]+\.js)"/);
+    webBuildId =
+      entryMatch?.[1] ??
+      crypto.createHash('sha1').update(indexHtmlBuffer).digest('hex').slice(0, 12);
 
     await app.register(fastifyStatic, {
       root: config.webDistDir,
@@ -163,7 +170,7 @@ export async function createServerApp(
         if (normalized.includes('/static/')) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         } else if (normalized.endsWith('/index.html')) {
-          res.setHeader('Cache-Control', 'no-cache');
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         } else {
           res.setHeader('Cache-Control', 'public, max-age=3600');
         }
@@ -182,7 +189,7 @@ export async function createServerApp(
       if (isReadMethod && !isReserved && !looksLikeFile) {
         return reply
           .status(200)
-          .header('Cache-Control', 'no-cache')
+          .header('Cache-Control', 'no-store, no-cache, must-revalidate')
           .type('text/html; charset=utf-8')
           .send(indexHtmlBuffer);
       }
@@ -759,6 +766,7 @@ export async function createServerApp(
       db: 'ok',
       questionCount: Number(countRow?.count ?? 0),
       registeredRounds: roundRegistry.listIds(),
+      webBuildId,
     };
   });
 

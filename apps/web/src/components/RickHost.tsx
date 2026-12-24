@@ -57,11 +57,11 @@ function renderRickEyes(mood: HostMood) {
 }
 
 function renderRickMouth(mood: HostMood, speaking: boolean) {
-  const talkClass = speaking || mood === 'speaking' ? 'rick-jaw-talk' : '';
+  const isTalking = (speaking || mood === 'speaking') && (mood === 'speaking' || mood === 'idle');
 
   if (mood === 'celebrate' || mood === 'impressed') {
     return (
-      <g className={talkClass}>
+      <g>
         <path
           d="M36 67 Q50 82 64 67 Z"
           fill="#7A1628"
@@ -76,7 +76,7 @@ function renderRickMouth(mood: HostMood, speaking: boolean) {
 
   if (mood === 'clash') {
     return (
-      <g className={talkClass}>
+      <g>
         <path
           d="M35 72 Q50 58 65 72 Q50 81 35 72 Z"
           fill="#7A1628"
@@ -107,8 +107,29 @@ function renderRickMouth(mood: HostMood, speaking: boolean) {
     );
   }
 
+  if (isTalking) {
+    return (
+      <g>
+        <g className="rick-jaw-talk">
+          <ellipse
+            cx="50"
+            cy="70.5"
+            rx="7.8"
+            ry="4.6"
+            fill="#7A1628"
+            stroke="#1E1B2E"
+            strokeWidth="2.4"
+          />
+          <path d="M44 68.5 H56" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" />
+        </g>
+        {/* Petite goutte verte comique sur le menton (fixe, hors groupe animé) */}
+        <circle cx="57" cy="75.5" r="2.1" fill="#8CEB3D" stroke="#1E1B2E" strokeWidth="1.2" />
+      </g>
+    );
+  }
+
   return (
-    <g className={talkClass}>
+    <g>
       <path
         d="M39 68 Q44 74 50 68 Q56 74 61 68"
         fill="none"
