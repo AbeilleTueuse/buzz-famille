@@ -768,13 +768,13 @@ export function TvPage() {
               return (
                 <div
                   key="lobby-preset"
-                  className="tv-phase-card buzz-panel-surface flex w-full max-w-4xl flex-col gap-4 rounded-3xl border-4 border-buzz-navy p-7 shadow-cartoon"
+                  className="tv-phase-card buzz-panel-surface flex w-full max-w-4xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
                 >
                   <h1 className="cartoon-outline text-center text-5xl font-black text-white lg:text-6xl">
                     Type de <span className="text-buzz-yellow">partie</span>
                   </h1>
 
-                  <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-col gap-3">
                     {GAME_PRESETS.map((preset, idx) => {
                       const focused = lobbyFocus === idx;
                       const accent = PRESET_ACCENTS[idx % PRESET_ACCENTS.length] ?? PRESET_ACCENTS[0];
@@ -782,8 +782,14 @@ export function TvPage() {
                         <button
                           key={preset.id}
                           type="button"
-                          onClick={() => selectPreset(preset)}
-                          className={`buzz-bevel-card flex w-full items-center justify-between gap-6 rounded-2xl border-4 border-buzz-navy px-8 py-3.5 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
+                          onClick={() => {
+                            if (preset.id === 'custom') {
+                              connection.selectMenuView({ openCustomRounds: true });
+                            } else {
+                              selectPreset(preset);
+                            }
+                          }}
+                          className={`buzz-bevel-card flex w-full items-center justify-between gap-6 rounded-2xl border-4 border-buzz-navy px-8 py-4 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
                             focused
                               ? `scale-[1.03] border-white ${accent.bg}`
                               : `border-l-[12px] ${accent.border} bg-black/35 text-white opacity-90 hover:opacity-100`
@@ -803,6 +809,84 @@ export function TvPage() {
                       );
                     })}
                   </div>
+                </div>
+              );
+            }
+
+            if (lobbyStep === 'CUSTOM_ROUNDS') {
+              const selectableRounds = menuSnap.availableRounds.filter((r) => r.id !== 'classic');
+              const selectedIds = menuSnap.menuState.customRoundIds;
+              const validateFocused = lobbyFocus === selectableRounds.length;
+
+              return (
+                <div
+                  key="lobby-custom-rounds"
+                  className="tv-phase-card buzz-panel-surface flex w-full max-w-4xl flex-col gap-4 rounded-3xl border-4 border-buzz-navy p-7 shadow-cartoon"
+                >
+                  <div className="text-center">
+                    <h1 className="cartoon-outline text-4xl font-black text-white lg:text-5xl">
+                      Partie <span className="text-buzz-yellow">personnalisée</span>
+                    </h1>
+                    <p className="mt-1 text-base font-bold text-buzz-cyan lg:text-lg">
+                      {formatFrenchTypography('Choisis les manches de ta soirée')}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-2.5">
+                    {selectableRounds.map((round, idx) => {
+                      const focused = lobbyFocus === idx;
+                      const checked = selectedIds.includes(round.id);
+                      const accent = PRESET_ACCENTS[idx % PRESET_ACCENTS.length] ?? PRESET_ACCENTS[0];
+                      return (
+                        <button
+                          key={round.id}
+                          type="button"
+                          onClick={() =>
+                            connection.selectMenuView({ toggleCustomRound: round.id })
+                          }
+                          className={`buzz-bevel-card flex w-full items-center gap-4 rounded-2xl border-4 px-6 py-3 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
+                            focused
+                              ? `scale-[1.02] border-white ${accent.bg}`
+                              : checked
+                                ? `border-buzz-yellow bg-black/45 text-white`
+                                : `border-buzz-navy bg-black/25 text-white/65 opacity-80 hover:opacity-100`
+                          }`}
+                        >
+                          <span
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-buzz-navy text-lg font-black ${
+                              checked
+                                ? 'bg-buzz-green text-buzz-navy'
+                                : 'bg-black/40 text-transparent'
+                            }`}
+                          >
+                            ✓
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xl font-black lg:text-2xl">{round.name}</div>
+                            <div
+                              className={`truncate text-sm font-semibold ${
+                                focused ? 'opacity-85' : 'text-white/75'
+                              }`}
+                            >
+                              {formatFrenchTypography(round.shortDescription)}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => connection.selectMenuView({ confirmCustomRounds: true })}
+                    className={`buzz-bevel-card mt-1 w-full rounded-2xl border-4 border-buzz-navy bg-buzz-green px-6 py-4 text-center text-2xl font-black uppercase text-buzz-navy shadow-cartoon transition-transform duration-150 ${
+                      validateFocused ? 'scale-[1.03] border-white' : 'opacity-90'
+                    }`}
+                  >
+                    {`Valider et ouvrir le salon (${selectedIds.length} ${
+                      selectedIds.length > 1 ? 'manches' : 'manche'
+                    })`}
+                  </button>
                 </div>
               );
             }
@@ -1218,9 +1302,13 @@ export function TvPage() {
           </div>
         )}
 
-      {/* Modal QR Code d'appairage (instantané, sans rideaux) */}
+      {/* Modal QR Code d'appairage (instantané, sans rideaux ; clic extérieur = retour) */}
       {snapshot?.menuState.qrModalOpen && (phase === 'HOME_MENU' || phase === 'LOBBY') && (
-        <QrPairingModal networkInfo={networkInfo} controllers={connectedControllers} />
+        <QrPairingModal
+          networkInfo={networkInfo}
+          controllers={connectedControllers}
+          onClose={() => connection.toggleQrModal(false)}
+        />
       )}
 
       {/* Rideaux rouges latéraux + transition fermeture/ouverture GPU 60 FPS */}

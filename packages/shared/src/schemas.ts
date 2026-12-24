@@ -81,20 +81,23 @@ export const ReigningChampionSchema = z.object({
 });
 export type ReigningChampion = z.infer<typeof ReigningChampionSchema>;
 
+export const RoundTypeIdSchema = z.enum(ROUND_TYPE_IDS);
+export type RoundTypeId = z.infer<typeof RoundTypeIdSchema>;
+
 export const MenuStateSchema = z.object({
   activeView: MenuViewSchema,
   focusIndex: z.number().int().min(0),
   lobbyStep: LobbyStepSchema,
   lobbyFocusIndex: z.number().int().min(0),
   selectedPresetId: GamePresetIdSchema.nullable(),
+  customRoundIds: z
+    .array(RoundTypeIdSchema)
+    .default(['point-builder', 'pie-fight', 'final-countdown']),
   qrModalOpen: z.boolean(),
   settingsSavedAt: z.number().int().positive().nullable(),
   familyRevision: z.number().int().min(0),
 });
 export type MenuState = z.infer<typeof MenuStateSchema>;
-
-export const RoundTypeIdSchema = z.enum(ROUND_TYPE_IDS);
-export type RoundTypeId = z.infer<typeof RoundTypeIdSchema>;
 
 export const DifficultySchema = z.enum(DIFFICULTIES);
 export type Difficulty = z.infer<typeof DifficultySchema>;
@@ -628,6 +631,9 @@ export const MenuSelectViewPayloadSchema = z.object({
   focusIndex: z.number().int().min(0).optional(),
   enterLobby: z.boolean().optional(),
   returnHome: z.boolean().optional(),
+  openCustomRounds: z.boolean().optional(),
+  toggleCustomRound: RoundTypeIdSchema.optional(),
+  confirmCustomRounds: z.boolean().optional(),
   deviceId: z.string().min(1).optional(),
 });
 export type MenuSelectViewPayload = z.infer<typeof MenuSelectViewPayloadSchema>;

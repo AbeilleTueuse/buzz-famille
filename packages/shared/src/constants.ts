@@ -19,19 +19,11 @@ export const MENU_VIEWS = ['HOME', 'FAMILY', 'TROPHIES', 'SETTINGS'] as const;
 
 export const HOME_MENU_ITEMS = ['play', 'family', 'trophies', 'pair', 'settings'] as const;
 
-export const LOBBY_STEPS = ['SELECT_PRESET', 'SEATING'] as const;
+export const LOBBY_STEPS = ['SELECT_PRESET', 'CUSTOM_ROUNDS', 'SEATING'] as const;
 
 export const LOBBY_MENU_ITEMS = ['start'] as const;
 
-export const GAME_PRESET_IDS = [
-  'classic',
-  'quick',
-  'pie',
-  'steal',
-  'rapid',
-  'sprint',
-  'solo',
-] as const;
+export const GAME_PRESET_IDS = ['short', 'long', 'custom'] as const;
 
 export const ACTION_PHASE_KINDS = ['pie-throw', 'point-steal'] as const;
 
@@ -102,9 +94,20 @@ export interface GamePresetDescriptor {
 
 export const GAME_PRESETS: readonly GamePresetDescriptor[] = [
   {
-    id: 'classic',
-    label: 'Soirée Buzz! (5 manches)',
-    detail: "Accumul' · Tartes · Rapid · Vol · Finale",
+    id: 'short',
+    label: 'Partie courte',
+    detail: '2 manches + Sprint Final',
+    rounds: [
+      { roundTypeId: 'point-builder', questionCount: 6, timeLimitSec: 15 },
+      { roundTypeId: 'pie-fight', questionCount: 20, timeLimitSec: 15 },
+      { roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 },
+    ],
+    soloTestMode: false,
+  },
+  {
+    id: 'long',
+    label: 'Partie longue',
+    detail: '4 manches + Sprint Final',
     rounds: [
       { roundTypeId: 'point-builder', questionCount: 6, timeLimitSec: 15 },
       { roundTypeId: 'pie-fight', questionCount: 20, timeLimitSec: 15 },
@@ -115,46 +118,15 @@ export const GAME_PRESETS: readonly GamePresetDescriptor[] = [
     soloTestMode: false,
   },
   {
-    id: 'quick',
-    label: 'Partie rapide',
-    detail: "1 manche · 8 questions · Accumul' points",
-    rounds: [{ roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 }],
+    id: 'custom',
+    label: 'Partie personnalisée',
+    detail: 'Choisis tes manches à la carte',
+    rounds: [
+      { roundTypeId: 'point-builder', questionCount: 6, timeLimitSec: 15 },
+      { roundTypeId: 'pie-fight', questionCount: 20, timeLimitSec: 15 },
+      { roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 },
+    ],
     soloTestMode: false,
-  },
-  {
-    id: 'pie',
-    label: "L'Entartage",
-    detail: '1 manche · 2 vies · Dernier debout gagne 1 000 pts',
-    rounds: [{ roundTypeId: 'pie-fight', questionCount: 20, timeLimitSec: 15 }],
-    soloTestMode: false,
-  },
-  {
-    id: 'steal',
-    label: 'Voleur de points',
-    detail: '1 manche · 6 questions · Vole 300 pts à un rival',
-    rounds: [{ roundTypeId: 'point-stealer', questionCount: 6, timeLimitSec: 15 }],
-    soloTestMode: false,
-  },
-  {
-    id: 'rapid',
-    label: 'Rapid-O-Buzzer',
-    detail: '1 manche · 8 questions · Réflexes',
-    rounds: [{ roundTypeId: 'speed-buzzer', questionCount: 8, timeLimitSec: 12 }],
-    soloTestMode: false,
-  },
-  {
-    id: 'sprint',
-    label: 'Sprint Final',
-    detail: '1 manche · Survie · Tours en or',
-    rounds: [{ roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 }],
-    soloTestMode: false,
-  },
-  {
-    id: 'solo',
-    label: 'Mode solo',
-    detail: '1 manche · 8 questions',
-    rounds: [{ roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 }],
-    soloTestMode: true,
   },
 ];
 

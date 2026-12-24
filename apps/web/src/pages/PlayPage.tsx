@@ -335,7 +335,9 @@ export function PlayPage() {
       : phase === 'LOBBY'
         ? snapshot?.menuState.lobbyStep === 'SELECT_PRESET'
           ? 'Type de partie'
-          : 'Salon'
+          : snapshot?.menuState.lobbyStep === 'CUSTOM_ROUNDS'
+            ? 'Choix des manches'
+            : 'Salon'
         : phase === 'PODIUM_FINAL'
           ? 'Podium'
           : 'En jeu';

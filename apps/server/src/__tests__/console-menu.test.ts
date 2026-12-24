@@ -190,16 +190,14 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
       expect((error as GameEngineError).code).toBe('PRESET_NOT_SELECTED');
     }
 
-    // Host confirms default flagship preset 'classic' (Soirée Buzz! 5 manches, index 0) -> transitions to SEATING
+    // Host confirms default preset 'short' (Partie courte : 2 manches + Sprint Final, index 0) -> transitions to SEATING
     vi.advanceTimersByTime(150);
     expect(engine.navigateMenu('ok', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
-    expect(engine.getSnapshot(CLIENTS).menuState.selectedPresetId).toBe('classic');
-    expect(engine.getSnapshot(CLIENTS).config.rounds).toHaveLength(5);
+    expect(engine.getSnapshot(CLIENTS).menuState.selectedPresetId).toBe('short');
+    expect(engine.getSnapshot(CLIENTS).config.rounds).toHaveLength(3);
     expect(engine.getSnapshot(CLIENTS).config.rounds.map((r) => r.roundTypeId)).toEqual([
       'point-builder',
       'pie-fight',
-      'speed-buzzer',
-      'point-stealer',
       'final-countdown',
     ]);
     expect(engine.getSnapshot(CLIENTS).menuState.lobbyStep).toBe('SEATING');
@@ -469,6 +467,63 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
     engine.startGame(true);
     engine.handleHostControl('quit', true, bobName);
     expect(engine.getPhase()).toBe('HOME_MENU');
+
+    engine.dispose();
+  });
+
+  it('supports CUSTOM_ROUNDS selection via remote and TV payloads (keeping Sprint Final last)', () => {
+    const engine = createEngine(connection);
+    engine.identifyController('sock-1', {
+      deviceId: 'dev-1',
+      name: 'Alice',
+      avatarId: 'char-1',
+    });
+    engine.toggleQrModal(false, { deviceId: 'dev-1' });
+    engine.enterLobby({ deviceId: 'dev-1' });
+
+    // Navigue vers "Partie personnalisée" (index 2: short=0, long=1, custom=2)
+    engine.navigateMenu('down', { deviceId: 'dev-1', socketId: 'sock-1' });
+    vi.advanceTimersByTime(150);
+    engine.navigateMenu('down', { deviceId: 'dev-1', socketId: 'sock-1' });
+    vi.advanceTimersByTime(150);
+    engine.navigateMenu('ok', { deviceId: 'dev-1', socketId: 'sock-1' });
+
+    let snap = engine.getSnapshot(CLIENTS);
+    expect(snap.menuState.lobbyStep).toBe('CUSTOM_ROUNDS');
+    expect(snap.menuState.selectedPresetId).toBe('custom');
+    expect(snap.menuState.customRoundIds).toEqual([
+      'point-builder',
+      'pie-fight',
+      'final-countdown',
+    ]);
+
+    // Ajoute point-stealer via payload TV -> Sprint Final reste en dernier
+    engine.selectMenuView({ toggleCustomRound: 'point-stealer' }, { isTv: true });
+    snap = engine.getSnapshot(CLIENTS);
+    expect(snap.menuState.customRoundIds).toEqual([
+      'point-builder',
+      'pie-fight',
+      'point-stealer',
+      'final-countdown',
+    ]);
+
+    // Retire point-builder
+    engine.selectMenuView({ toggleCustomRound: 'point-builder' }, { isTv: true });
+    expect(engine.getSnapshot(CLIENTS).menuState.customRoundIds).toEqual([
+      'pie-fight',
+      'point-stealer',
+      'final-countdown',
+    ]);
+
+    // Valide -> passe en SEATING avec les manches choisies
+    engine.selectMenuView({ confirmCustomRounds: true }, { isTv: true });
+    snap = engine.getSnapshot(CLIENTS);
+    expect(snap.menuState.lobbyStep).toBe('SEATING');
+    expect(snap.config.rounds.map((r) => r.roundTypeId)).toEqual([
+      'pie-fight',
+      'point-stealer',
+      'final-countdown',
+    ]);
 
     engine.dispose();
   });

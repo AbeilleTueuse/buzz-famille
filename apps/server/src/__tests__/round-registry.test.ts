@@ -70,9 +70,17 @@ describe('RoundRegistry', () => {
     expect(wrongOutcome?.streakBonus).toBe(0);
     expect(wrongOutcome?.newStreak).toBe(0);
 
-    const classicPreset = GAME_PRESETS.find((p) => p.id === 'classic');
-    expect(classicPreset).toBeDefined();
-    expect(classicPreset?.rounds.map((r) => r.roundTypeId)).toEqual([
+    expect(GAME_PRESETS.map((p) => p.id)).toEqual(['short', 'long', 'custom']);
+
+    const shortPreset = GAME_PRESETS.find((p) => p.id === 'short');
+    expect(shortPreset?.rounds.map((r) => r.roundTypeId)).toEqual([
+      'point-builder',
+      'pie-fight',
+      'final-countdown',
+    ]);
+
+    const longPreset = GAME_PRESETS.find((p) => p.id === 'long');
+    expect(longPreset?.rounds.map((r) => r.roundTypeId)).toEqual([
       'point-builder',
       'pie-fight',
       'speed-buzzer',
@@ -80,33 +88,15 @@ describe('RoundRegistry', () => {
       'final-countdown',
     ]);
 
+    const customPreset = GAME_PRESETS.find((p) => p.id === 'custom');
+    expect(customPreset).toBeDefined();
+
     expect(registry.has('pie-fight')).toBe(true);
     expect(registry.get('pie-fight')?.definition.hasActionPhase).toBe(true);
     expect(registry.has('point-stealer')).toBe(true);
     expect(registry.get('point-stealer')?.definition.hasActionPhase).toBe(true);
     expect(registry.has('final-countdown')).toBe(true);
     expect(registry.get('final-countdown')?.definition.skipThemeSelection).toBe(true);
-
-    const quickPreset = GAME_PRESETS.find((p) => p.id === 'quick');
-    expect(quickPreset?.rounds[0]).toEqual({
-      roundTypeId: 'point-builder',
-      questionCount: 8,
-      timeLimitSec: 15,
-    });
-
-    const rapidPreset = GAME_PRESETS.find((p) => p.id === 'rapid');
-    expect(rapidPreset?.rounds[0]).toEqual({
-      roundTypeId: 'speed-buzzer',
-      questionCount: 8,
-      timeLimitSec: 12,
-    });
-
-    const sprintPreset = GAME_PRESETS.find((p) => p.id === 'sprint');
-    expect(sprintPreset?.rounds[0]).toEqual({
-      roundTypeId: 'final-countdown',
-      questionCount: 15,
-      timeLimitSec: 12,
-    });
   });
 
   it('registers speed-buzzer (Rapid-O-Buzzer) and awards tiered speed points', () => {

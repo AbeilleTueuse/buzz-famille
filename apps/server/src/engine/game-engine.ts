@@ -37,6 +37,7 @@ import {
   type Question,
   type QuestionReveal,
   type ReigningChampion,
+  type RoundTypeId,
   type ThemeSelection,
 } from '@buzz/shared';
 import type Database from 'better-sqlite3';
@@ -277,7 +278,8 @@ export class GameEngine {
       focusIndex: 0,
       lobbyStep: 'SELECT_PRESET',
       lobbyFocusIndex: 0,
-      selectedPresetId: 'quick',
+      selectedPresetId: 'short',
+      customRoundIds: ['point-builder', 'pie-fight', 'final-countdown'],
       qrModalOpen: this.settings.autoOpenQrOnLaunch,
       settingsSavedAt: null,
       familyRevision: 0,
@@ -752,6 +754,20 @@ export class GameEngine {
       this.enterLobby(actor);
       return;
     }
+    if (payload.openCustomRounds) {
+      if (this.phase === 'LOBBY') {
+        this.applyPreset('custom');
+      }
+      return;
+    }
+    if (payload.toggleCustomRound && this.phase === 'LOBBY' && this.menuState.lobbyStep === 'CUSTOM_ROUNDS') {
+      this.toggleCustomRoundSelection(payload.toggleCustomRound);
+      return;
+    }
+    if (payload.confirmCustomRounds && this.phase === 'LOBBY' && this.menuState.lobbyStep === 'CUSTOM_ROUNDS') {
+      this.confirmCustomRoundsSelection();
+      return;
+    }
 
     if (this.phase === 'HOME_MENU') {
       if (payload.view) {
@@ -816,7 +832,76 @@ export class GameEngine {
     this.onStateChange();
   }
 
+  private getSelectableCustomRounds() {
+    return this.roundRegistry.listDefinitions().filter((r) => r.id !== 'classic');
+  }
+
+  private toggleCustomRoundSelection(roundId: RoundTypeId): void {
+    if (!this.roundRegistry.has(roundId) || roundId === 'classic') {
+      return;
+    }
+    const current = [...this.menuState.customRoundIds];
+    const idx = current.indexOf(roundId);
+    if (idx >= 0) {
+      if (current.length <= 1) {
+        return;
+      }
+      current.splice(idx, 1);
+    } else {
+      current.push(roundId);
+    }
+    // Conserve toujours Sprint Final en dernière position si sélectionné
+    const hasFinal = current.includes('final-countdown');
+    const ordered: RoundTypeId[] = current.filter((id) => id !== 'final-countdown');
+    if (hasFinal) {
+      ordered.push('final-countdown');
+    }
+    this.menuState.customRoundIds = ordered;
+    this.onStateChange();
+  }
+
+  private confirmCustomRoundsSelection(): void {
+    const validIds = this.menuState.customRoundIds.filter((id) => this.roundRegistry.has(id));
+    const fallbackDef =
+      this.roundRegistry.get('point-builder')?.definition ?? this.roundRegistry.listDefinitions()[0];
+    const rounds: LobbyRoundConfig[] =
+      validIds.length > 0
+        ? validIds.map((id) => {
+            const def = this.roundRegistry.get(id)?.definition;
+            return {
+              roundTypeId: id,
+              questionCount: def?.defaultQuestionCount ?? 6,
+              timeLimitSec: def?.defaultTimeLimitSec ?? 15,
+            };
+          })
+        : fallbackDef
+          ? [
+              {
+                roundTypeId: fallbackDef.id,
+                questionCount: fallbackDef.defaultQuestionCount,
+                timeLimitSec: fallbackDef.defaultTimeLimitSec,
+              },
+            ]
+          : [];
+    this.config = {
+      rounds,
+      soloTestMode: false,
+      selectedCategories: this.config.selectedCategories,
+    };
+    this.menuState.selectedPresetId = 'custom';
+    this.menuState.lobbyStep = 'SEATING';
+    this.menuState.lobbyFocusIndex = 0;
+    this.onStateChange();
+  }
+
   private applyPreset(presetId: GamePresetId): void {
+    if (presetId === 'custom') {
+      this.menuState.selectedPresetId = 'custom';
+      this.menuState.lobbyStep = 'CUSTOM_ROUNDS';
+      this.menuState.lobbyFocusIndex = 0;
+      this.onStateChange();
+      return;
+    }
     const preset = GAME_PRESETS.find((item) => item.id === presetId);
     if (!preset) {
       return;
@@ -929,6 +1014,43 @@ export class GameEngine {
             this.applyPreset(preset.id);
             return true;
           }
+        }
+        return false;
+      }
+
+      if (this.menuState.lobbyStep === 'CUSTOM_ROUNDS') {
+        const selectable = this.getSelectableCustomRounds();
+        const totalItems = selectable.length + 1; // +1 bouton "Valider"
+        if (direction === 'back') {
+          this.returnToLobbyPresetSelection();
+          return true;
+        }
+        if (direction === 'up' || direction === 'left') {
+          this.menuState.lobbyFocusIndex = this.clampCycle(
+            this.menuState.lobbyFocusIndex,
+            -1,
+            totalItems,
+          );
+          this.onStateChange();
+          return true;
+        }
+        if (direction === 'down' || direction === 'right') {
+          this.menuState.lobbyFocusIndex = this.clampCycle(
+            this.menuState.lobbyFocusIndex,
+            1,
+            totalItems,
+          );
+          this.onStateChange();
+          return true;
+        }
+        if (direction === 'ok') {
+          const picked = selectable[this.menuState.lobbyFocusIndex];
+          if (picked) {
+            this.toggleCustomRoundSelection(picked.id);
+            return true;
+          }
+          this.confirmCustomRoundsSelection();
+          return true;
         }
         return false;
       }
@@ -1587,7 +1709,7 @@ export class GameEngine {
     const matchedPreset = this.detectPresetId(config);
     this.config = config;
     this.menuState.selectedPresetId = matchedPreset;
-    if (this.menuState.lobbyStep === 'SELECT_PRESET' && matchedPreset !== null) {
+    if (this.menuState.lobbyStep === 'SELECT_PRESET' && config.rounds.length > 0) {
       this.menuState.lobbyStep = 'SEATING';
       this.menuState.lobbyFocusIndex = 0;
     }

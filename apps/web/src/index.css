@@ -408,11 +408,11 @@ body {
 }
 
 .tv-curtain-under-left[data-state='framing'] {
-  transform: translate3d(calc(-100% + var(--tv-curtain-peek) + 14px), 0, 0) scaleX(0.95);
+  transform: translate3d(calc(-100% + var(--tv-curtain-peek) - 6px), 0, 0) scaleX(0.95);
 }
 
 .tv-curtain-under-right[data-state='framing'] {
-  transform: translate3d(calc(100% - var(--tv-curtain-peek) - 14px), 0, 0) scaleX(0.95);
+  transform: translate3d(calc(100% - var(--tv-curtain-peek) + 6px), 0, 0) scaleX(0.95);
 }
 
 .tv-curtain-under-left[data-state='hidden'] {
@@ -434,7 +434,7 @@ body {
   background:
     radial-gradient(ellipse 90% 55% at 75% 18%, rgba(255, 190, 140, 0.18) 0%, rgba(255, 190, 140, 0) 65%),
     linear-gradient(180deg, rgba(18, 2, 8, 0.42) 0%, rgba(18, 2, 8, 0) 18%, rgba(18, 2, 8, 0.08) 72%, rgba(10, 1, 5, 0.62) 100%),
-    linear-gradient(90deg, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0) 16%, rgba(0, 0, 0, 0) 86%, rgba(0, 0, 0, 0.45) 100%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.16) 0%, rgba(0, 0, 0, 0) 16%, rgba(0, 0, 0, 0) 86%, rgba(0, 0, 0, 0.12) 100%),
     repeating-linear-gradient(
       90deg,
       rgba(255, 110, 130, 0.09) 0px,
@@ -459,7 +459,7 @@ body {
   background:
     radial-gradient(ellipse 90% 55% at 25% 18%, rgba(255, 190, 140, 0.18) 0%, rgba(255, 190, 140, 0) 65%),
     linear-gradient(180deg, rgba(18, 2, 8, 0.42) 0%, rgba(18, 2, 8, 0) 18%, rgba(18, 2, 8, 0.08) 72%, rgba(10, 1, 5, 0.62) 100%),
-    linear-gradient(270deg, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0) 16%, rgba(0, 0, 0, 0) 86%, rgba(0, 0, 0, 0.45) 100%),
+    linear-gradient(270deg, rgba(0, 0, 0, 0.16) 0%, rgba(0, 0, 0, 0) 16%, rgba(0, 0, 0, 0) 86%, rgba(0, 0, 0, 0.12) 100%),
     repeating-linear-gradient(
       270deg,
       rgba(255, 110, 130, 0.09) 0px,
