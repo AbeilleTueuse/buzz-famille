@@ -210,6 +210,7 @@ export class GameEngine {
   private currentReveal: QuestionReveal | null = null;
   private questionsSinceLastFahh = 99;
   private reactionSeed = 0;
+  private finalRankingOrder: string[] | null = null;
   private awards: GameAward[] = [];
   private themeSelection: ThemeSelection | null = null;
   private currentRoundTheme: string | null = null;
@@ -279,6 +280,18 @@ export class GameEngine {
     this.clearTimers();
     this.clearQrGraceTimer();
     this.clearHostFailoverTimer();
+    this.disposeRoundPlugins();
+  }
+
+  private disposeRoundPlugins(): void {
+    for (const def of this.roundRegistry.listDefinitions()) {
+      this.roundRegistry.get(def.id)?.dispose?.();
+    }
+  }
+
+  private getActiveRoundPlugin() {
+    const roundConfig = this.getCurrentRoundConfig();
+    return roundConfig ? (this.roundRegistry.get(roundConfig.roundTypeId) ?? null) : null;
   }
 
   getSettings(): AppSettings {
@@ -659,6 +672,7 @@ export class GameEngine {
     }
     this.clearTimers();
     this.clearQrGraceTimer();
+    this.disposeRoundPlugins();
     this.phase = 'HOME_MENU';
     this.gameId = null;
     this.gameCode = null;
@@ -674,6 +688,7 @@ export class GameEngine {
     this.currentReveal = null;
     this.questionsSinceLastFahh = 99;
     this.reactionSeed = 0;
+    this.finalRankingOrder = null;
     this.awards = [];
     this.themeSelection = null;
     this.currentRoundTheme = null;
@@ -1583,6 +1598,7 @@ export class GameEngine {
     this.currentReveal = null;
     this.questionsSinceLastFahh = 99;
     this.reactionSeed = 0;
+    this.finalRankingOrder = null;
     this.awards = [];
     this.themeSelection = null;
     this.currentRoundTheme = null;
@@ -1663,6 +1679,26 @@ export class GameEngine {
     const roundConfig = this.getCurrentRoundConfig();
     if (!roundConfig) {
       this.enterPodiumFinal();
+      return;
+    }
+
+    const plugin = this.roundRegistry.get(roundConfig.roundTypeId);
+    if (plugin?.definition.skipThemeSelection) {
+      const picked = selectQuestionsForMatch(
+        this.db,
+        roundConfig.questionCount,
+        this.config.selectedCategories,
+      );
+      // Exclut les questions déjà jouées dans cette partie si le stock le permet
+      const fresh = picked.filter((q) => !this.usedQuestionIdsInMatch.has(q.id));
+      const finalQuestions = fresh.length >= Math.min(3, roundConfig.questionCount) ? fresh : picked;
+      for (const q of finalQuestions) {
+        this.usedQuestionIdsInMatch.add(q.id);
+      }
+      this.roundQuestions[this.roundIndex] = finalQuestions;
+      this.currentRoundTheme = null;
+      this.themeSelection = null;
+      this.enterQuestionReading();
       return;
     }
 
@@ -1836,7 +1872,43 @@ export class GameEngine {
     this.phase = 'ANSWERING';
     this.phaseStartedAt = Date.now();
     this.schedulePhaseAdvance(roundConfig.timeLimitSec * 1000, () => this.enterReveal());
+    const plugin = this.roundRegistry.get(roundConfig.roundTypeId);
+    plugin?.onAnsweringStart?.(this.buildRuntimeContext(), {
+      startedAtMs: this.phaseStartedAt,
+      onLiveStateChange: (signal) => this.handlePluginLiveUpdate(signal),
+    });
     this.onStateChange();
+  }
+
+  private handlePluginLiveUpdate(signal?: { forceReveal?: boolean }): void {
+    if (this.phase !== 'ANSWERING' || this.paused) {
+      return;
+    }
+    if (signal?.forceReveal) {
+      this.enterReveal();
+      return;
+    }
+    this.onStateChange();
+    this.checkAllEligiblePlayersAnswered();
+  }
+
+  private checkAllEligiblePlayersAnswered(): void {
+    const plugin = this.getActiveRoundPlugin();
+    const eligiblePlayers = Array.from(this.playersById.values()).filter(
+      (p) => p.connected && (plugin?.canPlayerAnswer ? plugin.canPlayerAnswer(p.playerId) : true),
+    );
+    const allAnswered =
+      eligiblePlayers.length > 0 && eligiblePlayers.every((p) => this.pendingAnswers.has(p.playerId));
+
+    if (allAnswered && !this.earlyAdvanceTimer) {
+      const currentToken = this.phaseToken;
+      this.earlyAdvanceTimer = setTimeout(() => {
+        this.earlyAdvanceTimer = null;
+        if (this.phase === 'ANSWERING' && !this.paused && this.phaseToken === currentToken) {
+          this.enterReveal();
+        }
+      }, this.timings.allAnsweredDelayMs);
+    }
   }
 
   handleQuestionAudioEnded(questionId: string): void {
@@ -1866,28 +1938,22 @@ export class GameEngine {
       return;
     }
 
-    const responseTimeMs = Math.max(0, Date.now() - this.phaseStartedAt);
+    const plugin = this.getActiveRoundPlugin();
+    if (plugin?.canPlayerAnswer && !plugin.canPlayerAnswer(playerId)) {
+      throw new GameEngineError('PLAYER_ELIMINATED', 'Tu es éliminé de cette manche.');
+    }
+
+    const nowMs = Date.now();
+    const responseTimeMs = Math.max(0, nowMs - this.phaseStartedAt);
     this.answerOrderCounter += 1;
     this.pendingAnswers.set(playerId, {
       choiceIndex,
       responseTimeMs,
       order: this.answerOrderCounter,
     });
+    plugin?.onPlayerAnswerSubmitted?.(playerId, responseTimeMs, nowMs);
     this.onStateChange();
-
-    const activePlayers = Array.from(this.playersById.values()).filter((p) => p.connected);
-    const allAnswered =
-      activePlayers.length > 0 && activePlayers.every((p) => this.pendingAnswers.has(p.playerId));
-
-    if (allAnswered && !this.earlyAdvanceTimer) {
-      const currentToken = this.phaseToken;
-      this.earlyAdvanceTimer = setTimeout(() => {
-        this.earlyAdvanceTimer = null;
-        if (this.phase === 'ANSWERING' && !this.paused && this.phaseToken === currentToken) {
-          this.enterReveal();
-        }
-      }, this.timings.allAnsweredDelayMs);
-    }
+    this.checkAllEligiblePlayersAnswered();
   }
 
   private enterReveal(): void {
@@ -1986,6 +2052,7 @@ export class GameEngine {
         total: prevCat.total + 1,
       };
 
+      const rawTowerDelta = outcome.metadata?.['towerDeltaMs'];
       playerResults.push({
         playerId: player.playerId,
         choiceIndex: pending?.choiceIndex ?? null,
@@ -2000,6 +2067,7 @@ export class GameEngine {
         rank: player.previousRank,
         rankDelta: 0,
         speedRank,
+        towerDeltaMs: typeof rawTowerDelta === 'number' ? rawTowerDelta : null,
       });
 
       this.roundEventsLog.push({
@@ -2020,6 +2088,13 @@ export class GameEngine {
       });
     }
 
+    // Laisse le plugin finaliser l'état (ex. éliminations / survivants) avant le calcul des rangs et réactions
+    plugin.onReveal?.(context);
+    const endedEarly = plugin.shouldEndRoundEarly?.() ?? false;
+    if (endedEarly) {
+      this.finalRankingOrder = plugin.getFinalRankingOrder?.() ?? null;
+    }
+
     const nextRanks = this.computeRanksMap();
     for (const result of playerResults) {
       const nextRank = nextRanks.get(result.playerId) ?? result.previousRank;
@@ -2028,8 +2103,12 @@ export class GameEngine {
     }
 
     const nextLeaderCandidate = [...sortedPlayers]
-      .filter((p) => p.score > 0)
-      .sort((a, b) => (nextRanks.get(a.playerId) ?? 99) - (nextRanks.get(b.playerId) ?? 99) || a.seatIndex - b.seatIndex)[0];
+      .filter((p) => p.score > 0 || endedEarly)
+      .sort(
+        (a, b) =>
+          (nextRanks.get(a.playerId) ?? 99) - (nextRanks.get(b.playerId) ?? 99) ||
+          a.seatIndex - b.seatIndex,
+      )[0];
     const newLeaderId = nextLeaderCandidate?.playerId ?? null;
     const isNewLeader = newLeaderId !== null && newLeaderId !== prevLeaderId;
 
@@ -2046,6 +2125,15 @@ export class GameEngine {
     const brokenStreakPlayer = sortedPlayers
       .filter((p) => p.lastResult === 'wrong' && (prevStreaks.get(p.playerId) ?? 0) >= 3)
       .sort((a, b) => (prevStreaks.get(b.playerId) ?? 0) - (prevStreaks.get(a.playerId) ?? 0))[0];
+
+    const eliminatedIds = plugin.getRecentlyEliminatedPlayerIds?.() ?? [];
+    const eliminatedNames = eliminatedIds
+      .map((id) => this.playersById.get(id)?.name)
+      .filter((name): name is string => Boolean(name));
+    const sprintWinnerId = endedEarly ? (plugin.getFinalRankingOrder?.()?.[0] ?? null) : null;
+    const sprintWinnerName = sprintWinnerId
+      ? (this.playersById.get(sprintWinnerId)?.name ?? null)
+      : null;
 
     const hostReaction = buildHostReaction({
       totalPlayers: sortedPlayers.length,
@@ -2069,6 +2157,8 @@ export class GameEngine {
         : null,
       questionsSinceLastFahh: this.questionsSinceLastFahh,
       seed: this.reactionSeed++,
+      eliminatedNames,
+      sprintWinnerName,
     });
 
     if (hostReaction.stinger === 'fahh') {
@@ -2076,8 +2166,6 @@ export class GameEngine {
     } else {
       this.questionsSinceLastFahh += 1;
     }
-
-    plugin.onReveal?.(context);
 
     this.currentReveal = {
       questionId: question.id,
@@ -2098,16 +2186,27 @@ export class GameEngine {
   }
 
   private advanceAfterReveal(): void {
+    const roundConfig = this.getCurrentRoundConfig();
+    const plugin = roundConfig ? this.roundRegistry.get(roundConfig.roundTypeId) : undefined;
+    const endedEarly = plugin?.shouldEndRoundEarly?.() ?? false;
     const questionsInRound = this.roundQuestions[this.roundIndex] ?? [];
-    if (this.questionIndex + 1 < questionsInRound.length) {
+
+    if (!endedEarly && this.questionIndex + 1 < questionsInRound.length) {
       this.questionIndex += 1;
       this.enterQuestionReading();
     } else {
-      const roundConfig = this.getCurrentRoundConfig();
-      if (roundConfig) {
-        this.roundRegistry.get(roundConfig.roundTypeId)?.onRoundEnd?.(this.buildRuntimeContext());
+      if (plugin) {
+        const order = plugin.getFinalRankingOrder?.() ?? null;
+        if (order) {
+          this.finalRankingOrder = order;
+        }
+        plugin.onRoundEnd?.(this.buildRuntimeContext());
       }
-      this.enterScoreboard();
+      if (endedEarly && this.roundIndex + 1 >= this.roundQuestions.length) {
+        this.enterPodiumFinal();
+      } else {
+        this.enterScoreboard();
+      }
     }
   }
 
@@ -2279,6 +2378,9 @@ export class GameEngine {
       if (this.phaseEndsAt !== null) {
         this.remainingMsWhenPaused = Math.max(0, this.phaseEndsAt - Date.now());
       }
+      if (this.phase === 'ANSWERING') {
+        this.getActiveRoundPlugin()?.onAnsweringPause?.(true, Date.now());
+      }
       this.clearTimers();
       this.phaseEndsAt = null;
       this.onStateChange();
@@ -2296,6 +2398,9 @@ export class GameEngine {
       this.remainingMsWhenPaused = null;
       if (advanceHandler) {
         this.schedulePhaseAdvance(remaining, advanceHandler);
+      }
+      if (this.phase === 'ANSWERING') {
+        this.getActiveRoundPlugin()?.onAnsweringPause?.(false, Date.now());
       }
       this.onStateChange();
       return;
@@ -2354,6 +2459,7 @@ export class GameEngine {
     }
 
     this.clearTimers();
+    this.disposeRoundPlugins();
     this.phase = 'LOBBY';
     this.menuState.lobbyFocusIndex = 0;
     this.gameId = null;
@@ -2370,6 +2476,7 @@ export class GameEngine {
     this.currentReveal = null;
     this.questionsSinceLastFahh = 99;
     this.reactionSeed = 0;
+    this.finalRankingOrder = null;
     this.awards = [];
     this.themeSelection = null;
     this.currentRoundTheme = null;
@@ -2436,6 +2543,29 @@ export class GameEngine {
   }
 
   private computeRanksMap(): Map<string, number> {
+    const activeOrder =
+      this.phase === 'HOME_MENU' || this.phase === 'LOBBY'
+        ? null
+        : (this.getActiveRoundPlugin()?.getFinalRankingOrder?.() ?? this.finalRankingOrder);
+
+    if (activeOrder && activeOrder.length > 0) {
+      const ranks = new Map<string, number>();
+      let pos = 1;
+      for (const pid of activeOrder) {
+        if (this.playersById.has(pid)) {
+          ranks.set(pid, pos);
+          pos += 1;
+        }
+      }
+      for (const player of this.getSortedPlayersBySeat()) {
+        if (!ranks.has(player.playerId)) {
+          ranks.set(player.playerId, pos);
+          pos += 1;
+        }
+      }
+      return ranks;
+    }
+
     const sorted = Array.from(this.playersById.values()).sort((a, b) => {
       if (b.score !== a.score) {
         return b.score - a.score;
@@ -2550,6 +2680,16 @@ export class GameEngine {
       ? this.controllersByDeviceId.get(this.hostControllerId)
       : undefined;
 
+    const roundState =
+      this.phase === 'ROUND_INTRO' ||
+      this.phase === 'QUESTION_READING' ||
+      this.phase === 'ANSWERING' ||
+      this.phase === 'REVEAL' ||
+      this.phase === 'SCOREBOARD' ||
+      this.phase === 'PODIUM_FINAL'
+        ? (this.getActiveRoundPlugin()?.getPublicRoundState?.() ?? null)
+        : null;
+
     return {
       gameId: this.gameId,
       phase: this.phase,
@@ -2558,6 +2698,7 @@ export class GameEngine {
       roundIndex: this.roundIndex,
       totalRounds: this.roundQuestions.length || this.config.rounds.length,
       currentRound: this.phase === 'HOME_MENU' || this.phase === 'LOBBY' ? null : currentRound,
+      roundState,
       themeSelection: this.phase === 'THEME_SELECT' ? this.themeSelection : null,
       currentRoundTheme: this.currentRoundTheme,
       questionIndex: this.questionIndex,

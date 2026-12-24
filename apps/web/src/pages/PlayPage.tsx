@@ -157,6 +157,14 @@ export function PlayPage() {
       ? snapshot?.reveal?.playerResults.find((r) => r.playerId === me.playerId) ?? null
       : null;
 
+  const myTower =
+    snapshot?.roundState?.kind === 'final-countdown' && me
+      ? (snapshot.roundState.towers.find((t) => t.playerId === me.playerId) ?? null)
+      : null;
+  const isEliminatedInSprint =
+    myTower?.status === 'eliminated' &&
+    (phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL');
+
   const isRemoteMode =
     phase === 'HOME_MENU' ||
     Boolean(snapshot?.menuState.qrModalOpen) ||
@@ -791,6 +799,20 @@ export function PlayPage() {
             )}
           </section>
         )
+      ) : isEliminatedInSprint ? (
+        /* Écran d'élimination du Sprint Final */
+        <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl border-4 border-buzz-coral bg-buzz-surface p-5 text-center shadow-cartoon">
+          <CharacterAvatar avatarId={me.avatarId} pose="shocked" size={96} />
+          <h2 className="text-[clamp(1.4rem,6vw,2rem)] font-black uppercase text-buzz-coral">
+            Éliminé !
+          </h2>
+          <span className="rounded-full bg-buzz-navy px-4 py-1 text-sm font-black text-buzz-yellow tabular-nums">
+            Rang final : #{me.rank}
+          </span>
+          <p className="text-sm text-white/80">
+            {formatFrenchTypography('Ta tour a touché le sol ! Regarde la finale sur la TV !')}
+          </p>
+        </section>
       ) : phase === 'ROUND_INTRO' || phase === 'QUESTION_READING' || phase === 'SCOREBOARD' ? (
         /* MODE 2A : Lecture / Intro / Scoreboard */
         <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
@@ -810,7 +832,17 @@ export function PlayPage() {
         </section>
       ) : phase === 'ANSWERING' ? (
         /* MODE 2B : 4 buzzers tactiles couleur pure */
-        <section className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <section className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+          {myTower && (
+            <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border-2 border-buzz-coral bg-buzz-navy/85 px-3 py-1.5 text-xs font-black">
+              <span className="uppercase text-buzz-coral">🔥 Sprint Final</span>
+              <span className="font-mono text-buzz-yellow tabular-nums">
+                {myTower.status === 'frozen'
+                  ? '🛡️ Figé'
+                  : `${(myTower.altitudeMs / 1000).toFixed(1).replace('.', ',')} s`}
+              </span>
+            </div>
+          )}
           {localChoiceIndex !== null || me.hasAnswered ? (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
               <div
@@ -880,6 +912,14 @@ export function PlayPage() {
                 : ''}
             </span>
           )}
+          {myRevealResult &&
+            typeof myRevealResult.towerDeltaMs === 'number' &&
+            myRevealResult.towerDeltaMs !== 0 && (
+              <span className="mt-2 rounded-full bg-buzz-navy px-3.5 py-1 text-xs font-black text-buzz-yellow tabular-nums">
+                {myRevealResult.towerDeltaMs > 0 ? '🚀 +' : '💥 '}
+                {(myRevealResult.towerDeltaMs / 1000).toFixed(1).replace('.', ',')} s d’altitude
+              </span>
+            )}
         </section>
       )}
     </main>

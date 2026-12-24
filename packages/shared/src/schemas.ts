@@ -205,6 +205,7 @@ export const RoundDefinitionSchema = z.object({
   defaultTimeLimitSec: z.number().int().min(3).max(120),
   hasActionPhase: z.boolean(),
   supportsWager: z.boolean(),
+  skipThemeSelection: z.boolean().optional(),
 });
 export type RoundDefinition = z.infer<typeof RoundDefinitionSchema>;
 
@@ -243,6 +244,49 @@ export const AssetsManifestSchema = z.object({
 });
 export type AssetsManifest = z.infer<typeof AssetsManifestSchema>;
 
+export const FinalCountdownTowerStatusSchema = z.enum(['alive', 'frozen', 'eliminated']);
+export type FinalCountdownTowerStatus = z.infer<typeof FinalCountdownTowerStatusSchema>;
+
+export const FinalCountdownTowerOutcomeSchema = z.enum([
+  'none',
+  'boost',
+  'saved',
+  'drop',
+  'eliminated',
+]);
+export type FinalCountdownTowerOutcome = z.infer<typeof FinalCountdownTowerOutcomeSchema>;
+
+export const FinalCountdownTowerStateSchema = z.object({
+  playerId: z.string().min(1),
+  altitudeMs: z.number().min(0),
+  previousAltitudeMs: z.number().min(0),
+  maxAltitudeMs: z.number().positive(),
+  status: FinalCountdownTowerStatusSchema,
+  eliminatedOrder: z.number().int().min(1).nullable(),
+  lastDeltaMs: z.number(),
+  lastOutcome: FinalCountdownTowerOutcomeSchema,
+});
+export type FinalCountdownTowerState = z.infer<typeof FinalCountdownTowerStateSchema>;
+
+export const FinalCountdownRoundStateSchema = z.object({
+  kind: z.literal('final-countdown'),
+  maxAltitudeMs: z.number().positive(),
+  drainRate: z.number().positive(),
+  isDraining: z.boolean(),
+  drainStartedAtMs: z.number().int().positive().nullable(),
+  aliveCount: z.number().int().min(0),
+  totalPlayers: z.number().int().min(0),
+  winnerPlayerId: z.string().min(1).nullable(),
+  recentlyEliminatedIds: z.array(z.string().min(1)),
+  towers: z.array(FinalCountdownTowerStateSchema),
+});
+export type FinalCountdownRoundState = z.infer<typeof FinalCountdownRoundStateSchema>;
+
+export const RoundPublicStateSchema = z.discriminatedUnion('kind', [
+  FinalCountdownRoundStateSchema,
+]);
+export type RoundPublicState = z.infer<typeof RoundPublicStateSchema>;
+
 export const PlayerAnswerSummarySchema = z.object({
   playerId: z.string().min(1),
   choiceIndex: z.number().int().min(0).max(3).nullable(),
@@ -257,6 +301,7 @@ export const PlayerAnswerSummarySchema = z.object({
   rank: z.number().int().min(1),
   rankDelta: z.number().int(),
   speedRank: z.number().int().min(1).nullable(),
+  towerDeltaMs: z.number().nullable().optional(),
 });
 export type PlayerAnswerSummary = z.infer<typeof PlayerAnswerSummarySchema>;
 
@@ -346,6 +391,7 @@ export const GameStateSnapshotSchema = z.object({
   roundIndex: z.number().int().min(0),
   totalRounds: z.number().int().min(0),
   currentRound: RoundDefinitionSchema.nullable(),
+  roundState: RoundPublicStateSchema.nullable().default(null),
   themeSelection: ThemeSelectionSchema.nullable(),
   currentRoundTheme: z.string().min(1).nullable(),
   questionIndex: z.number().int().min(0),

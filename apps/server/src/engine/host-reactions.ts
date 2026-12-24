@@ -18,6 +18,8 @@ export interface HostReactionInput {
   } | null;
   questionsSinceLastFahh: number;
   seed: number;
+  eliminatedNames?: readonly string[];
+  sprintWinnerName?: string | null;
 }
 
 function pickLine(lines: readonly string[], seed: number): string {
@@ -36,7 +38,47 @@ export function buildHostReaction(input: HostReactionInput): HostReaction {
     brokenStreakPlayer,
     questionsSinceLastFahh,
     seed,
+    eliminatedNames = [],
+    sprintWinnerName = null,
   } = input;
+
+  // 0a. Vainqueur du Sprint Final (dernier survivant debout !)
+  if (sprintWinnerName) {
+    return {
+      mood: 'celebrate',
+      stinger: 'new_leader',
+      targetPlayerId: newLeaderId,
+      line: pickLine(
+        [
+          `${sprintWinnerName} survit au Sprint Final ! Roi incontesté du plateau !`,
+          `Incroyable ! ${sprintWinnerName} tient debout jusqu’au bout !`,
+          `Champagne interdimensionnel pour ${sprintWinnerName} !`,
+        ],
+        seed,
+      ),
+    };
+  }
+
+  // 0b. Élimination au Sprint Final : clash garanti + "FAAAAHHHHH !"
+  if (eliminatedNames.length > 0) {
+    const namesLabel =
+      eliminatedNames.length === 1
+        ? (eliminatedNames[0] ?? 'Un joueur')
+        : eliminatedNames.join(' et ');
+    return {
+      mood: 'clash',
+      stinger: 'fahh',
+      targetPlayerId: null,
+      line: pickLine(
+        [
+          `${namesLabel} s’écrase au sol ! ÉLIMINÉ… FAAAAHHHHH !`,
+          `Atterrissage forcé pour ${namesLabel} ! Retour en dimension zéro… FAAAAHHHHH !`,
+          `Plancher touché pour ${namesLabel} ! Rideau… FAAAAHHHHH !`,
+        ],
+        seed,
+      ),
+    };
+  }
 
   // 1. Zéro bonne réponse : clash garanti + stinger "FAAAAHHHHH !"
   if (correctCount === 0) {

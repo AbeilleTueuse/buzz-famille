@@ -1,6 +1,6 @@
 import { memo } from 'react';
 
-export type StudioMood = 'default' | 'rapid' | 'gold' | 'clash' | 'correct';
+export type StudioMood = 'default' | 'rapid' | 'gold' | 'clash' | 'correct' | 'sprint';
 
 interface BuzzStudioBackdropProps {
   mood?: StudioMood;
@@ -12,6 +12,8 @@ const MOOD_OVERLAY: Record<StudioMood, string> = {
   gold: 'opacity-100 bg-[radial-gradient(circle_at_50%_35%,rgba(255,209,102,0.28),transparent_68%)]',
   clash: 'opacity-100 bg-[radial-gradient(circle_at_50%_45%,rgba(255,59,78,0.26),transparent_68%)]',
   correct: 'opacity-100 bg-[radial-gradient(circle_at_50%_40%,rgba(6,214,160,0.22),transparent_68%)]',
+  sprint:
+    'opacity-100 bg-[radial-gradient(circle_at_50%_20%,rgba(255,159,28,0.24),rgba(255,59,78,0.18)_48%,transparent_76%)]',
 };
 
 /**

@@ -11,7 +11,7 @@ export interface PlayTtsCallbacks {
   onAutoplayBlocked?: () => void;
 }
 
-export type BgMusicMode = 'off' | 'menu' | 'game';
+export type BgMusicMode = 'off' | 'menu' | 'game' | 'final';
 
 export type SfxKey =
   | 'buzz'
@@ -21,7 +21,10 @@ export type SfxKey =
   | 'new_leader'
   | 'speed_king'
   | 'sweep'
-  | 'clash_fahh';
+  | 'clash_fahh'
+  | 'tower_boost'
+  | 'tower_drop'
+  | 'tower_eliminated';
 
 const SFX_MATCHERS: Record<SfxKey, RegExp> = {
   buzz: /^buzz(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
@@ -32,6 +35,9 @@ const SFX_MATCHERS: Record<SfxKey, RegExp> = {
   speed_king: /^speed[-_]?king(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
   sweep: /^sweep(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
   clash_fahh: /^clash[-_]?fahh(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  tower_boost: /^tower[-_]?boost(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  tower_drop: /^tower[-_]?drop(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  tower_eliminated: /^tower[-_]?eliminated(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
 };
 
 /** Compensation de niveau : les MP3 TTS sont normalisés à -16 LUFS, les oscillateurs WebAudio sont plus bas. */
@@ -402,7 +408,7 @@ class AudioEngine {
     if (this.bgTimerId !== null) {
       return;
     }
-    const stepMs = this.bgMode === 'game' ? 260 : 285;
+    const stepMs = this.bgMode === 'final' ? 205 : this.bgMode === 'game' ? 260 : 285;
     this.playBackgroundStep();
     this.bgTimerId = window.setInterval(() => {
       this.playBackgroundStep();
@@ -468,6 +474,20 @@ class AudioEngine {
 
     const root = bassRoots[bar] ?? 130.81;
     const triad = chordTriads[bar] ?? chordTriads[0];
+
+    // Mode Sprint Final : basse mineure tendue et tempo rapide façon finale Buzz!
+    if (this.bgMode === 'final') {
+      const finalRoots = [110.0, 87.31, 98.0, 82.41]; // A2, F2, G2, E2
+      const finalRoot = finalRoots[bar] ?? 110.0;
+      if (beatInBar % 2 === 0) {
+        const pulse = beatInBar === 4 ? finalRoot * 1.5 : finalRoot;
+        this.playBgVoice(ctx, master, pulse, 0.17, 'sawtooth', 0.24, 520);
+      }
+      if (beatInBar === 0 || beatInBar === 3 || beatInBar === 6) {
+        this.playBgVoice(ctx, master, finalRoot * 4, 0.12, 'triangle', 0.11, 1600);
+      }
+      return;
+    }
 
     // Basse ronde sur les temps forts + rebond léger
     if (beatInBar === 0 || beatInBar === 3 || beatInBar === 6) {
@@ -844,6 +864,41 @@ class AudioEngine {
     this.playTone(523.25, 0.1, 'triangle', 0.14, 0.25);
     this.playTone(659.25, 0.22, 'triangle', 0.16, 0.36);
     this.playTone(783.99, 0.45, 'triangle', 0.18, 0.54);
+  }
+
+  playFinalCountdownIntro(): void {
+    this.temporaryDuck(1200);
+    const notes = [220, 261.63, 329.63, 440, 523.25, 659.25];
+    notes.forEach((freq, idx) => {
+      this.playTone(freq, 0.16, 'sawtooth', 0.08, idx * 0.09, freq * 1.04);
+    });
+    this.playTone(880, 0.45, 'triangle', 0.16, 0.56);
+  }
+
+  playTowerBoost(): void {
+    if (this.playSfxBuffer('tower_boost', 0.85)) {
+      return;
+    }
+    this.playTone(320, 0.28, 'triangle', 0.16, 0, 960);
+    this.playTone(520, 0.32, 'sine', 0.13, 0.06, 1280);
+  }
+
+  playTowerDrop(): void {
+    if (this.playSfxBuffer('tower_drop', 0.85)) {
+      return;
+    }
+    this.playTone(280, 0.32, 'sawtooth', 0.11, 0, 105);
+    this.playTone(180, 0.28, 'triangle', 0.12, 0.08, 78);
+  }
+
+  playTowerEliminated(): void {
+    this.temporaryDuck(1100);
+    if (this.playSfxBuffer('tower_eliminated', 0.95)) {
+      return;
+    }
+    this.playTone(190, 0.52, 'sawtooth', 0.16, 0, 52);
+    this.playTone(142, 0.6, 'square', 0.1, 0.04, 44);
+    this.playTone(95, 0.55, 'triangle', 0.18, 0.12, 38);
   }
 }
 

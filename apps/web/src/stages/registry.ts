@@ -1,4 +1,7 @@
 import { SPEED_BUZZER_TIER_POINTS, type QuestionReveal, type RoundTypeId } from '@buzz/shared';
+import { TvFinalCountdownStage } from '../components/TvFinalCountdownStage';
+import { TvQuestionStage } from '../components/TvQuestionStage';
+import { audioEngine } from '../lib/audio';
 import { tvFx } from '../lib/fxCanvas';
 import type { TvRoundStageConfig } from './types';
 
@@ -25,8 +28,10 @@ const DEFAULT_STAGE_CONFIG: TvRoundStageConfig = {
   badgeLabel: 'MANCHE',
   badgeClass: 'bg-buzz-violet text-white',
   studioMood: 'default',
+  musicMode: 'game',
   introTagline: 'Prêts à buzzer ?',
   showSpeedLadder: false,
+  QuestionStageComponent: TvQuestionStage,
   formatBuzzPill: () => '⚡',
   formatRevealPoints: (result) => (result.isCorrect ? `+${result.pointsEarned}` : '✗'),
   triggerRevealFx: (reveal) => triggerCommonRevealFx(reveal, false),
@@ -40,8 +45,10 @@ const STAGE_REGISTRY = new Map<RoundTypeId, TvRoundStageConfig>([
       badgeLabel: "ACCUMUL' POINTS",
       badgeClass: 'bg-buzz-green text-buzz-navy',
       studioMood: 'default',
+      musicMode: 'game',
       introTagline: '250 pts par bonne réponse — zéro faute !',
       showSpeedLadder: false,
+      QuestionStageComponent: TvQuestionStage,
       formatBuzzPill: () => '✓',
       formatRevealPoints: (result) => (result.isCorrect ? `+${result.pointsEarned}` : '✗'),
       triggerRevealFx: (reveal) => triggerCommonRevealFx(reveal, false),
@@ -54,9 +61,11 @@ const STAGE_REGISTRY = new Map<RoundTypeId, TvRoundStageConfig>([
       badgeLabel: 'RAPID-O-BUZZER',
       badgeClass: 'bg-buzz-cyan text-buzz-navy',
       studioMood: 'rapid',
+      musicMode: 'game',
       introTagline: 'Le plus rapide rafle 500 pts !',
       showSpeedLadder: true,
       speedTierPoints: SPEED_BUZZER_TIER_POINTS,
+      QuestionStageComponent: TvQuestionStage,
       formatBuzzPill: (player) => (player.answerOrder ? `⚡ #${player.answerOrder}` : '⚡'),
       formatRevealPoints: (result) => {
         if (!result.isCorrect) {
@@ -74,9 +83,28 @@ const STAGE_REGISTRY = new Map<RoundTypeId, TvRoundStageConfig>([
       badgeLabel: 'CLASSIQUE',
       badgeClass: 'bg-buzz-yellow text-buzz-navy',
       studioMood: 'gold',
+      musicMode: 'game',
       introTagline: '500 à 1 000 pts + bonus de série !',
       showSpeedLadder: false,
+      QuestionStageComponent: TvQuestionStage,
       formatBuzzPill: () => '⚡',
+      formatRevealPoints: (result) => (result.isCorrect ? `+${result.pointsEarned}` : '✗'),
+      triggerRevealFx: (reveal) => triggerCommonRevealFx(reveal, false),
+    },
+  ],
+  [
+    'final-countdown',
+    {
+      id: 'final-countdown',
+      badgeLabel: 'SPRINT FINAL',
+      badgeClass: 'bg-buzz-coral text-white',
+      studioMood: 'sprint',
+      musicMode: 'final',
+      introTagline: 'Ne touchez jamais le sol ! Le dernier survivant remporte le show !',
+      showSpeedLadder: false,
+      QuestionStageComponent: TvFinalCountdownStage,
+      onIntroAudio: () => audioEngine.playFinalCountdownIntro(),
+      formatBuzzPill: () => '🛡️',
       formatRevealPoints: (result) => (result.isCorrect ? `+${result.pointsEarned}` : '✗'),
       triggerRevealFx: (reveal) => triggerCommonRevealFx(reveal, false),
     },

@@ -23,9 +23,22 @@ export const LOBBY_STEPS = ['SELECT_PRESET', 'SEATING'] as const;
 
 export const LOBBY_MENU_ITEMS = ['start'] as const;
 
-export const GAME_PRESET_IDS = ['quick', 'rapid', 'classic', 'marathon', 'solo'] as const;
+export const GAME_PRESET_IDS = ['quick', 'rapid', 'sprint', 'classic', 'marathon', 'solo'] as const;
 
 export const SPEED_BUZZER_TIER_POINTS = [500, 350, 250, 175, 125, 100, 75, 50] as const;
+
+export const FINAL_COUNTDOWN_CONFIG = {
+  MAX_ALTITUDE_MS: 30_000,
+  DEFAULT_EQUAL_START_MS: 18_000,
+  LEADER_START_MS: 24_000,
+  MIN_START_MS: 11_000,
+  FASTEST_BOOST_MS: 3_800,
+  CORRECT_BOOST_MS: 1_000,
+  WRONG_DROP_MS: 4_200,
+  BASE_DRAIN_RATE: 1.0,
+  DRAIN_RATE_STEP: 0.14,
+  MAX_DRAIN_RATE: 2.2,
+} as const;
 
 export const HOST_MOODS = [
   'idle',
@@ -69,6 +82,13 @@ export const GAME_PRESETS: readonly GamePresetDescriptor[] = [
     soloTestMode: false,
   },
   {
+    id: 'sprint',
+    label: 'Sprint Final',
+    detail: '1 manche · Survie · Tours élévatrices',
+    rounds: [{ roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 }],
+    soloTestMode: false,
+  },
+  {
     id: 'classic',
     label: 'Partie classique',
     detail: '2 manches · 14 questions',
@@ -81,11 +101,11 @@ export const GAME_PRESETS: readonly GamePresetDescriptor[] = [
   {
     id: 'marathon',
     label: 'Grand quiz',
-    detail: '3 manches · 22 questions',
+    detail: '3 manches · Soirée Buzz! complète',
     rounds: [
       { roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 },
-      { roundTypeId: 'speed-buzzer', questionCount: 7, timeLimitSec: 12 },
-      { roundTypeId: 'classic', questionCount: 7, timeLimitSec: 15 },
+      { roundTypeId: 'speed-buzzer', questionCount: 6, timeLimitSec: 12 },
+      { roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 },
     ],
     soloTestMode: false,
   },

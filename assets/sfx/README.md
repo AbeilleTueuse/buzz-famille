@@ -15,5 +15,8 @@ Formats acceptés : `.mp3`, `.ogg`, `.wav`, `.m4a`.
 | `new-leader.mp3` | Prise de tête du classement général |
 | `speed-king.mp3` | Réflexe éclair (≤ 2,5 s) |
 | `sweep.mp3` | Sans-faute collectif |
+| `tower-boost.mp3` | Sprint Final — boost d'altitude de la réponse la plus rapide |
+| `tower-drop.mp3` | Sprint Final — chute d'une tour après mauvaise réponse |
+| `tower-eliminated.mp3` | Sprint Final — élimination quand une tour touche le sol |
 
 > **Astuce sprites custom :** tu peux aussi déposer tes PNG transparents de Rick dans `assets/host/rick/<mood>.png` (`idle`, `speaking`, `celebrate`, `impressed`, `sarcastic`, `clash`, `shocked`) et ceux des joueurs dans `assets/characters/<id>/<pose>.png`.

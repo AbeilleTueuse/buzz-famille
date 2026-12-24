@@ -100,4 +100,41 @@ describe('buildHostReaction (Rick animateur)', () => {
     expect(fast.stinger).toBe('speed_king');
     expect(fast.targetPlayerId).toBe('p-1');
   });
+
+  it('triggers clash + fahh on Sprint Final elimination and celebrates the survivor winner', () => {
+    const elim = buildHostReaction({
+      totalPlayers: 3,
+      correctCount: 2,
+      isNewLeader: false,
+      newLeaderId: 'p-1',
+      newLeaderName: 'Alice',
+      fastestCorrectPlayer: { playerId: 'p-1', name: 'Alice', responseTimeMs: 1200 },
+      brokenStreakPlayer: null,
+      questionsSinceLastFahh: 0,
+      seed: 0,
+      eliminatedNames: ['Bob'],
+    });
+    expect(elim.mood).toBe('clash');
+    expect(elim.stinger).toBe('fahh');
+    expect(elim.line).toContain('Bob');
+    expect(elim.line).toMatch(/FAAAAHHHHH/);
+
+    const winner = buildHostReaction({
+      totalPlayers: 3,
+      correctCount: 1,
+      isNewLeader: true,
+      newLeaderId: 'p-2',
+      newLeaderName: 'Claire',
+      fastestCorrectPlayer: { playerId: 'p-2', name: 'Claire', responseTimeMs: 900 },
+      brokenStreakPlayer: null,
+      questionsSinceLastFahh: 0,
+      seed: 0,
+      eliminatedNames: ['Bob'],
+      sprintWinnerName: 'Claire',
+    });
+    expect(winner.mood).toBe('celebrate');
+    expect(winner.stinger).toBe('new_leader');
+    expect(winner.targetPlayerId).toBe('p-2');
+    expect(winner.line).toContain('Claire');
+  });
 });

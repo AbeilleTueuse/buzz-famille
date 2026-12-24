@@ -78,7 +78,25 @@ describe('RoundRegistry', () => {
       timeLimitSec: 12,
     });
 
-    for (const preset of GAME_PRESETS.filter((p) => p.id !== 'rapid')) {
+    const sprintPreset = GAME_PRESETS.find((p) => p.id === 'sprint');
+    expect(sprintPreset).toBeDefined();
+    expect(sprintPreset?.rounds[0]).toEqual({
+      roundTypeId: 'final-countdown',
+      questionCount: 15,
+      timeLimitSec: 12,
+    });
+
+    const marathonPreset = GAME_PRESETS.find((p) => p.id === 'marathon');
+    expect(marathonPreset?.rounds.at(-1)).toEqual({
+      roundTypeId: 'final-countdown',
+      questionCount: 15,
+      timeLimitSec: 12,
+    });
+
+    expect(registry.has('final-countdown')).toBe(true);
+    expect(registry.get('final-countdown')?.definition.skipThemeSelection).toBe(true);
+
+    for (const preset of GAME_PRESETS.filter((p) => p.id !== 'rapid' && p.id !== 'sprint')) {
       expect(preset.rounds[0]).toEqual({
         roundTypeId: 'point-builder',
         questionCount: 8,

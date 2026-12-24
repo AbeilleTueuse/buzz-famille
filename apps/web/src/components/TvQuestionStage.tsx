@@ -12,7 +12,7 @@ import { BuzzCountdownTimer } from './BuzzCountdownTimer';
 import { CharacterAvatar } from './CharacterAvatar';
 import { RickHost } from './RickHost';
 
-interface TvQuestionStageProps {
+export interface TvQuestionStageProps {
   snapshot: GameStateSnapshot;
   isHostSpeaking: boolean;
 }

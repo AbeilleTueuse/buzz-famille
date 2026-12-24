@@ -12,7 +12,6 @@ import { ConsoleHomeView } from '../components/ConsoleHomeView';
 import { QrPairingModal } from '../components/QrPairingModal';
 import { RickHost } from '../components/RickHost';
 import { TvFxCanvas } from '../components/TvFxCanvas';
-import { TvQuestionStage } from '../components/TvQuestionStage';
 import { loadAssetsManifest } from '../lib/assetsManifest';
 import { audioEngine } from '../lib/audio';
 import { tvFx } from '../lib/fxCanvas';
@@ -29,9 +28,10 @@ const CHOICE_STYLES = [
 const PRESET_ACCENTS = [
   { bg: 'bg-buzz-green text-buzz-navy', border: 'border-l-buzz-green' },
   { bg: 'bg-buzz-cyan text-buzz-navy', border: 'border-l-buzz-cyan' },
+  { bg: 'bg-buzz-coral text-white', border: 'border-l-buzz-coral' },
   { bg: 'bg-buzz-yellow text-buzz-navy', border: 'border-l-buzz-yellow' },
   { bg: 'bg-buzz-violet text-white', border: 'border-l-buzz-violet' },
-  { bg: 'bg-buzz-coral text-white', border: 'border-l-buzz-coral' },
+  { bg: 'bg-slate-200 text-buzz-navy', border: 'border-l-slate-200' },
 ] as const;
 
 function FpsDiagnosticBadge() {
@@ -206,7 +206,12 @@ export function TvPage() {
 
     if (snapshot.phase === 'ROUND_INTRO') {
       tvFx.clear();
-      audioEngine.playRoundIntro();
+      const stageCfg = getTvRoundStageConfig(snapshot.currentRound?.id);
+      if (stageCfg.onIntroAudio) {
+        stageCfg.onIntroAudio();
+      } else {
+        audioEngine.playRoundIntro();
+      }
     } else if (snapshot.phase === 'PODIUM_FINAL') {
       audioEngine.playFanfare();
       tvFx.burstPodiumCelebration();
@@ -223,12 +228,14 @@ export function TvPage() {
     });
   }, []);
 
-  // Musique de fond plateau TV (ambiance menu vs jeu, coupure propre au démontage)
+  // Musique de fond plateau TV (ambiance menu vs jeu vs Sprint Final, coupure propre au démontage)
   useEffect(() => {
     const mode =
-      phase === 'HOME_MENU' || phase === 'LOBBY' || phase === 'PODIUM_FINAL' ? 'menu' : 'game';
+      phase === 'HOME_MENU' || phase === 'LOBBY' || phase === 'PODIUM_FINAL'
+        ? 'menu'
+        : currentStageConfig.musicMode;
     audioEngine.setBackgroundMode(mode, Boolean(snapshot?.hostControls.paused));
-  }, [phase, snapshot?.hostControls.paused]);
+  }, [phase, snapshot?.hostControls.paused, currentStageConfig.musicMode]);
 
   useEffect(() => {
     return () => {
@@ -827,9 +834,10 @@ export function TvPage() {
           </div>
         )}
 
-        {phaseGroup === 'QUESTION_STAGE' && snapshot && (
-          <TvQuestionStage snapshot={snapshot} isHostSpeaking={isHostSpeaking} />
-        )}
+        {phaseGroup === 'QUESTION_STAGE' && snapshot && (() => {
+          const StageComponent = currentStageConfig.QuestionStageComponent;
+          return <StageComponent snapshot={snapshot} isHostSpeaking={isHostSpeaking} />;
+        })()}
 
         {phase === 'SCOREBOARD' && (
           <div className="tv-phase-card buzz-panel-surface w-full max-w-5xl rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon">
