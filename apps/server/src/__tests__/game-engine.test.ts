@@ -349,7 +349,7 @@ describe('GameEngine authoritative state machine', () => {
       expect(bobR1?.pointsEarned).toBe(0);
       expect(bobR1?.previousScore).toBe(0);
 
-      // Q2: everyone gets it wrong -> guaranteed Rick clash + "fahh" stinger
+      // Q2: everyone gets it wrong -> guaranteed clash reaction; "fahh" is throttled/rare
       engine.handleHostControl('skip', true); // Q2 READING
       engine.handleHostControl('skip', true); // Q2 ANSWERING
       const q2Id = engine.getSnapshot(EMPTY_CLIENTS).currentQuestion?.id as string;
@@ -362,8 +362,8 @@ describe('GameEngine authoritative state machine', () => {
       engine.handleHostControl('skip', true); // Q2 REVEAL
       snap = engine.getSnapshot(EMPTY_CLIENTS);
       expect(snap.reveal?.hostReaction.mood).toBe('clash');
-      expect(snap.reveal?.hostReaction.stinger).toBe('fahh');
-      expect(snap.reveal?.hostReaction.line).toMatch(/FAAAAHHHHH/);
+      expect(['none', 'fahh']).toContain(snap.reveal?.hostReaction.stinger);
+      expect(snap.reveal?.hostReaction.line.length).toBeGreaterThan(0);
     } finally {
       vi.useRealTimers();
     }

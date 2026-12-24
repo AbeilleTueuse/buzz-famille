@@ -392,8 +392,8 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
 
       {/* ZONES 2, 3, 4 : 4 Réponses (5 cols) | Rick & Infos (3 cols) | Classement FLIP (4 cols) */}
       <div className="grid min-h-0 flex-1 grid-cols-12 items-stretch gap-4 lg:gap-5">
-        {/* ZONE 2 : 4 barres de réponses 2.5D verticales (couleurs pures des buzzers mobiles) */}
-        <section className="col-span-5 flex min-h-0 flex-col justify-center gap-3.5">
+        {/* ZONE 2 : 4 barres de réponses verticales (rendu/couleurs 100 % identiques aux buzzers mobiles) */}
+        <section className="col-span-5 flex min-h-0 flex-col justify-center gap-4 py-5 lg:gap-5 lg:py-7">
           {question.choices.map((choice, idx) => {
             const style = CHOICE_STYLES[idx] ?? CHOICE_STYLES[0];
             const isCorrect = isReveal && reveal.correctIndex === idx;
@@ -417,13 +417,13 @@ export function TvQuestionStage({ snapshot, isHostSpeaking }: TvQuestionStagePro
             return (
               <div key={style.key} className="buzz-choice-bar flex min-h-0 flex-1">
                 <div
-                  className={`buzz-bevel-card relative flex h-full w-full items-center gap-4 overflow-hidden rounded-2xl border-4 border-buzz-navy px-6 py-3 shadow-cartoon transition-[transform,opacity] duration-300 ${style.bg} ${style.text} ${stateClass}`}
+                  className={`relative flex h-full w-full items-center gap-4 overflow-hidden rounded-3xl border-4 border-buzz-navy px-6 py-3 ring-2 ring-inset ring-white/30 shadow-cartoon transition-[transform,opacity] duration-300 ${style.bg} ${style.text} ${stateClass}`}
                 >
                   {/* Calque doré GPU-only (opacity) sur la bonne réponse en REVEAL */}
                   {isCorrect && (
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-xl border-4 border-yellow-200"
+                      className="pointer-events-none absolute inset-0 rounded-[1.25rem] border-4 border-yellow-200"
                     />
                   )}
 

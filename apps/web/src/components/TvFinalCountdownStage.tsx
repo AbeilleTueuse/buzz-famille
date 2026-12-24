@@ -437,7 +437,7 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
       <div className="grid min-h-0 flex-1 grid-cols-12 items-stretch gap-4 lg:gap-5">
         {/* COLONNE GAUCHE : 4 réponses 2.5D + Rick compact */}
         <section className="col-span-5 flex min-h-0 flex-col gap-2.5">
-          <div className="flex min-h-0 flex-1 flex-col justify-center gap-2.5">
+          <div className="flex min-h-0 flex-1 flex-col justify-center gap-3 py-2.5 lg:py-3.5">
             {question.choices.map((choice, idx) => {
               const style = CHOICE_STYLES[idx] ?? CHOICE_STYLES[0];
               const isCorrect = isReveal && reveal.correctIndex === idx;
@@ -461,12 +461,12 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
               return (
                 <div key={style.key} className="buzz-choice-bar flex min-h-0 flex-1">
                   <div
-                    className={`buzz-bevel-card relative flex h-full w-full items-center gap-3 overflow-hidden rounded-2xl border-4 border-buzz-navy px-5 py-2.5 shadow-cartoon transition-[transform,opacity] duration-300 ${style.bg} ${style.text} ${stateClass}`}
+                    className={`relative flex h-full w-full items-center gap-3 overflow-hidden rounded-3xl border-4 border-buzz-navy px-5 py-2.5 ring-2 ring-inset ring-white/30 shadow-cartoon transition-[transform,opacity] duration-300 ${style.bg} ${style.text} ${stateClass}`}
                   >
                     {isCorrect && (
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 rounded-xl border-4 border-yellow-200"
+                        className="pointer-events-none absolute inset-0 rounded-[1.25rem] border-4 border-yellow-200"
                       />
                     )}
                     <span className="flex-1 text-pretty text-xl font-black leading-tight lg:text-2xl">

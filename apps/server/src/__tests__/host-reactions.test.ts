@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { buildHostReaction } from '../engine/host-reactions.js';
 
-describe('buildHostReaction (Rick animateur)', () => {
-  it('triggers clash + fahh stinger when nobody gets the question right', () => {
-    const reaction = buildHostReaction({
+const FORBIDDEN_LORE_REGEX = /C-137|Jerry|Wubba|portail|multivers|timeline|galaxie|dimension/i;
+
+describe('buildHostReaction (commentaires universels & fahh rare)', () => {
+  it('triggers clash on zero correct answers and throttles fahh with a 5-question cooldown', () => {
+    const onCooldown = buildHostReaction({
       totalPlayers: 4,
       correctCount: 0,
       isNewLeader: false,
@@ -11,13 +13,27 @@ describe('buildHostReaction (Rick animateur)', () => {
       newLeaderName: null,
       fastestCorrectPlayer: null,
       brokenStreakPlayer: null,
-      questionsSinceLastFahh: 0,
+      questionsSinceLastFahh: 2,
       seed: 0,
     });
+    expect(onCooldown.mood).toBe('clash');
+    expect(onCooldown.stinger).toBe('none');
+    expect(onCooldown.line).not.toMatch(/FAAAAHHHHH/);
 
-    expect(reaction.mood).toBe('clash');
-    expect(reaction.stinger).toBe('fahh');
-    expect(reaction.line).toMatch(/FAAAAHHHHH/);
+    const allowed = buildHostReaction({
+      totalPlayers: 4,
+      correctCount: 0,
+      isNewLeader: false,
+      newLeaderId: null,
+      newLeaderName: null,
+      fastestCorrectPlayer: null,
+      brokenStreakPlayer: null,
+      questionsSinceLastFahh: 5,
+      seed: 0,
+    });
+    expect(allowed.mood).toBe('clash');
+    expect(allowed.stinger).toBe('fahh');
+    expect(allowed.line).toMatch(/FAAAAHHHHH/);
   });
 
   it('celebrates a new leader takeover', () => {
@@ -29,7 +45,7 @@ describe('buildHostReaction (Rick animateur)', () => {
       newLeaderName: 'Lucas',
       fastestCorrectPlayer: { playerId: 'p-2', name: 'Lucas', responseTimeMs: 1200 },
       brokenStreakPlayer: null,
-      questionsSinceLastFahh: 5,
+      questionsSinceLastFahh: 6,
       seed: 1,
     });
 
@@ -39,7 +55,7 @@ describe('buildHostReaction (Rick animateur)', () => {
     expect(reaction.line).toContain('Lucas');
   });
 
-  it('respects anti-spam cooldown for fahh on broken streak / heavy fail', () => {
+  it('respects cooldown for fahh on broken streak and triggers rarely once ready', () => {
     const onCooldown = buildHostReaction({
       totalPlayers: 4,
       correctCount: 1,
@@ -48,10 +64,12 @@ describe('buildHostReaction (Rick animateur)', () => {
       newLeaderName: 'Alice',
       fastestCorrectPlayer: { playerId: 'p-1', name: 'Alice', responseTimeMs: 3500 },
       brokenStreakPlayer: { playerId: 'p-2', name: 'Bob', previousStreak: 4 },
-      questionsSinceLastFahh: 1,
+      questionsSinceLastFahh: 4,
       seed: 0,
     });
-    expect(onCooldown.stinger).not.toBe('fahh');
+    expect(onCooldown.mood).toBe('clash');
+    expect(onCooldown.stinger).toBe('none');
+    expect(onCooldown.line).toContain('Bob');
 
     const ready = buildHostReaction({
       totalPlayers: 4,
@@ -61,13 +79,26 @@ describe('buildHostReaction (Rick animateur)', () => {
       newLeaderName: 'Alice',
       fastestCorrectPlayer: { playerId: 'p-1', name: 'Alice', responseTimeMs: 3500 },
       brokenStreakPlayer: { playerId: 'p-2', name: 'Bob', previousStreak: 4 },
-      questionsSinceLastFahh: 3,
+      questionsSinceLastFahh: 6,
       seed: 0,
     });
     expect(ready.mood).toBe('clash');
     expect(ready.stinger).toBe('fahh');
     expect(ready.targetPlayerId).toBe('p-2');
     expect(ready.line).toContain('Bob');
+
+    const skippedByRarity = buildHostReaction({
+      totalPlayers: 4,
+      correctCount: 1,
+      isNewLeader: false,
+      newLeaderId: 'p-1',
+      newLeaderName: 'Alice',
+      fastestCorrectPlayer: { playerId: 'p-1', name: 'Alice', responseTimeMs: 3500 },
+      brokenStreakPlayer: { playerId: 'p-2', name: 'Bob', previousStreak: 4 },
+      questionsSinceLastFahh: 6,
+      seed: 1,
+    });
+    expect(skippedByRarity.stinger).toBe('none');
   });
 
   it('triggers sweep on unanimous correct answers and speed_king on fast buzz', () => {
@@ -101,8 +132,39 @@ describe('buildHostReaction (Rick animateur)', () => {
     expect(fast.targetPlayerId).toBe('p-1');
   });
 
-  it('triggers clash + fahh on Sprint Final elimination and celebrates the survivor winner', () => {
-    const elim = buildHostReaction({
+  it('throttles fahh on eliminations and celebrates the survivor winner', () => {
+    const elimCooldown = buildHostReaction({
+      totalPlayers: 3,
+      correctCount: 2,
+      isNewLeader: false,
+      newLeaderId: 'p-1',
+      newLeaderName: 'Alice',
+      fastestCorrectPlayer: { playerId: 'p-1', name: 'Alice', responseTimeMs: 1200 },
+      brokenStreakPlayer: null,
+      questionsSinceLastFahh: 1,
+      seed: 0,
+      eliminatedNames: ['Bob'],
+    });
+    expect(elimCooldown.mood).toBe('clash');
+    expect(elimCooldown.stinger).toBe('none');
+    expect(elimCooldown.line).toContain('Bob');
+
+    const elimFahh = buildHostReaction({
+      totalPlayers: 3,
+      correctCount: 2,
+      isNewLeader: false,
+      newLeaderId: 'p-1',
+      newLeaderName: 'Alice',
+      fastestCorrectPlayer: { playerId: 'p-1', name: 'Alice', responseTimeMs: 1200 },
+      brokenStreakPlayer: null,
+      questionsSinceLastFahh: 6,
+      seed: 0,
+      eliminatedNames: ['Bob'],
+    });
+    expect(elimFahh.stinger).toBe('fahh');
+    expect(elimFahh.line).toMatch(/FAAAAHHHHH/);
+
+    const winner = buildHostReaction({
       totalPlayers: 3,
       correctCount: 2,
       isNewLeader: false,
@@ -111,30 +173,89 @@ describe('buildHostReaction (Rick animateur)', () => {
       fastestCorrectPlayer: { playerId: 'p-1', name: 'Alice', responseTimeMs: 1200 },
       brokenStreakPlayer: null,
       questionsSinceLastFahh: 0,
-      seed: 0,
-      eliminatedNames: ['Bob'],
-    });
-    expect(elim.mood).toBe('clash');
-    expect(elim.stinger).toBe('fahh');
-    expect(elim.line).toContain('Bob');
-    expect(elim.line).toMatch(/FAAAAHHHHH/);
-
-    const winner = buildHostReaction({
-      totalPlayers: 3,
-      correctCount: 1,
-      isNewLeader: true,
-      newLeaderId: 'p-2',
-      newLeaderName: 'Claire',
-      fastestCorrectPlayer: { playerId: 'p-2', name: 'Claire', responseTimeMs: 900 },
-      brokenStreakPlayer: null,
-      questionsSinceLastFahh: 0,
-      seed: 0,
-      eliminatedNames: ['Bob'],
-      sprintWinnerName: 'Claire',
+      seed: 2,
+      sprintWinnerName: 'Alice',
     });
     expect(winner.mood).toBe('celebrate');
-    expect(winner.stinger).toBe('new_leader');
-    expect(winner.targetPlayerId).toBe('p-2');
-    expect(winner.line).toContain('Claire');
+    expect(winner.line).toContain('Alice');
+  });
+
+  it('never uses Rick & Morty universe jargon in any reaction line across seeds', () => {
+    for (let seed = 0; seed < 16; seed += 1) {
+      const cases = [
+        buildHostReaction({
+          totalPlayers: 4,
+          correctCount: 0,
+          isNewLeader: false,
+          newLeaderId: null,
+          newLeaderName: null,
+          fastestCorrectPlayer: null,
+          brokenStreakPlayer: null,
+          questionsSinceLastFahh: 6,
+          seed,
+        }),
+        buildHostReaction({
+          totalPlayers: 4,
+          correctCount: 2,
+          isNewLeader: true,
+          newLeaderId: 'p-1',
+          newLeaderName: 'Sam',
+          fastestCorrectPlayer: { playerId: 'p-1', name: 'Sam', responseTimeMs: 1200 },
+          brokenStreakPlayer: null,
+          questionsSinceLastFahh: 6,
+          seed,
+        }),
+        buildHostReaction({
+          totalPlayers: 4,
+          correctCount: 4,
+          isNewLeader: false,
+          newLeaderId: null,
+          newLeaderName: null,
+          fastestCorrectPlayer: { playerId: 'p-1', name: 'Sam', responseTimeMs: 3200 },
+          brokenStreakPlayer: null,
+          questionsSinceLastFahh: 6,
+          seed,
+        }),
+        buildHostReaction({
+          totalPlayers: 4,
+          correctCount: 2,
+          isNewLeader: false,
+          newLeaderId: null,
+          newLeaderName: null,
+          fastestCorrectPlayer: { playerId: 'p-1', name: 'Sam', responseTimeMs: 3200 },
+          brokenStreakPlayer: null,
+          questionsSinceLastFahh: 6,
+          seed,
+        }),
+        buildHostReaction({
+          totalPlayers: 4,
+          correctCount: 1,
+          isNewLeader: false,
+          newLeaderId: null,
+          newLeaderName: null,
+          fastestCorrectPlayer: { playerId: 'p-1', name: 'Sam', responseTimeMs: 1000 },
+          brokenStreakPlayer: null,
+          questionsSinceLastFahh: 6,
+          seed,
+          eliminatedNames: ['Alex'],
+        }),
+        buildHostReaction({
+          totalPlayers: 4,
+          correctCount: 1,
+          isNewLeader: false,
+          newLeaderId: 'p-1',
+          newLeaderName: 'Sam',
+          fastestCorrectPlayer: { playerId: 'p-1', name: 'Sam', responseTimeMs: 1000 },
+          brokenStreakPlayer: null,
+          questionsSinceLastFahh: 6,
+          seed,
+          sprintWinnerName: 'Sam',
+        }),
+      ];
+
+      for (const reaction of cases) {
+        expect(reaction.line).not.toMatch(FORBIDDEN_LORE_REGEX);
+      }
+    }
   });
 });

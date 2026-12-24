@@ -18,15 +18,33 @@ export function TvActionPhaseStage({ snapshot }: TvActionPhaseStageProps) {
   const action = snapshot.actionPhase;
   const resolvedId = action?.resolvedTargetId ?? null;
   const lastFxKeyRef = useRef<string | null>(null);
-  const latestDataRef = useRef({ action, players: snapshot.players });
-  latestDataRef.current = { action, players: snapshot.players };
+  const latestDataRef = useRef({
+    action,
+    players: snapshot.players,
+    roundState: snapshot.roundState,
+    roundIndex: snapshot.roundIndex,
+    questionIndex: snapshot.questionIndex,
+  });
+  latestDataRef.current = {
+    action,
+    players: snapshot.players,
+    roundState: snapshot.roundState,
+    roundIndex: snapshot.roundIndex,
+    questionIndex: snapshot.questionIndex,
+  };
 
   useEffect(() => {
     if (!resolvedId) {
       lastFxKeyRef.current = null;
       return;
     }
-    const { action: currentAction, players } = latestDataRef.current;
+    const {
+      action: currentAction,
+      players,
+      roundState,
+      roundIndex,
+      questionIndex,
+    } = latestDataRef.current;
     if (!currentAction) {
       return;
     }
@@ -44,9 +62,17 @@ export function TvActionPhaseStage({ snapshot }: TvActionPhaseStageProps) {
       audioEngine.playPieSplat();
       tvFx.burstClashShock(normX, 0.52);
       tvFx.burstConfetti(normX, 0.46, 36, ['#FFFFFF', '#FDE68A', '#F472B6']);
-      window.setTimeout(() => {
-        audioEngine.playClashFahh();
-      }, 280);
+      const targetPie =
+        roundState?.kind === 'pie-fight'
+          ? roundState.players.find((p) => p.playerId === resolvedId)
+          : null;
+      const playRareFahh =
+        targetPie?.status === 'eliminated' && (questionIndex + roundIndex) % 2 === 0;
+      if (playRareFahh) {
+        window.setTimeout(() => {
+          audioEngine.playClashFahh();
+        }, 280);
+      }
     } else {
       audioEngine.playPointSteal();
       tvFx.burstSpeedSparks(normX, 0.48, '#FFD166', 36);
@@ -69,6 +95,8 @@ export function TvActionPhaseStage({ snapshot }: TvActionPhaseStageProps) {
       ? (pieState.players.find((p) => p.playerId === action.resolvedTargetId) ?? null)
       : null;
   const isTargetEliminated = resolvedTargetPie?.status === 'eliminated';
+  const showRareFahh =
+    isResolved && isPie && isTargetEliminated && (snapshot.questionIndex + snapshot.roundIndex) % 2 === 0;
   const pieWinnerName = pieState?.winnerPlayerId
     ? (snapshot.players.find((p) => p.playerId === pieState.winnerPlayerId)?.name ?? null)
     : null;
@@ -86,7 +114,9 @@ export function TvActionPhaseStage({ snapshot }: TvActionPhaseStageProps) {
       ? pieWinnerName
         ? `🏆 ${pieWinnerName} remporte L'Entartage (+1 000 pts) !`
         : isTargetEliminated
-          ? `SPLAAATCH ! ${action.resolvedTargetName} est ÉLIMINÉ ! FAAAAHHHHH !`
+          ? showRareFahh
+            ? `SPLAAATCH ! ${action.resolvedTargetName} est ÉLIMINÉ ! FAAAAHHHHH !`
+            : `SPLAAATCH ! ${action.resolvedTargetName} est ÉLIMINÉ ! Fin du match.`
           : `SPLAAATCH ! ${action.resolvedTargetName} perd 1 vie (❤️ ${resolvedTargetPie?.lives ?? 0} restante) !`
       : victimLost > 0
         ? `HOLD-UP ! ${action.actorName} pique +${action.actualPointsDelta} pts à ${action.resolvedTargetName} (-${victimLost} pts) !`
@@ -191,7 +221,7 @@ export function TvActionPhaseStage({ snapshot }: TvActionPhaseStageProps) {
               mood={isResolved ? (isPie ? 'clash' : 'celebrate') : 'sarcastic'}
               size={64}
               showDesk={false}
-              stinger={isResolved && isPie ? 'fahh' : 'none'}
+              stinger={showRareFahh ? 'fahh' : 'none'}
             />
             <p className="line-clamp-2 text-sm font-bold leading-snug text-white/90">
               {formatFrenchTypography(rickLine)}

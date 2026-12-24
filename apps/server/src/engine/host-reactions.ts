@@ -22,9 +22,22 @@ export interface HostReactionInput {
   sprintWinnerName?: string | null;
 }
 
+const FAHH_COOLDOWN_QUESTIONS = 5;
+
 function pickLine(lines: readonly string[], seed: number): string {
   const idx = Math.abs(Math.floor(seed)) % lines.length;
   return lines[idx] ?? lines[0] ?? 'On continue !';
+}
+
+function shouldTriggerFahh(
+  questionsSinceLastFahh: number,
+  seed: number,
+  forceCheck = false,
+): boolean {
+  if (questionsSinceLastFahh < FAHH_COOLDOWN_QUESTIONS) {
+    return false;
+  }
+  return forceCheck ? Math.abs(seed) % 2 === 0 : Math.abs(seed) % 3 === 0;
 }
 
 export function buildHostReaction(input: HostReactionInput): HostReaction {
@@ -42,7 +55,7 @@ export function buildHostReaction(input: HostReactionInput): HostReaction {
     sprintWinnerName = null,
   } = input;
 
-  // 0a. Vainqueur du Sprint Final (dernier survivant debout !)
+  // 0a. Vainqueur du Sprint Final
   if (sprintWinnerName) {
     return {
       mood: 'celebrate',
@@ -50,51 +63,55 @@ export function buildHostReaction(input: HostReactionInput): HostReaction {
       targetPlayerId: newLeaderId,
       line: pickLine(
         [
-          `${sprintWinnerName} survit au Sprint Final ! Roi incontesté du plateau !`,
-          `Incroyable ! ${sprintWinnerName} tient debout jusqu’au bout !`,
-          `Champagne interdimensionnel pour ${sprintWinnerName} !`,
+          `${sprintWinnerName} survit jusqu’au bout ! Chapeau bas !`,
+          `Incroyable ! ${sprintWinnerName} décroche la couronne ce soir !`,
+          `C’est plié ! ${sprintWinnerName} met tout le monde d’accord !`,
         ],
         seed,
       ),
     };
   }
 
-  // 0b. Élimination au Sprint Final : clash garanti + "FAAAAHHHHH !"
+  // 0b. Élimination : clash garanti, "FAAAAHHHHH !" rare et surprenant
   if (eliminatedNames.length > 0) {
     const namesLabel =
       eliminatedNames.length === 1
         ? (eliminatedNames[0] ?? 'Un joueur')
         : eliminatedNames.join(' et ');
+    const withFahh = shouldTriggerFahh(questionsSinceLastFahh, seed, true);
+    const baseLine = pickLine(
+      [
+        `${namesLabel} prend la porte ! Merci d’être venu.`,
+        `Fin de partie pour ${namesLabel}… ça pique un peu !`,
+        `${namesLabel} retourne dans le public ! Sans pitié.`,
+      ],
+      seed,
+    );
     return {
       mood: 'clash',
-      stinger: 'fahh',
+      stinger: withFahh ? 'fahh' : 'none',
       targetPlayerId: null,
-      line: pickLine(
-        [
-          `${namesLabel} s’écrase au sol ! ÉLIMINÉ… FAAAAHHHHH !`,
-          `Atterrissage forcé pour ${namesLabel} ! Retour en dimension zéro… FAAAAHHHHH !`,
-          `Plancher touché pour ${namesLabel} ! Rideau… FAAAAHHHHH !`,
-        ],
-        seed,
-      ),
+      line: withFahh ? `${baseLine} FAAAAHHHHH !` : baseLine,
     };
   }
 
-  // 1. Zéro bonne réponse : clash garanti + stinger "FAAAAHHHHH !"
+  // 1. Zéro bonne réponse : clash garanti, "FAAAAHHHHH !" soumis au cooldown
   if (correctCount === 0) {
+    const withFahh = shouldTriggerFahh(questionsSinceLastFahh, seed, true);
+    const baseLine = pickLine(
+      [
+        'Personne ?! Zéro sur toute la ligne…',
+        'Même en cliquant les yeux fermés on faisait mieux !',
+        'Allez, avouez que personne ne savait.',
+        'Grand silence sur le plateau… c’est gênant.',
+      ],
+      seed,
+    );
     return {
       mood: 'clash',
-      stinger: 'fahh',
+      stinger: withFahh ? 'fahh' : 'none',
       targetPlayerId: null,
-      line: pickLine(
-        [
-          'Personne ?! Zéro sur toute la ligne… FAAAAHHHHH !',
-          'Même un Jerry aurait cliqué au hasard… FAAAAHHHHH !',
-          'La dimension C-137 a honte de vous… FAAAAHHHHH !',
-          'Je sors le pistolet portail, niveau zéro absolu… FAAAAHHHHH !',
-        ],
-        seed,
-      ),
+      line: withFahh ? `${baseLine} FAAAAHHHHH !` : baseLine,
     };
   }
 
@@ -106,50 +123,54 @@ export function buildHostReaction(input: HostReactionInput): HostReaction {
       targetPlayerId: newLeaderId,
       line: pickLine(
         [
-          `Nouveau leader : ${newLeaderName} prend les commandes du vaisseau !`,
-          `${newLeaderName} détrône le chef ! Le multivers tremble !`,
-          `Incroyable retournement : ${newLeaderName} passe #1 !`,
+          `Nouveau patron : ${newLeaderName} passe en tête !`,
+          `${newLeaderName} pique la première place sans prévenir !`,
+          `Retournement de situation : ${newLeaderName} prend le trône !`,
         ],
         seed,
       ),
     };
   }
 
-  // 3. Gros flop ou série >= 3 brisée avec cooldown anti-spam pour "fahh"
+  // 3. Gros flop ou série >= 3 brisée : clash taquin, "FAAAAHHHHH !" rare
   const wrongRatio = totalPlayers > 0 ? (totalPlayers - correctCount) / totalPlayers : 0;
   const bigBrokenStreak =
     brokenStreakPlayer !== null && brokenStreakPlayer.previousStreak >= 3;
   const heavyFail = totalPlayers >= 2 && wrongRatio >= 0.6;
 
-  if ((bigBrokenStreak || heavyFail) && questionsSinceLastFahh >= 2) {
-    if (bigBrokenStreak && brokenStreakPlayer) {
-      return {
-        mood: 'clash',
-        stinger: 'fahh',
-        targetPlayerId: brokenStreakPlayer.playerId,
-        line: pickLine(
-          [
-            `Adieu la série de ${brokenStreakPlayer.previousStreak}, ${brokenStreakPlayer.name}… FAAAAHHHHH !`,
-            `${brokenStreakPlayer.name} s'est cru génie, grosse chute… FAAAAHHHHH !`,
-            `Oups ${brokenStreakPlayer.name}, le cerveau a déconnecté… FAAAAHHHHH !`,
-          ],
-          seed,
-        ),
-      };
-    }
-
+  if (bigBrokenStreak && brokenStreakPlayer) {
+    const withFahh = shouldTriggerFahh(questionsSinceLastFahh, seed, false);
+    const baseLine = pickLine(
+      [
+        `Adieu la série de ${brokenStreakPlayer.previousStreak}, ${brokenStreakPlayer.name} !`,
+        `Retour sur terre pour ${brokenStreakPlayer.name}… ça calme.`,
+        `On s’est un peu enflammé, ${brokenStreakPlayer.name} ?`,
+      ],
+      seed,
+    );
     return {
       mood: 'clash',
-      stinger: 'fahh',
+      stinger: withFahh ? 'fahh' : 'none',
+      targetPlayerId: brokenStreakPlayer.playerId,
+      line: withFahh ? `${baseLine} FAAAAHHHHH !` : baseLine,
+    };
+  }
+
+  if (heavyFail && questionsSinceLastFahh >= 2) {
+    const withFahh = shouldTriggerFahh(questionsSinceLastFahh, seed, false);
+    const baseLine = pickLine(
+      [
+        'Presque tout le monde dans le mur… joli tir groupé.',
+        'Elle n’était pourtant pas piégeuse celle-là !',
+        'Ça transpire fort dans le salon ce soir.',
+      ],
+      seed,
+    );
+    return {
+      mood: 'clash',
+      stinger: withFahh ? 'fahh' : 'none',
       targetPlayerId: null,
-      line: pickLine(
-        [
-          'Presque tout le monde dans le mur… FAAAAHHHHH !',
-          'C’était pourtant pas sorcier… FAAAAHHHHH !',
-          'Mes capteurs détectent un gros naufrage collectif… FAAAAHHHHH !',
-        ],
-        seed,
-      ),
+      line: withFahh ? `${baseLine} FAAAAHHHHH !` : baseLine,
     };
   }
 
@@ -161,9 +182,9 @@ export function buildHostReaction(input: HostReactionInput): HostReaction {
       targetPlayerId: null,
       line: pickLine(
         [
-          'Sans-faute général ! Wubba Lubba Dub Dub !',
-          '100 % de bonnes réponses ? Vous avez triché dans une autre timeline ?',
-          'Brillant ! J’augmente la tension sur la prochaine !',
+          'Sans-faute général ! Facile, celle-là.',
+          'Tout le monde a bon ? Quelqu’un a soufflé !',
+          '100 % de réussite… on va corser le niveau !',
         ],
         seed,
       ),
@@ -179,15 +200,15 @@ export function buildHostReaction(input: HostReactionInput): HostReaction {
       targetPlayerId: fastestCorrectPlayer.playerId,
       line: pickLine(
         [
-          `${fastestCorrectPlayer.name} en ${secLabel} s ! Plus rapide qu’un portail !`,
-          `Éclair absolu : ${fastestCorrectPlayer.name} claque ${secLabel} s !`,
+          `${fastestCorrectPlayer.name} en ${secLabel} s ! Le buzzer a chauffé.`,
+          `Réflexe de sniper : ${fastestCorrectPlayer.name} claque ${secLabel} s !`,
         ],
         seed,
       ),
     };
   }
 
-  // 6. Réaction par défaut (alternance enthousiaste / sarcastique)
+  // 6. Réaction par défaut (taquin / cash / rythmé)
   const useSarcastic = seed % 2 === 1;
   if (useSarcastic) {
     return {
@@ -196,9 +217,10 @@ export function buildHostReaction(input: HostReactionInput): HostReaction {
       targetPlayerId: fastestCorrectPlayer?.playerId ?? null,
       line: pickLine(
         [
-          'Pas mal pour des humains de cette galaxie.',
-          'Allez, on accélère avant que je m’endorme.',
-          'Certains ont du potentiel… d’autres ont juste de la chance.',
+          'Certains assurent, d’autres tentent au feeling.',
+          'On accélère avant que le dessert ne refroidisse.',
+          'Pas mal… mais on a déjà vu plus convaincant.',
+          'La chance du débutant, ça ne dure jamais.',
         ],
         seed,
       ),
@@ -212,10 +234,10 @@ export function buildHostReaction(input: HostReactionInput): HostReaction {
     line: pickLine(
       [
         fastestCorrectPlayer
-          ? `Bien joué ${fastestCorrectPlayer.name} ! On enchaîne !`
-          : 'Bien joué ! La pression monte sur le plateau !',
-        'Joli coup ! Les scores bougent !',
-        'Parfait, la mécanique est lancée !',
+          ? `Propre ${fastestCorrectPlayer.name} ! On enchaîne !`
+          : 'Bien joué ! Ça bouge au classement !',
+        'Joli coup ! La tension monte.',
+        'Carré ! Place à la suivante.',
       ],
       seed,
     ),
