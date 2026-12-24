@@ -4,14 +4,18 @@ import {
   type GamePresetDescriptor,
   type NetworkInfo,
 } from '@buzz/shared';
-import confetti from 'canvas-confetti';
-import gsap from 'gsap';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BuzzStudioBackdrop, type StudioMood } from '../components/BuzzStudioBackdrop';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { ConsoleHomeView } from '../components/ConsoleHomeView';
 import { QrPairingModal } from '../components/QrPairingModal';
+import { RickHost } from '../components/RickHost';
+import { TvFxCanvas } from '../components/TvFxCanvas';
+import { loadAssetsManifest } from '../lib/assetsManifest';
 import { audioEngine } from '../lib/audio';
+import { tvFx } from '../lib/fxCanvas';
 import { useSocketConnection } from '../lib/socket';
+import { getTvRoundStageConfig } from '../stages/registry';
 
 const CHOICE_STYLES = [
   { key: 'A', bg: 'bg-buzz-coral', text: 'text-white' },
@@ -20,111 +24,71 @@ const CHOICE_STYLES = [
   { key: 'D', bg: 'bg-buzz-green', text: 'text-buzz-navy' },
 ] as const;
 
-interface CircularTimerProps {
-  phaseEndsAt: number | null;
-  phaseStartedAt: number;
-  paused: boolean;
-  remainingMsWhenPaused: number | null;
-  playTicks?: boolean;
-}
+const PRESET_ACCENTS = [
+  { bg: 'bg-buzz-green text-buzz-navy', border: 'border-l-buzz-green' },
+  { bg: 'bg-buzz-cyan text-buzz-navy', border: 'border-l-buzz-cyan' },
+  { bg: 'bg-buzz-coral text-white', border: 'border-l-buzz-coral' },
+  { bg: 'bg-buzz-yellow text-buzz-navy', border: 'border-l-buzz-yellow' },
+  { bg: 'bg-buzz-violet text-white', border: 'border-l-buzz-violet' },
+  { bg: 'bg-slate-200 text-buzz-navy', border: 'border-l-slate-200' },
+] as const;
 
-function CircularTimer({
-  phaseEndsAt,
-  phaseStartedAt,
-  paused,
-  remainingMsWhenPaused,
-  playTicks = false,
-}: CircularTimerProps) {
-  const [now, setNow] = useState(() => Date.now());
-  const lastTickSecRef = useRef<number | null>(null);
+function FpsDiagnosticBadge() {
+  const spanRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
-    if (paused || !phaseEndsAt) {
-      return;
-    }
-    const id = window.setInterval(() => setNow(Date.now()), 80);
-    return () => window.clearInterval(id);
-  }, [paused, phaseEndsAt]);
+    let frames = 0;
+    let lastTime = performance.now();
+    let rafId = 0;
 
-  const totalMs = useMemo(() => {
-    if (phaseEndsAt) {
-      return Math.max(1000, phaseEndsAt - phaseStartedAt);
-    }
-    return 15000;
-  }, [phaseEndsAt, phaseStartedAt]);
+    const loop = (now: number): void => {
+      frames += 1;
+      const elapsed = now - lastTime;
+      if (elapsed >= 500) {
+        const fps = Math.round((frames * 1000) / elapsed);
+        if (spanRef.current) {
+          spanRef.current.textContent = `${fps} FPS`;
+          spanRef.current.style.color =
+            fps >= 55 ? '#06D6A0' : fps >= 40 ? '#FFD166' : '#FF5A5F';
+        }
+        frames = 0;
+        lastTime = now;
+      }
+      rafId = window.requestAnimationFrame(loop);
+    };
 
-  const remainingMs = paused
-    ? (remainingMsWhenPaused ?? 0)
-    : phaseEndsAt
-      ? Math.max(0, phaseEndsAt - now)
-      : 0;
-
-  const remainingSec = Math.ceil(remainingMs / 1000);
-  const ratio = Math.max(0, Math.min(1, remainingMs / totalMs));
-
-  useEffect(() => {
-    if (!playTicks || paused || remainingSec <= 0 || remainingSec > 5) {
-      return;
-    }
-    if (lastTickSecRef.current !== remainingSec) {
-      lastTickSecRef.current = remainingSec;
-      audioEngine.playTick();
-    }
-  }, [playTicks, paused, remainingSec]);
-
-  useEffect(() => {
-    lastTickSecRef.current = null;
-  }, [phaseStartedAt]);
-
-  const radius = 38;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference * (1 - ratio);
-  const urgent = remainingSec <= 5 && !paused;
+    rafId = window.requestAnimationFrame(loop);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
 
   return (
-    <div className="relative flex h-28 w-28 shrink-0 items-center justify-center rounded-full border-4 border-buzz-navy bg-buzz-surface shadow-cartoon">
-      <svg className="h-28 w-28 -rotate-90" viewBox="0 0 96 96">
-        <circle cx="48" cy="48" r={radius} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="8" />
-        <circle
-          cx="48"
-          cy="48"
-          r={radius}
-          fill="none"
-          stroke={paused ? '#FFD166' : urgent ? '#FF5A5F' : '#00C2FF'}
-          strokeWidth="8"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={dashOffset}
-          className="transition-[stroke-dashoffset] duration-100 ease-linear"
-        />
-      </svg>
-      <span
-        className={`absolute text-4xl font-black ${
-          paused ? 'text-buzz-yellow' : urgent ? 'text-buzz-coral' : 'text-white'
-        }`}
-      >
-        {paused ? 'II' : remainingSec}
-      </span>
-    </div>
+    <span
+      ref={spanRef}
+      className="fixed bottom-2 right-3 z-50 rounded-lg border border-white/20 bg-black/75 px-2.5 py-1 font-mono text-xs font-black tabular-nums text-buzz-green"
+    >
+      -- FPS
+    </span>
   );
 }
 
 export function TvPage() {
   const connection = useSocketConnection('tv');
-  const stageRef = useRef<HTMLDivElement | null>(null);
   const [networkInfo, setNetworkInfo] = useState<NetworkInfo | null>(null);
   const [muted, setMuted] = useState(() => audioEngine.isMuted());
   const [audioUnlocked, setAudioUnlocked] = useState(() => audioEngine.isAudioUnlocked());
   const [isHostSpeaking, setIsHostSpeaking] = useState(false);
+  const [showFpsHud, setShowFpsHud] = useState(() => {
+    if (typeof window === 'undefined') {
+      return false;
+    }
+    return new URLSearchParams(window.location.search).get('fps') === '1';
+  });
 
   const lastPhaseRef = useRef<string | null>(null);
   const lastReadQuestionIdRef = useRef<string | null>(null);
   const lastReplayCounterRef = useRef<number>(0);
   const lastReadyControllerCountRef = useRef<number>(0);
   const lastSeatedCountRef = useRef<number>(0);
-  const rankedCardElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
-  const prevRankedTopsRef = useRef<Map<string, number>>(new Map());
-  const lastRankedOrderKeyRef = useRef<string>('');
   const lastNavStateRef = useRef<{
     focusIndex: number;
     lobbyFocusIndex: number;
@@ -163,61 +127,35 @@ export function TvPage() {
       ),
     [players],
   );
-  const rankedOrderKey = useMemo(
-    () => rankedPlayers.map((p) => p.playerId).join(','),
-    [rankedPlayers],
-  );
 
-  // Animation GSAP FLIP fluide à chaque changement de classement sur l'écran de question
-  useLayoutEffect(() => {
-    if (phaseGroup !== 'QUESTION_STAGE') {
-      prevRankedTopsRef.current.clear();
-      lastRankedOrderKeyRef.current = '';
-      return;
+  const currentStageConfig = getTvRoundStageConfig(snapshot?.currentRound?.id);
+
+  // Détermine l'ambiance lumineuse du plateau 2.5D (transition opacity GPU-only)
+  const studioMood: StudioMood = useMemo(() => {
+    if (phase === 'PODIUM_FINAL') {
+      return 'gold';
     }
-
-    const nextTops = new Map<string, number>();
-    for (const player of rankedPlayers) {
-      const el = rankedCardElsRef.current.get(player.playerId);
-      if (el) {
-        nextTops.set(player.playerId, el.offsetTop);
+    if (phase === 'REVEAL' && snapshot?.reveal) {
+      if (snapshot.reveal.hostReaction.stinger === 'fahh') {
+        return 'clash';
       }
-    }
-
-    if (lastRankedOrderKeyRef.current !== '' && lastRankedOrderKeyRef.current !== rankedOrderKey) {
-      for (const player of rankedPlayers) {
-        const el = rankedCardElsRef.current.get(player.playerId);
-        const prevTop = prevRankedTopsRef.current.get(player.playerId);
-        const nextTop = nextTops.get(player.playerId);
-        if (el && prevTop !== undefined && nextTop !== undefined) {
-          const deltaY = prevTop - nextTop;
-          if (Math.abs(deltaY) > 1) {
-            gsap.killTweensOf(el);
-            gsap.fromTo(
-              el,
-              {
-                y: deltaY,
-                scale: deltaY > 0 ? 1.04 : 0.98,
-                zIndex: deltaY > 0 ? 20 : 10,
-              },
-              {
-                y: 0,
-                scale: 1,
-                duration: 0.65,
-                ease: 'power3.out',
-                clearProps: 'transform,zIndex',
-              },
-            );
-          }
-        }
+      if (snapshot.reveal.isNewLeader) {
+        return 'gold';
       }
+      if (snapshot.reveal.playerResults.some((r) => r.isCorrect)) {
+        return 'correct';
+      }
+      return 'clash';
     }
+    if (phaseGroup === 'QUESTION_STAGE' || phase === 'ROUND_INTRO') {
+      return currentStageConfig.studioMood;
+    }
+    return 'default';
+  }, [phase, phaseGroup, snapshot?.reveal, currentStageConfig.studioMood]);
 
-    prevRankedTopsRef.current = nextTops;
-    lastRankedOrderKeyRef.current = rankedOrderKey;
-  }, [phaseGroup, rankedOrderKey, rankedPlayers]);
-
+  // Charge le manifeste des assets une fois au montage (évite 100 % des 404) + infos réseau
   useEffect(() => {
+    void loadAssetsManifest();
     let active = true;
     const loadNetwork = async (): Promise<void> => {
       try {
@@ -239,24 +177,7 @@ export function TvPage() {
     };
   }, []);
 
-  // GSAP stage entrance
-  useEffect(() => {
-    if (!stageRef.current) {
-      return;
-    }
-    const ctx = gsap.context(() => {
-      gsap.from('.tv-phase-card', {
-        scale: 0.94,
-        y: 18,
-        opacity: 0,
-        duration: 0.42,
-        ease: 'back.out(1.4)',
-      });
-    }, stageRef);
-    return () => ctx.revert();
-  }, [phaseGroup, snapshot?.currentQuestion?.id]);
-
-  // Phase SFX & Confetti
+  // SFX de transition de phase & célébration podium via TvFxCanvas (zéro DOM confetti)
   useEffect(() => {
     if (!snapshot || lastPhaseRef.current === snapshot.phase) {
       return;
@@ -264,24 +185,19 @@ export function TvPage() {
     lastPhaseRef.current = snapshot.phase;
 
     if (snapshot.phase === 'ROUND_INTRO') {
-      audioEngine.playRoundIntro();
-    } else if (snapshot.phase === 'REVEAL') {
-      const anyCorrect = snapshot.reveal?.playerResults.some((r) => r.isCorrect) ?? false;
-      if (anyCorrect) {
-        audioEngine.playCorrect();
+      tvFx.clear();
+      const stageCfg = getTvRoundStageConfig(snapshot.currentRound?.id);
+      if (stageCfg.onIntroAudio) {
+        stageCfg.onIntroAudio();
       } else {
-        audioEngine.playWrong();
+        audioEngine.playRoundIntro();
       }
     } else if (snapshot.phase === 'PODIUM_FINAL') {
       audioEngine.playFanfare();
-      void confetti({ particleCount: 130, spread: 85, origin: { y: 0.55 } });
-      const secondBurst = window.setTimeout(() => {
-        void confetti({ particleCount: 90, spread: 100, origin: { x: 0.25, y: 0.6 } });
-        void confetti({ particleCount: 90, spread: 100, origin: { x: 0.75, y: 0.6 } });
-      }, 650);
-      return () => window.clearTimeout(secondBurst);
+      tvFx.burstPodiumCelebration();
+    } else if (snapshot.phase === 'HOME_MENU' || snapshot.phase === 'LOBBY') {
+      tvFx.clear();
     }
-    return undefined;
   }, [snapshot]);
 
   // Synchronisation de l'état audio (déblocage autoplay & mute)
@@ -292,16 +208,19 @@ export function TvPage() {
     });
   }, []);
 
-  // Musique de fond plateau TV (ambiance menu vs jeu, coupure propre au démontage)
+  // Musique de fond plateau TV (ambiance menu vs jeu vs Sprint Final, coupure propre au démontage)
   useEffect(() => {
     const mode =
-      phase === 'HOME_MENU' || phase === 'LOBBY' || phase === 'PODIUM_FINAL' ? 'menu' : 'game';
+      phase === 'HOME_MENU' || phase === 'LOBBY' || phase === 'PODIUM_FINAL'
+        ? 'menu'
+        : currentStageConfig.musicMode;
     audioEngine.setBackgroundMode(mode, Boolean(snapshot?.hostControls.paused));
-  }, [phase, snapshot?.hostControls.paused]);
+  }, [phase, snapshot?.hostControls.paused, currentStageConfig.musicMode]);
 
   useEffect(() => {
     return () => {
       audioEngine.stopBackgroundMusic();
+      tvFx.clear();
     };
   }, []);
 
@@ -312,7 +231,7 @@ export function TvPage() {
     }
   }, [snapshot?.nextTtsFilename]);
 
-  // Automatic TTS playback during QUESTION_READING
+  // Lecture automatique du TTS pendant QUESTION_READING
   useEffect(() => {
     if (!snapshot || snapshot.phase !== 'QUESTION_READING' || !snapshot.currentQuestion) {
       if (snapshot?.phase !== 'QUESTION_READING') {
@@ -343,7 +262,7 @@ export function TvPage() {
     }
   }, [snapshot, muted, connection]);
 
-  // Replay audio triggered by host
+  // Relecture audio déclenchée par l'hôte
   useEffect(() => {
     const replay = connection.audioReplay;
     if (!replay || replay.replayCounter <= lastReplayCounterRef.current) {
@@ -378,7 +297,7 @@ export function TvPage() {
     }
   }, [isPaused]);
 
-  // Stoppe immédiatement la voix TTS lorsqu'on quitte une question (skip / quit / scoreboard)
+  // Stoppe immédiatement la voix TTS lorsqu'on quitte une question
   useEffect(() => {
     if (
       phase === 'HOME_MENU' ||
@@ -399,7 +318,7 @@ export function TvPage() {
     }
   }, [snapshot?.settings]);
 
-  // Petit son agréable façon Switch quand une manette est validée (ready) ou monte sur un pupitre
+  // Son d'arrivée d'une manette ou d'un joueur
   useEffect(() => {
     if (readyControllers.length > lastReadyControllerCountRef.current) {
       audioEngine.playControllerJoin();
@@ -414,7 +333,7 @@ export function TvPage() {
     lastSeatedCountRef.current = players.length;
   }, [phase, players.length]);
 
-  // Sons de navigation console classiques (manette téléphone ET clavier/souris TV)
+  // Sons de navigation console
   useEffect(() => {
     if (!snapshot) {
       return;
@@ -440,7 +359,6 @@ export function TvPage() {
       audioEngine.playMenuConfirm();
       return;
     }
-
     if (prev.paused !== next.paused) {
       audioEngine.playPause(next.paused);
       return;
@@ -496,7 +414,7 @@ export function TvPage() {
     }
   }, [snapshot]);
 
-  // Navigation clavier PC sur /tv (Flèches, Entrée, Échap, Q)
+  // Raccourcis clavier sur /tv (Flèches, Entrée, Échap, Q = QR Code, F = FPS diagnostic)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       const target = event.target as HTMLElement | null;
@@ -505,6 +423,12 @@ export function TvPage() {
         target?.tagName === 'TEXTAREA' ||
         target?.isContentEditable;
       if (isTyping) {
+        return;
+      }
+
+      if (event.key === 'f' || event.key === 'F') {
+        event.preventDefault();
+        setShowFpsHud((v) => !v);
         return;
       }
 
@@ -575,41 +499,38 @@ export function TvPage() {
     players.length >= (snapshot.config.soloTestMode ? 1 : 2);
 
   return (
-    <div
-      ref={stageRef}
-      className="relative flex h-screen w-screen flex-col overflow-hidden bg-buzz-navy text-white"
-    >
-      {/* Décor studio : projecteurs et rideaux latéraux */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="tv-spotlight-left absolute -left-24 -top-24 h-[75vh] w-72 bg-gradient-to-b from-buzz-cyan/40 to-transparent blur-2xl" />
-        <div className="tv-spotlight-right absolute -right-24 -top-24 h-[75vh] w-72 bg-gradient-to-b from-buzz-yellow/35 to-transparent blur-2xl" />
-        <div className="tv-curtain-left absolute inset-y-0 left-0 hidden w-12 md:block xl:w-20" />
-        <div className="tv-curtain-right absolute inset-y-0 right-0 hidden w-12 md:block xl:w-20" />
-      </div>
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-buzz-navy text-white">
+      {/* Décor studio 2.5D GPU-only (0 filter: blur) */}
+      <BuzzStudioBackdrop mood={studioMood} />
+
+      {/* Unique canvas GPU plein écran pour confettis, étincelles & ondes clash */}
+      <TvFxCanvas />
 
       {/* Bandeau supérieur */}
-      <header className="relative z-10 flex items-center justify-between px-6 py-4 md:px-14 xl:px-20">
-        <div className="flex items-center gap-4">
-          <div className="rounded-2xl border-4 border-buzz-navy bg-gradient-to-r from-buzz-yellow via-amber-400 to-buzz-yellow px-5 py-2 shadow-cartoon">
-            <span className="cartoon-outline text-2xl font-black tracking-tight text-white md:text-4xl">
+      <header className="relative z-10 flex items-center justify-between px-6 py-3 md:px-14 xl:px-16">
+        <div className="flex items-center gap-3.5">
+          <div className="buzz-bevel-card rounded-2xl border-4 border-buzz-navy bg-gradient-to-r from-buzz-yellow via-amber-400 to-buzz-yellow px-5 py-1.5 shadow-cartoon">
+            <span className="cartoon-outline text-2xl font-black tracking-tight text-white md:text-3xl">
               BUZZ FAMILY
             </span>
           </div>
           {snapshot?.currentRound && (
-            <span className="rounded-xl border-2 border-buzz-navy bg-buzz-violet px-4 py-1.5 text-sm font-black uppercase shadow-cartoon md:text-lg">
+            <span
+              className={`rounded-xl border-2 border-buzz-navy px-4 py-1 text-sm font-black uppercase shadow-cartoon md:text-base ${currentStageConfig.badgeClass}`}
+            >
               {snapshot.currentRound.name}
             </span>
           )}
           {snapshot?.hostControls.paused && (
-            <span className="animate-pulse rounded-xl border-2 border-buzz-navy bg-buzz-coral px-4 py-1.5 text-sm font-black uppercase shadow-cartoon md:text-lg">
+            <span className="rounded-xl border-2 border-buzz-navy bg-buzz-coral px-4 py-1 text-sm font-black uppercase shadow-cartoon md:text-base">
               PAUSE
             </span>
           )}
           {isHostSpeaking && (
-            <span className="flex items-center gap-2 rounded-xl border-2 border-buzz-navy bg-buzz-cyan px-4 py-1.5 text-sm font-black uppercase text-buzz-navy shadow-cartoon md:text-lg">
+            <span className="flex items-center gap-2 rounded-xl border-2 border-buzz-navy bg-buzz-cyan px-3.5 py-1 text-sm font-black uppercase text-buzz-navy shadow-cartoon">
               <span>🎙️</span>
-              <span className="hidden sm:inline">Animateur</span>
-              <span className="flex h-4 items-end gap-0.5">
+              <span className="hidden sm:inline">Rick</span>
+              <span className="flex h-3.5 items-end gap-0.5">
                 <span className="eq-bar h-full w-1 rounded-full bg-buzz-navy" />
                 <span
                   className="eq-bar h-full w-1 rounded-full bg-buzz-navy"
@@ -628,7 +549,7 @@ export function TvPage() {
         <div className="flex items-center gap-3">
           {snapshot?.hostPlayerName &&
             (phase === 'HOME_MENU' || phase === 'LOBBY' || phase === 'PODIUM_FINAL') && (
-              <span className="flex items-center gap-2 rounded-xl border-2 border-buzz-yellow/50 bg-buzz-yellow/15 px-4 py-2 text-sm font-black text-buzz-yellow md:text-lg">
+              <span className="flex items-center gap-2 rounded-xl border-2 border-buzz-yellow/50 bg-buzz-yellow/15 px-4 py-1.5 text-sm font-black text-buzz-yellow md:text-base">
                 <span>{formatFrenchTypography(`Hôte : ${snapshot.hostPlayerName}`)}</span>
               </span>
             )}
@@ -637,17 +558,17 @@ export function TvPage() {
             type="button"
             onClick={() => connection.toggleQrModal()}
             disabled={phase !== 'HOME_MENU' && phase !== 'LOBBY'}
-            className="flex items-center gap-2 rounded-xl border-2 border-white/20 bg-black/35 px-4 py-2 text-sm font-bold hover:bg-white/15 disabled:opacity-50 md:text-lg"
+            className="flex items-center gap-2 rounded-xl border-2 border-white/20 bg-black/40 px-4 py-1.5 text-sm font-bold hover:bg-white/15 disabled:opacity-50 md:text-base"
             title="Ouvrir/fermer le QR Code (touche Q)"
           >
             <span>📱</span>
-            <span>
+            <span className="tabular-nums">
               {connectedControllers.length} connecté{connectedControllers.length > 1 ? 's' : ''}
             </span>
           </button>
 
           <span
-            className={`h-4 w-4 rounded-full ${
+            className={`h-3.5 w-3.5 rounded-full ${
               connection.status === 'connected' ? 'bg-buzz-green' : 'bg-buzz-coral'
             }`}
             title={`Socket.IO : ${connection.status}`}
@@ -657,11 +578,11 @@ export function TvPage() {
 
       {/* Bandeau de déblocage Autoplay navigateur */}
       {!audioUnlocked && !muted && (
-        <div className="relative z-20 flex justify-center px-4 pb-2">
+        <div className="relative z-20 flex justify-center px-4 pb-1.5">
           <button
             type="button"
             onClick={handleUnlockAudio}
-            className="animate-bounce rounded-2xl border-4 border-buzz-navy bg-buzz-yellow px-8 py-3 text-lg font-black text-buzz-navy shadow-cartoon transition hover:brightness-110 md:text-2xl"
+            className="rounded-2xl border-4 border-buzz-navy bg-buzz-yellow px-7 py-2 text-base font-black text-buzz-navy shadow-cartoon transition-transform duration-150 hover:scale-105 md:text-xl"
           >
             Activer le son du plateau 🔊
           </button>
@@ -669,9 +590,10 @@ export function TvPage() {
       )}
 
       {/* Zone centrale de plateau TV */}
-      <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-6 md:px-14 xl:px-20">
+      <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-6 md:px-14 xl:px-16">
         {phase === 'HOME_MENU' && snapshot && (
           <ConsoleHomeView
+            key="home-menu"
             snapshot={snapshot}
             networkInfo={networkInfo}
             onSelectView={(view, focusIndex) => connection.selectMenuView({ view, focusIndex })}
@@ -683,138 +605,179 @@ export function TvPage() {
           />
         )}
 
-        {phase === 'LOBBY' && snapshot && (() => {
-          const lobbyStep = snapshot.menuState.lobbyStep;
-          const lobbyFocus = snapshot.menuState.lobbyFocusIndex;
-          const selectedPresetId = snapshot.menuState.selectedPresetId;
-          const activePreset =
-            GAME_PRESETS.find((preset) => preset.id === selectedPresetId) ?? GAME_PRESETS[0];
+        {phase === 'LOBBY' &&
+          snapshot &&
+          (() => {
+            const lobbyStep = snapshot.menuState.lobbyStep;
+            const lobbyFocus = snapshot.menuState.lobbyFocusIndex;
+            const selectedPresetId = snapshot.menuState.selectedPresetId;
+            const activePreset =
+              GAME_PRESETS.find((preset) => preset.id === selectedPresetId) ?? GAME_PRESETS[0];
 
-          const selectPreset = (preset: GamePresetDescriptor): void => {
-            connection.updateConfig({
-              rounds: preset.rounds.map((round) => ({ ...round })),
-              soloTestMode: preset.soloTestMode,
-              selectedCategories: snapshot.config.selectedCategories,
-            });
-          };
+            const selectPreset = (preset: GamePresetDescriptor): void => {
+              connection.updateConfig({
+                rounds: preset.rounds.map((round) => ({ ...round })),
+                soloTestMode: preset.soloTestMode,
+                selectedCategories: snapshot.config.selectedCategories,
+              });
+            };
 
-          if (lobbyStep === 'SELECT_PRESET') {
-            return (
-              <div className="tv-phase-card flex w-full max-w-4xl flex-col gap-6 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-8 shadow-cartoon">
-                <h1 className="cartoon-outline text-center text-5xl font-black text-white lg:text-6xl">
-                  Type de <span className="text-buzz-yellow">partie</span>
-                </h1>
+            if (lobbyStep === 'SELECT_PRESET') {
+              return (
+                <div
+                  key="lobby-preset"
+                  className="tv-phase-card buzz-panel-surface flex w-full max-w-4xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
+                >
+                  <h1 className="cartoon-outline text-center text-5xl font-black text-white lg:text-6xl">
+                    Type de <span className="text-buzz-yellow">partie</span>
+                  </h1>
 
-                <div className="flex flex-col gap-4">
-                  {GAME_PRESETS.map((preset, idx) => {
-                    const focused = lobbyFocus === idx;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => selectPreset(preset)}
-                        className={`flex w-full items-center justify-between gap-6 rounded-2xl border-4 border-buzz-navy px-8 py-6 text-left shadow-cartoon transition-all ${
-                          focused
-                            ? 'scale-[1.03] bg-buzz-yellow text-buzz-navy ring-4 ring-white'
-                            : 'bg-black/25 text-white hover:bg-white/10'
-                        }`}
-                      >
-                        <span className="text-3xl font-black lg:text-4xl">{preset.label}</span>
-                        <span
-                          className={`text-lg font-bold lg:text-xl ${
-                            focused ? 'text-buzz-navy/85' : 'text-buzz-yellow'
+                  <div className="flex flex-col gap-3">
+                    {GAME_PRESETS.map((preset, idx) => {
+                      const focused = lobbyFocus === idx;
+                      const accent = PRESET_ACCENTS[idx % PRESET_ACCENTS.length] ?? PRESET_ACCENTS[0];
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => selectPreset(preset)}
+                          className={`buzz-bevel-card flex w-full items-center justify-between gap-6 rounded-2xl border-4 border-buzz-navy px-8 py-4.5 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
+                            focused
+                              ? `scale-[1.03] border-white ${accent.bg}`
+                              : `border-l-[12px] ${accent.border} bg-black/35 text-white opacity-90 hover:opacity-100`
                           }`}
                         >
-                          {formatFrenchTypography(preset.detail)}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <span className="py-1 text-3xl font-black lg:text-4xl">
+                            {preset.label}
+                          </span>
+                          <span
+                            className={`text-lg font-bold lg:text-xl ${
+                              focused ? 'opacity-85' : 'text-buzz-yellow'
+                            }`}
+                          >
+                            {formatFrenchTypography(preset.detail)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
+              );
+            }
+
+            const seatedIds = new Set(players.map((p) => p.playerId));
+            const waitingControllers = readyControllers.filter(
+              (c) => c.playerId && !seatedIds.has(c.playerId),
+            );
+
+            return (
+              <div
+                key="lobby-seating"
+                className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col gap-6 rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h1 className="cartoon-outline text-5xl font-black text-white lg:text-6xl">
+                      Salon de <span className="text-buzz-yellow">partie</span>
+                    </h1>
+                    {activePreset && (
+                      <span className="mt-2 inline-block rounded-full bg-buzz-cyan/20 px-4 py-1 text-base font-black uppercase text-buzz-cyan">
+                        {formatFrenchTypography(`${activePreset.label} · ${activePreset.detail}`)}
+                      </span>
+                    )}
+                  </div>
+                  <span className="rounded-xl border-2 border-white/15 bg-black/35 px-5 py-2 text-xl font-black tabular-nums text-buzz-cyan">
+                    {players.length} / 8 joueurs
+                  </span>
+                </div>
+
+                {waitingControllers.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-buzz-yellow/35 bg-buzz-yellow/10 px-5 py-3">
+                    {waitingControllers.map((ctrl) => (
+                      <span
+                        key={ctrl.deviceId}
+                        className="flex items-center gap-2 rounded-full border-2 border-buzz-navy py-1 pl-1.5 pr-4 text-base font-black text-buzz-navy"
+                        style={{ backgroundColor: ctrl.color }}
+                      >
+                        <CharacterAvatar
+                          avatarId={ctrl.avatarId ?? 'char-1'}
+                          size={32}
+                          animated={false}
+                        />
+                        <span>{ctrl.playerName ?? ctrl.label}</span>
+                        {ctrl.isHost && (
+                          <span className="rounded-full bg-buzz-navy px-2 py-0.5 text-xs font-black uppercase text-buzz-yellow">
+                            Hôte
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!canStartFromTv}
+                  onClick={connection.startGame}
+                  className={`buzz-bevel-card w-full rounded-2xl border-4 border-buzz-navy px-6 py-5 text-center text-3xl font-black uppercase shadow-cartoon transition-transform duration-150 ${
+                    canStartFromTv
+                      ? 'scale-[1.02] border-white bg-buzz-green text-buzz-navy'
+                      : 'cursor-not-allowed bg-white/15 text-white/55'
+                  }`}
+                >
+                  {canStartFromTv ? 'Lancer la partie' : 'En attente de joueurs'}
+                </button>
               </div>
             );
-          }
+          })()}
 
-          const seatedIds = new Set(players.map((p) => p.playerId));
-          const waitingControllers = readyControllers.filter(
-            (c) => c.playerId && !seatedIds.has(c.playerId),
-          );
-
-          return (
-            <div className="tv-phase-card flex w-full max-w-6xl flex-col gap-6 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-8 shadow-cartoon">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h1 className="cartoon-outline text-5xl font-black text-white lg:text-6xl">
-                    Salon de <span className="text-buzz-yellow">partie</span>
-                  </h1>
-                  {activePreset && (
-                    <span className="mt-2 inline-block rounded-full bg-buzz-cyan/20 px-4 py-1 text-base font-black uppercase text-buzz-cyan">
-                      {formatFrenchTypography(`${activePreset.label} · ${activePreset.detail}`)}
-                    </span>
-                  )}
-                </div>
-                <span className="rounded-xl border-2 border-white/15 bg-black/30 px-5 py-2 text-xl font-black text-buzz-cyan">
-                  {players.length} / 8 joueurs
-                </span>
-              </div>
-
-              {waitingControllers.length > 0 && (
-                <div className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-buzz-yellow/35 bg-buzz-yellow/10 px-5 py-3">
-                  {waitingControllers.map((ctrl) => (
+        {phase === 'ROUND_INTRO' && snapshot?.currentRound && (
+          <div
+            key={`round-intro-${snapshot.roundIndex}`}
+            className="tv-phase-card buzz-bevel-card flex items-center gap-10 rounded-3xl border-4 border-buzz-navy bg-gradient-to-br from-buzz-violet to-indigo-950 px-14 py-10 text-left shadow-cartoon"
+          >
+            <RickHost mood="celebrate" size={185} showPortal showDesk={false} />
+            <div className="flex flex-col items-start">
+              <span
+                className={`rounded-full border-2 border-buzz-navy px-5 py-1 text-lg font-black uppercase ${currentStageConfig.badgeClass}`}
+              >
+                Manche {snapshot.roundIndex + 1} / {snapshot.totalRounds}
+              </span>
+              <h1 className="cartoon-outline mt-4 text-pretty text-6xl font-black text-white lg:text-7xl">
+                {formatFrenchTypography(snapshot.currentRound.name)}
+              </h1>
+              <p className="mt-3 max-w-xl text-pretty text-2xl font-bold text-buzz-yellow">
+                {formatFrenchTypography(currentStageConfig.introTagline)}
+              </p>
+              <p className="mt-2 max-w-xl text-pretty text-lg font-semibold text-white/85">
+                {formatFrenchTypography(snapshot.currentRound.shortDescription)}
+              </p>
+              {currentStageConfig.showSpeedLadder && currentStageConfig.speedTierPoints && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {currentStageConfig.speedTierPoints.slice(0, 4).map((pts, i) => (
                     <span
-                      key={ctrl.deviceId}
-                      className="flex items-center gap-2 rounded-full border-2 border-buzz-navy py-1 pl-1.5 pr-4 text-base font-black text-buzz-navy shadow"
-                      style={{ backgroundColor: ctrl.color }}
+                      key={pts}
+                      className="rounded-xl border-2 border-buzz-navy bg-black/35 px-4 py-1.5 text-lg font-black tabular-nums text-buzz-cyan"
                     >
-                      <CharacterAvatar avatarId={ctrl.avatarId ?? 'char-1'} size={32} animated={false} />
-                      <span>{ctrl.playerName ?? ctrl.label}</span>
-                      {ctrl.isHost && (
-                        <span className="rounded-full bg-buzz-navy px-2 py-0.5 text-xs font-black uppercase text-buzz-yellow">
-                          Hôte
-                        </span>
-                      )}
+                      #{i + 1} : {pts} pts
                     </span>
                   ))}
                 </div>
               )}
-
-              <button
-                type="button"
-                disabled={!canStartFromTv}
-                onClick={connection.startGame}
-                className={`w-full rounded-2xl border-4 border-buzz-navy px-6 py-6 text-center text-3xl font-black uppercase shadow-cartoon transition-all ${
-                  canStartFromTv
-                    ? 'scale-[1.02] bg-buzz-green text-buzz-navy ring-4 ring-white hover:brightness-110'
-                    : 'cursor-not-allowed bg-white/15 text-white/55'
-                }`}
-              >
-                {canStartFromTv ? 'Lancer la partie' : 'En attente de joueurs'}
-              </button>
             </div>
-          );
-        })()}
-
-        {phase === 'ROUND_INTRO' && snapshot?.currentRound && (
-          <div className="tv-phase-card flex flex-col items-center rounded-3xl border-4 border-buzz-navy bg-gradient-to-br from-buzz-violet to-indigo-900 px-16 py-14 text-center shadow-cartoon">
-            <span className="rounded-full bg-buzz-yellow px-6 py-1.5 text-xl font-black uppercase text-buzz-navy">
-              Manche {snapshot.roundIndex + 1} / {snapshot.totalRounds}
-            </span>
-            <h1 className="cartoon-outline mt-5 text-pretty text-6xl font-black text-white lg:text-7xl">
-              {formatFrenchTypography(snapshot.currentRound.name)}
-            </h1>
-            <p className="mt-4 max-w-2xl text-pretty text-2xl font-semibold text-white/90 lg:text-3xl">
-              {formatFrenchTypography(snapshot.currentRound.shortDescription)}
-            </p>
           </div>
         )}
 
         {phase === 'THEME_SELECT' && snapshot?.themeSelection && (
-          <div className="tv-phase-card flex w-full max-w-[92rem] flex-col gap-7">
-            <div className="flex items-center justify-center gap-6 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 px-8 py-6 shadow-cartoon">
+          <div
+            key={`theme-select-${snapshot.roundIndex}`}
+            className="tv-phase-card flex w-full max-w-[92rem] flex-col gap-6"
+          >
+            <div className="buzz-panel-surface flex items-center justify-center gap-6 rounded-3xl border-4 border-buzz-navy px-8 py-5 shadow-cartoon">
               <CharacterAvatar
                 avatarId={snapshot.themeSelection.chooserAvatarId}
                 pose={snapshot.themeSelection.selectedCategory ? 'happy' : 'thinking'}
-                size={104}
+                size={96}
               />
               <h2 className="cartoon-outline text-pretty text-4xl font-black text-white md:text-5xl lg:text-6xl">
                 {snapshot.themeSelection.selectedCategory ? (
@@ -842,14 +805,14 @@ export function TvPage() {
                 const isPicked = selectedCat === category;
                 const dimClass =
                   selectedCat && !isPicked
-                    ? 'opacity-30 grayscale-[40%]'
+                    ? 'opacity-30 scale-[0.97]'
                     : isPicked
-                      ? 'scale-[1.03] ring-4 ring-white'
+                      ? 'scale-[1.03] border-white'
                       : '';
                 return (
                   <div
                     key={category}
-                    className={`flex items-center justify-center rounded-3xl border-4 border-buzz-navy px-8 py-10 text-center shadow-cartoon transition-all duration-300 ${style.bg} ${style.text} ${dimClass}`}
+                    className={`buzz-bevel-card flex items-center justify-center rounded-3xl border-4 border-buzz-navy px-8 py-10 text-center shadow-cartoon transition-[transform,opacity] duration-300 ${style.bg} ${style.text} ${dimClass}`}
                   >
                     <span className="text-pretty text-3xl font-black leading-tight md:text-4xl lg:text-5xl">
                       {formatFrenchTypography(category)}
@@ -861,220 +824,44 @@ export function TvPage() {
           </div>
         )}
 
-        {(phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL') &&
-          snapshot?.currentQuestion && (
-            <div className="tv-phase-card flex h-full w-full max-w-[92rem] flex-col justify-center gap-6 py-2">
-              <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_7.5rem] items-center gap-6 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 px-8 py-6 shadow-cartoon">
-                <div className="min-w-0">
-                  <h2 className="text-pretty text-3xl font-black leading-tight md:text-4xl lg:text-5xl">
-                    {formatFrenchTypography(snapshot.currentQuestion.textScreen)}
-                  </h2>
-                </div>
-
-                {/* Emplacement permanent (animation de lecture puis chrono, zéro layout shift) */}
-                <div
-                  className={`h-28 w-28 shrink-0 transition-opacity duration-300 ${
-                    phase !== 'REVEAL'
-                      ? 'visible opacity-100'
-                      : 'pointer-events-none invisible opacity-0'
-                  }`}
-                  aria-hidden={phase === 'REVEAL'}
-                >
-                  {phase === 'QUESTION_READING' ? (
-                    <div
-                      className={`flex h-28 w-28 items-center justify-center gap-2 rounded-full border-4 border-buzz-navy bg-buzz-surface shadow-cartoon ${
-                        snapshot.hostControls.paused ? 'opacity-60' : 'ring-4 ring-buzz-cyan/40'
-                      }`}
-                      aria-label="Lecture en cours"
-                    >
-                      {[0, 0.12, 0.24, 0.12, 0].map((delay, barIdx) => (
-                        <span
-                          key={barIdx}
-                          className={`h-12 w-2.5 rounded-full ${
-                            barIdx % 2 === 0 ? 'bg-buzz-cyan' : 'bg-buzz-yellow'
-                          } ${snapshot.hostControls.paused ? '' : 'eq-bar'}`}
-                          style={
-                            snapshot.hostControls.paused
-                              ? { transform: 'scaleY(0.35)' }
-                              : { animationDelay: `${delay}s` }
-                          }
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <CircularTimer
-                      phaseEndsAt={snapshot.phaseEndsAt}
-                      phaseStartedAt={snapshot.phaseStartedAt}
-                      paused={snapshot.hostControls.paused}
-                      remainingMsWhenPaused={snapshot.remainingMsWhenPaused}
-                      playTicks={phase === 'ANSWERING'}
-                    />
-                  )}
-                </div>
-              </div>
-
-              {/* Grille façon Buzz! : 4 réponses verticales à gauche + joueurs classés à droite */}
-              <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.2fr)_minmax(21rem,0.8fr)] items-center gap-10 lg:gap-14">
-                <div className="flex flex-col justify-center gap-4">
-                  {snapshot.currentQuestion.choices.map((choice, idx) => {
-                    const style = CHOICE_STYLES[idx] ?? CHOICE_STYLES[0];
-                    const isReveal = phase === 'REVEAL' && snapshot.reveal !== null;
-                    const isCorrect = isReveal && snapshot.reveal?.correctIndex === idx;
-                    const voteCount = isReveal ? (snapshot.reveal?.choiceCounts[idx] ?? 0) : 0;
-
-                    const dimClass =
-                      phase === 'QUESTION_READING'
-                        ? 'opacity-35 scale-[0.98]'
-                        : isReveal && !isCorrect
-                          ? 'opacity-35 grayscale-[40%]'
-                          : isReveal && isCorrect
-                            ? 'ring-4 ring-white scale-[1.02]'
-                            : '';
-
-                    return (
-                      <div
-                        key={style.key}
-                        className={`relative flex items-center gap-4 rounded-2xl border-4 border-buzz-navy px-7 py-5 shadow-cartoon transition-all duration-300 ${style.bg} ${style.text} ${dimClass}`}
-                      >
-                        <span className="flex-1 text-pretty text-2xl font-black leading-tight md:text-3xl lg:text-4xl">
-                          {phase === 'QUESTION_READING' ? '• • •' : formatFrenchTypography(choice)}
-                        </span>
-                        {isReveal && (
-                          <span className="rounded-xl bg-buzz-navy px-4 py-1.5 text-lg font-black text-white">
-                            {isCorrect ? '✓ ' : ''}
-                            {voteCount} vote{voteCount > 1 ? 's' : ''}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {(() => {
-                  const playerCount = rankedPlayers.length;
-                  const gapClass =
-                    playerCount <= 4 ? 'gap-4' : playerCount <= 6 ? 'gap-2.5' : 'gap-1.5';
-                  const padClass =
-                    playerCount <= 4
-                      ? 'px-5 py-3'
-                      : playerCount <= 6
-                        ? 'px-4 py-2'
-                        : 'px-3.5 py-1.5';
-                  const avatarSize = playerCount <= 4 ? 72 : playerCount <= 6 ? 58 : 46;
-                  const nameClass =
-                    playerCount <= 4
-                      ? 'text-xl md:text-2xl'
-                      : playerCount <= 6
-                        ? 'text-lg md:text-xl'
-                        : 'text-base md:text-lg';
-                  const scoreClass =
-                    playerCount <= 4
-                      ? 'text-2xl md:text-3xl'
-                      : playerCount <= 6
-                        ? 'text-xl md:text-2xl'
-                        : 'text-lg md:text-xl';
-
-                  return (
-                    <div className={`relative flex flex-col justify-center ${gapClass}`}>
-                      {rankedPlayers.map((player) => {
-                        const buzzerGlow =
-                          phase === 'ANSWERING' && player.hasAnswered
-                            ? 'bg-buzz-green shadow-[0_0_14px_#06D6A0]'
-                            : phase === 'REVEAL' && player.lastPointsDelta > 0
-                              ? 'bg-buzz-green shadow-[0_0_16px_#06D6A0]'
-                              : phase === 'REVEAL'
-                                ? 'bg-buzz-coral'
-                                : 'bg-white/25';
-
-                        return (
-                          <div
-                            key={player.playerId}
-                            ref={(el) => {
-                              if (el) {
-                                rankedCardElsRef.current.set(player.playerId, el);
-                              } else {
-                                rankedCardElsRef.current.delete(player.playerId);
-                              }
-                            }}
-                            className={`flex items-center justify-between gap-4 rounded-2xl border-4 border-buzz-navy bg-buzz-surface/95 shadow-cartoon ${padClass} ${
-                              player.connected ? '' : 'opacity-45 grayscale'
-                            }`}
-                          >
-                            <div className="flex min-w-0 flex-1 flex-col gap-1">
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span
-                                  className={`h-3.5 w-3.5 shrink-0 rounded-full border border-buzz-navy transition ${buzzerGlow}`}
-                                />
-                                <span className={`truncate font-black text-white ${nameClass}`}>
-                                  {player.name}
-                                </span>
-                                {player.streak >= 2 && (
-                                  <span className="shrink-0 rounded-full border border-buzz-navy bg-buzz-yellow px-2 py-0.5 text-xs font-black leading-none text-buzz-navy">
-                                    🔥 {player.streak}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-2.5 pl-6">
-                                <span className={`font-black leading-none text-buzz-yellow ${scoreClass}`}>
-                                  {player.score}
-                                </span>
-                                {phase === 'REVEAL' && (
-                                  <span
-                                    className={`rounded-full border border-buzz-navy px-2.5 py-0.5 text-sm font-black leading-none ${
-                                      player.lastPointsDelta > 0
-                                        ? 'bg-buzz-green text-buzz-navy'
-                                        : 'bg-buzz-coral text-white'
-                                    }`}
-                                  >
-                                    {player.lastPointsDelta > 0 ? `+${player.lastPointsDelta}` : '0'}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            <div
-                              className="flex shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-buzz-navy p-1"
-                              style={{ backgroundColor: player.podiumColor }}
-                            >
-                              <CharacterAvatar
-                                avatarId={player.avatarId}
-                                pose={player.pose}
-                                effects={player.activeEffects}
-                                size={avatarSize}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })()}
-              </div>
-            </div>
-          )}
+        {phaseGroup === 'QUESTION_STAGE' && snapshot && (() => {
+          const StageComponent = currentStageConfig.QuestionStageComponent;
+          return <StageComponent snapshot={snapshot} isHostSpeaking={isHostSpeaking} />;
+        })()}
 
         {phase === 'SCOREBOARD' && (
-          <div className="tv-phase-card w-full max-w-5xl rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-8 shadow-cartoon">
+          <div
+            key={`scoreboard-${snapshot?.roundIndex ?? 0}`}
+            className="tv-phase-card buzz-panel-surface w-full max-w-5xl rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
+          >
             <h2 className="cartoon-outline text-center text-5xl font-black text-buzz-yellow">
               Classement intermédiaire
             </h2>
             <div className="mt-6 space-y-3">
-              {rankedPlayers.map((player) => (
+              {rankedPlayers.map((player, idx) => (
                 <div
                   key={player.playerId}
-                  className="flex items-center gap-5 rounded-2xl border-2 border-white/15 bg-black/30 px-6 py-3"
+                  className={`flex items-center gap-5 rounded-2xl border-2 border-l-8 bg-black/35 px-6 py-2.5 ${
+                    idx === 0
+                      ? 'border-buzz-yellow border-l-buzz-yellow'
+                      : idx === 1
+                        ? 'border-white/15 border-l-buzz-cyan'
+                        : idx === 2
+                          ? 'border-white/15 border-l-buzz-green'
+                          : 'border-white/15 border-l-buzz-violet'
+                  }`}
                 >
-                  <span className="w-12 text-center text-3xl font-black text-buzz-cyan">
+                  <span className="w-12 text-center text-3xl font-black tabular-nums text-buzz-cyan">
                     #{player.rank}
                   </span>
                   <CharacterAvatar
                     avatarId={player.avatarId}
                     pose={player.rank === 1 ? 'happy' : 'idle'}
-                    size={64}
+                    size={58}
                     animated={false}
                   />
                   <span className="flex-1 text-2xl font-black md:text-3xl">{player.name}</span>
-                  <span className="rounded-xl bg-buzz-yellow px-5 py-2 text-2xl font-black text-buzz-navy md:text-3xl">
+                  <span className="rounded-xl bg-buzz-yellow px-5 py-1.5 text-2xl font-black tabular-nums text-buzz-navy md:text-3xl">
                     {player.score} pts
                   </span>
                 </div>
@@ -1084,18 +871,24 @@ export function TvPage() {
         )}
 
         {phase === 'PODIUM_FINAL' && (
-          <div className="tv-phase-card flex w-full max-w-6xl flex-col items-center gap-6 rounded-3xl border-4 border-buzz-navy bg-buzz-surface/95 p-8 shadow-cartoon">
-            <h1 className="cartoon-outline text-center text-6xl font-black text-buzz-yellow">
-              🏆 Podium Final 🏆
-            </h1>
+          <div
+            key="podium-final"
+            className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col items-center gap-5 rounded-3xl border-4 border-buzz-navy p-7 shadow-cartoon"
+          >
+            <div className="flex items-center justify-center gap-6">
+              <RickHost mood="celebrate" size={118} showPortal showDesk={false} />
+              <h1 className="cartoon-outline text-center text-6xl font-black text-buzz-yellow">
+                🏆 Podium Final 🏆
+              </h1>
+            </div>
 
-            <div className="flex w-full items-end justify-center gap-6 pt-4">
+            <div className="flex w-full items-end justify-center gap-6 pt-2">
               {[rankedPlayers[1], rankedPlayers[0], rankedPlayers[2]]
                 .filter((p): p is NonNullable<typeof p> => Boolean(p))
                 .map((player) => {
                   const isFirst = player.rank === 1;
                   const isSecond = player.rank === 2;
-                  const heightClass = isFirst ? 'h-44' : isSecond ? 'h-32' : 'h-24';
+                  const heightClass = isFirst ? 'h-40' : isSecond ? 'h-28' : 'h-20';
                   const medal = isFirst ? '🥇' : isSecond ? '🥈' : '🥉';
                   const barColor = isFirst
                     ? 'bg-buzz-yellow text-buzz-navy'
@@ -1109,14 +902,14 @@ export function TvPage() {
                         avatarId={player.avatarId}
                         pose={isFirst ? 'happy' : 'idle'}
                         effects={isFirst ? ['crown'] : []}
-                        size={isFirst ? 128 : 104}
+                        size={isFirst ? 120 : 96}
                       />
                       <span className="mt-1 truncate text-2xl font-black">{player.name}</span>
                       <div
-                        className={`mt-2 flex w-full flex-col items-center justify-center rounded-t-2xl border-4 border-b-0 border-buzz-navy shadow-cartoon ${heightClass} ${barColor}`}
+                        className={`buzz-bevel-card mt-2 flex w-full flex-col items-center justify-center rounded-t-2xl border-4 border-b-0 border-buzz-navy shadow-cartoon ${heightClass} ${barColor}`}
                       >
                         <span className="text-4xl">{medal}</span>
-                        <span className="text-2xl font-black">{player.score} pts</span>
+                        <span className="text-2xl font-black tabular-nums">{player.score} pts</span>
                       </div>
                     </div>
                   );
@@ -1128,15 +921,22 @@ export function TvPage() {
                 {snapshot.awards.map((award) => (
                   <div
                     key={award.id}
-                    className="flex items-center gap-4 rounded-2xl border-2 border-buzz-yellow/40 bg-black/30 p-4"
+                    className="flex items-center gap-4 rounded-2xl border-2 border-buzz-yellow/40 bg-black/35 p-3.5"
                   >
-                    <CharacterAvatar avatarId={award.avatarId} pose="happy" size={60} animated={false} />
+                    <CharacterAvatar
+                      avatarId={award.avatarId}
+                      pose="happy"
+                      size={56}
+                      animated={false}
+                    />
                     <div className="min-w-0">
-                      <div className="text-sm font-black uppercase text-buzz-yellow">
+                      <div className="text-xs font-black uppercase text-buzz-yellow">
                         {award.title}
                       </div>
                       <div className="truncate text-xl font-black">{award.playerName}</div>
-                      <div className="text-base font-bold text-buzz-cyan">{award.valueLabel}</div>
+                      <div className="text-base font-bold tabular-nums text-buzz-cyan">
+                        {award.valueLabel}
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -1147,8 +947,8 @@ export function TvPage() {
               <button
                 type="button"
                 onClick={connection.resetGame}
-                className={`rounded-2xl border-4 border-buzz-navy bg-buzz-green px-8 py-3.5 text-2xl font-black text-buzz-navy shadow-cartoon hover:brightness-110 ${
-                  snapshot?.menuState.focusIndex === 0 ? 'scale-105 ring-4 ring-white' : ''
+                className={`buzz-bevel-card rounded-2xl border-4 border-buzz-navy bg-buzz-green px-8 py-3 text-2xl font-black text-buzz-navy shadow-cartoon transition-transform duration-150 ${
+                  snapshot?.menuState.focusIndex === 0 ? 'scale-105 border-white' : ''
                 }`}
               >
                 Nouvelle partie
@@ -1156,8 +956,8 @@ export function TvPage() {
               <button
                 type="button"
                 onClick={() => connection.selectMenuView({ returnHome: true })}
-                className={`rounded-2xl border-4 border-buzz-navy bg-buzz-yellow px-8 py-3.5 text-2xl font-black text-buzz-navy shadow-cartoon hover:brightness-110 ${
-                  snapshot?.menuState.focusIndex === 1 ? 'scale-105 ring-4 ring-white' : ''
+                className={`buzz-bevel-card rounded-2xl border-4 border-buzz-navy bg-buzz-yellow px-8 py-3 text-2xl font-black text-buzz-navy shadow-cartoon transition-transform duration-150 ${
+                  snapshot?.menuState.focusIndex === 1 ? 'scale-105 border-white' : ''
                 }`}
               >
                 Menu principal
@@ -1167,104 +967,71 @@ export function TvPage() {
         )}
       </main>
 
-      {/* Rangée des pupitres joueurs (masquée dans HOME_MENU, pendant les questions et pendant le choix du type de partie) */}
+      {/* Rangée des pupitres joueurs (masquée dans HOME_MENU, QUESTION_STAGE et SELECT_PRESET) */}
       {phase !== 'HOME_MENU' &&
         phaseGroup !== 'QUESTION_STAGE' &&
         !(phase === 'LOBBY' && snapshot?.menuState.lobbyStep === 'SELECT_PRESET') && (
-      <footer className="relative z-10 px-4 pb-3 pt-2 md:px-16 xl:px-24">
-        {players.length > 0 ? (
-          <div className={`grid gap-2.5 md:gap-3 ${gridColsClass}`}>
-            {players.map((player) => {
-              const accent = player.podiumColor;
-              const buzzerGlow =
-                phase === 'ANSWERING' && player.hasAnswered
-                  ? 'bg-buzz-green shadow-[0_0_16px_#06D6A0]'
-                  : phase === 'REVEAL' && player.lastPointsDelta > 0
-                    ? 'bg-buzz-green shadow-[0_0_18px_#06D6A0]'
-                    : phase === 'REVEAL'
-                      ? 'bg-buzz-coral'
-                      : 'bg-white/25';
-
-              return (
-                <div
-                  key={player.playerId}
-                  className={`relative flex flex-col items-center rounded-t-2xl border-4 border-b-0 border-buzz-navy bg-buzz-surface/95 px-2 pb-2 pt-3 shadow-cartoon transition ${
-                    player.connected ? '' : 'opacity-45 grayscale'
-                  }`}
-                >
-                  {/* Bulle delta points en REVEAL */}
-                  {phase === 'REVEAL' && (
-                    <span
-                      className={`absolute -top-3 right-2 rounded-full border-2 border-buzz-navy px-2 py-0.5 text-xs font-black shadow ${
-                        player.lastPointsDelta > 0
-                          ? 'bg-buzz-green text-buzz-navy'
-                          : 'bg-buzz-coral text-white'
+          <footer className="relative z-10 px-4 pb-2 pt-1.5 md:px-14 xl:px-16">
+            {players.length > 0 ? (
+              <div className={`grid gap-2.5 md:gap-3 ${gridColsClass}`}>
+                {players.map((player) => {
+                  const accent = player.podiumColor;
+                  return (
+                    <div
+                      key={player.playerId}
+                      className={`buzz-panel-surface relative flex flex-col items-center rounded-t-2xl border-4 border-b-0 border-buzz-navy px-2 pb-2 pt-2.5 shadow-cartoon ${
+                        player.connected ? '' : 'opacity-45'
                       }`}
                     >
-                      {player.lastPointsDelta > 0 ? `+${player.lastPointsDelta}` : '0'}
-                    </span>
-                  )}
+                      {phase === 'LOBBY' && player.isHost && (
+                        <span className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-buzz-navy bg-buzz-yellow px-2 py-0.5 text-[10px] font-black uppercase text-buzz-navy">
+                          Hôte
+                        </span>
+                      )}
 
-                  {/* Badge hôte dans le LOBBY */}
-                  {phase === 'LOBBY' && player.isHost && (
-                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-buzz-navy bg-buzz-yellow px-2 py-0.5 text-[10px] font-black uppercase text-buzz-navy shadow">
-                      Hôte
-                    </span>
-                  )}
+                      <CharacterAvatar
+                        avatarId={player.avatarId}
+                        pose={player.pose}
+                        effects={player.activeEffects}
+                        size={isCompactDesks ? 58 : 78}
+                      />
 
-                  {/* Badge série */}
-                  {player.streak >= 2 && (
-                    <span className="absolute -top-3 left-2 rounded-full border-2 border-buzz-navy bg-buzz-yellow px-1.5 py-0.5 text-[10px] font-black text-buzz-navy">
-                      🔥 {player.streak}
-                    </span>
-                  )}
+                      <div className="mt-1 h-2.5 w-12 rounded-full border-2 border-buzz-navy bg-white/25" />
 
-                  <CharacterAvatar
-                    avatarId={player.avatarId}
-                    pose={player.pose}
-                    effects={player.activeEffects}
-                    size={isCompactDesks ? 64 : 88}
-                  />
-
-                  {/* Buzzer sur le dessus du pupitre */}
-                  <div
-                    className={`mt-1.5 h-3 w-12 rounded-full border-2 border-buzz-navy transition ${buzzerGlow}`}
-                  />
-
-                  {/* Plaque nom + score */}
-                  <div
-                    className="mt-2 w-full rounded-xl border-2 border-buzz-navy px-2.5 py-1.5 text-center"
-                    style={{ backgroundColor: accent }}
-                  >
-                    <div className="truncate text-base font-black text-buzz-navy md:text-xl">
-                      {player.isHost ? '★ ' : ''}
-                      {player.name}
+                      <div
+                        className="mt-1.5 w-full rounded-xl border-2 border-buzz-navy px-2.5 py-1 text-center"
+                        style={{ backgroundColor: accent }}
+                      >
+                        <div className="truncate text-base font-black text-buzz-navy md:text-lg">
+                          {player.isHost ? '★ ' : ''}
+                          {player.name}
+                        </div>
+                      </div>
+                      <div className="mt-0.5 text-lg font-black tabular-nums text-buzz-yellow md:text-xl">
+                        {player.score}
+                      </div>
                     </div>
-                  </div>
-                  <div className="mt-1 text-lg font-black text-buzz-yellow md:text-2xl">
-                    {player.score}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="flex justify-center pb-2">
-            <span className="rounded-full bg-black/30 px-4 py-1 text-xs font-semibold text-white/60">
-              En attente de joueurs sur /play…
-            </span>
-          </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="flex justify-center pb-2">
+                <span className="rounded-full bg-black/35 px-4 py-1 text-xs font-semibold text-white/65">
+                  En attente de joueurs sur /play…
+                </span>
+              </div>
+            )}
+          </footer>
         )}
-      </footer>
-      )}
 
-      {/* Overlay Pause centré pendant une partie */}
+      {/* Overlay Pause centré sans backdrop-blur coûteux sur PS4 Linux */}
       {snapshot?.hostControls.paused &&
         phase !== 'HOME_MENU' &&
         phase !== 'LOBBY' &&
         phase !== 'PODIUM_FINAL' && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-            <div className="flex flex-col items-center gap-4 rounded-3xl border-4 border-buzz-yellow bg-buzz-surface/95 px-12 py-8 text-center shadow-cartoon">
+          <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#050A18]/88 p-4">
+            <div className="buzz-panel-surface flex flex-col items-center gap-4 rounded-3xl border-4 border-buzz-yellow px-12 py-8 text-center shadow-cartoon">
+              <RickHost mood="sarcastic" size={110} />
               <h2 className="cartoon-outline text-5xl font-black uppercase text-buzz-yellow">
                 Pause
               </h2>
@@ -1281,6 +1048,9 @@ export function TvPage() {
       {snapshot?.menuState.qrModalOpen && (phase === 'HOME_MENU' || phase === 'LOBBY') && (
         <QrPairingModal networkInfo={networkInfo} controllers={connectedControllers} />
       )}
+
+      {/* HUD diagnostic FPS optionnel (désactivé par défaut = 0 % CPU ; touche F ou ?fps=1) */}
+      {showFpsHud && <FpsDiagnosticBadge />}
     </div>
   );
 }

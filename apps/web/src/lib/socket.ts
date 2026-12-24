@@ -244,7 +244,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
 
   useEffect(() => {
     const socket: TypedClientSocket = io(window.location.origin, {
-      transports: ['polling', 'websocket'],
+      transports: ['websocket', 'polling'],
       autoConnect: true,
     });
     socketRef.current = socket;
@@ -280,6 +280,9 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     };
 
     const onPong = (payload: { clientSentAt: number; serverTimestamp: number }): void => {
+      if (role !== 'admin') {
+        return;
+      }
       const elapsed = Math.max(0, Math.round(Date.now() - payload.clientSentAt));
       setRttMs(elapsed);
       setLastPongAt(new Date(payload.serverTimestamp).toLocaleTimeString('fr-FR'));

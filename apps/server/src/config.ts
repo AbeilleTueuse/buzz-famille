@@ -16,10 +16,26 @@ export interface ServerConfig {
   host: string;
   webPort: number;
   publicWebUrl: string | null;
+  serveWebDist: boolean;
+  webDistDir: string;
   databasePath: string;
   ttsStorageDir: string;
   seedQuestionsPath: string;
   logLevel: string;
+}
+
+function parseBoolean(rawValue: string | undefined): boolean | undefined {
+  if (rawValue === undefined) {
+    return undefined;
+  }
+  const normalized = rawValue.trim().toLowerCase();
+  if (normalized === '1' || normalized === 'true' || normalized === 'yes') {
+    return true;
+  }
+  if (normalized === '0' || normalized === 'false' || normalized === 'no') {
+    return false;
+  }
+  return undefined;
 }
 
 function resolveProjectPath(rawPath: string, fallbackRelative: string): string {
@@ -43,13 +59,23 @@ function parsePort(rawValue: string | undefined, fallback: number): number {
 
 export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
   const envPublicWebUrl = process.env['PUBLIC_WEB_URL']?.trim();
+  const envServeWeb = parseBoolean(process.env['SERVE_WEB']);
+  const serveWebDist =
+    overrides.serveWebDist ??
+    envServeWeb ??
+    (process.argv.includes('--serve-web') || process.env['NODE_ENV'] === 'production');
+  const port = overrides.port ?? parsePort(process.env['PORT'], 3001);
 
   return {
-    port: overrides.port ?? parsePort(process.env['PORT'], 3001),
+    port,
     host: overrides.host ?? (process.env['HOST']?.trim() || '0.0.0.0'),
-    webPort: overrides.webPort ?? parsePort(process.env['WEB_PORT'], 5173),
+    webPort: overrides.webPort ?? (serveWebDist ? port : parsePort(process.env['WEB_PORT'], 5173)),
     publicWebUrl:
       overrides.publicWebUrl !== undefined ? overrides.publicWebUrl : envPublicWebUrl || null,
+    serveWebDist,
+    webDistDir:
+      overrides.webDistDir ??
+      resolveProjectPath(process.env['WEB_DIST_DIR'] ?? '', 'apps/web/dist'),
     databasePath:
       overrides.databasePath ??
       resolveProjectPath(process.env['DATABASE_PATH'] ?? '', 'storage/buzz-famille.db'),

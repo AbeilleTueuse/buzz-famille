@@ -23,6 +23,7 @@ import {
   SettingsUpdatePayloadSchema,
   SOCKET_EVENTS,
   TvQuestionAudioEndedPayloadSchema,
+  type AssetsManifest,
   type ClientToServerEvents,
   type ConnectedClientsCount,
   type HealthResponse,
@@ -66,6 +67,26 @@ export interface ServerAppContext {
   close: () => Promise<void>;
 }
 
+function scanAssetFilesRecursive(rootDir: string, baseDir = rootDir): string[] {
+  if (!fs.existsSync(rootDir)) {
+    return [];
+  }
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.') || entry.name.toLowerCase() === 'readme.md') {
+      continue;
+    }
+    const fullPath = path.join(rootDir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...scanAssetFilesRecursive(fullPath, baseDir));
+    } else if (entry.isFile()) {
+      const relative = path.relative(baseDir, fullPath).split(path.sep).join('/');
+      results.push(relative);
+    }
+  }
+  return results.sort();
+}
+
 export async function createServerApp(
   overrides: Partial<ServerConfig> & { timings?: Partial<GameEngineTimings> } = {},
 ): Promise<ServerAppContext> {
@@ -74,6 +95,7 @@ export async function createServerApp(
   const assetsDir = path.resolve(MONOREPO_ROOT, 'assets');
   fs.mkdirSync(config.ttsStorageDir, { recursive: true });
   fs.mkdirSync(path.join(assetsDir, 'characters'), { recursive: true });
+  fs.mkdirSync(path.join(assetsDir, 'host', 'rick'), { recursive: true });
   fs.mkdirSync(path.join(assetsDir, 'sfx'), { recursive: true });
 
   const dbConnection = createDatabase(config.databasePath);
@@ -94,14 +116,68 @@ export async function createServerApp(
   await app.register(fastifyStatic, {
     root: config.ttsStorageDir,
     prefix: '/audio/tts/',
+    maxAge: '7d',
     decorateReply: false,
   });
 
   await app.register(fastifyStatic, {
     root: assetsDir,
     prefix: '/assets/',
+    maxAge: '1d',
     decorateReply: false,
   });
+
+  if (config.serveWebDist) {
+    const indexHtmlPath = path.join(config.webDistDir, 'index.html');
+    if (!fs.existsSync(indexHtmlPath)) {
+      throw new Error(
+        `Build frontend introuvable (${indexHtmlPath}). Lance "npm run build" avant de démarrer en mode déploiement.`,
+      );
+    }
+
+    const indexHtmlBuffer = fs.readFileSync(indexHtmlPath);
+
+    await app.register(fastifyStatic, {
+      root: config.webDistDir,
+      prefix: '/',
+      wildcard: false,
+      cacheControl: false,
+      decorateReply: false,
+      setHeaders: (res, filePath) => {
+        const normalized = filePath.split(path.sep).join('/');
+        if (normalized.includes('/static/')) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (normalized.endsWith('/index.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        } else {
+          res.setHeader('Cache-Control', 'public, max-age=3600');
+        }
+      },
+    });
+
+    const RESERVED_PREFIXES = ['/api', '/audio', '/assets', '/socket.io'];
+    app.setNotFoundHandler((request, reply) => {
+      const pathname = request.url.split('?')[0] ?? '/';
+      const isReadMethod = request.method === 'GET' || request.method === 'HEAD';
+      const isReserved = RESERVED_PREFIXES.some(
+        (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+      );
+      const looksLikeFile = path.extname(pathname) !== '';
+
+      if (isReadMethod && !isReserved && !looksLikeFile) {
+        return reply
+          .status(200)
+          .header('Cache-Control', 'no-cache')
+          .type('text/html; charset=utf-8')
+          .send(indexHtmlBuffer);
+      }
+
+      return reply.status(404).send({
+        error: 'NOT_FOUND',
+        message: `Route introuvable : ${request.method} ${pathname}`,
+      });
+    });
+  }
 
   const io: TypedIOServer = new SocketIOServer(app.server, {
     cors: {
@@ -600,6 +676,14 @@ export async function createServerApp(
 
   app.get('/api/network-info', async () => {
     return buildNetworkInfo(config);
+  });
+
+  app.get('/api/assets-manifest', async (): Promise<AssetsManifest> => {
+    return {
+      characters: scanAssetFilesRecursive(path.join(assetsDir, 'characters')),
+      host: scanAssetFilesRecursive(path.join(assetsDir, 'host')),
+      sfx: scanAssetFilesRecursive(path.join(assetsDir, 'sfx')),
+    };
   });
 
   app.get('/api/rounds', async () => {

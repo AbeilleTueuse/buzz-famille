@@ -31,6 +31,9 @@ describe('RoundRegistry', () => {
       timeLimitMs: 15000,
       currentStreak: 0,
       isCorrect: true,
+      correctSpeedRank: 1,
+      totalCorrectCount: 1,
+      answerOrder: 1,
     });
     expect(fastCorrect?.pointsDelta).toBe(250);
     expect(fastCorrect?.streakBonus).toBe(0);
@@ -44,6 +47,9 @@ describe('RoundRegistry', () => {
       timeLimitMs: 15000,
       currentStreak: 4,
       isCorrect: true,
+      correctSpeedRank: 2,
+      totalCorrectCount: 2,
+      answerOrder: 2,
     });
     expect(slowStreakCorrect?.pointsDelta).toBe(250);
     expect(slowStreakCorrect?.streakBonus).toBe(0);
@@ -56,18 +62,135 @@ describe('RoundRegistry', () => {
       timeLimitMs: 15000,
       currentStreak: 4,
       isCorrect: false,
+      correctSpeedRank: null,
+      totalCorrectCount: 2,
+      answerOrder: 3,
     });
     expect(wrongOutcome?.pointsDelta).toBe(0);
     expect(wrongOutcome?.streakBonus).toBe(0);
     expect(wrongOutcome?.newStreak).toBe(0);
 
-    for (const preset of GAME_PRESETS) {
+    const rapidPreset = GAME_PRESETS.find((p) => p.id === 'rapid');
+    expect(rapidPreset).toBeDefined();
+    expect(rapidPreset?.rounds[0]).toEqual({
+      roundTypeId: 'speed-buzzer',
+      questionCount: 8,
+      timeLimitSec: 12,
+    });
+
+    const sprintPreset = GAME_PRESETS.find((p) => p.id === 'sprint');
+    expect(sprintPreset).toBeDefined();
+    expect(sprintPreset?.rounds[0]).toEqual({
+      roundTypeId: 'final-countdown',
+      questionCount: 15,
+      timeLimitSec: 12,
+    });
+
+    const marathonPreset = GAME_PRESETS.find((p) => p.id === 'marathon');
+    expect(marathonPreset?.rounds.at(-1)).toEqual({
+      roundTypeId: 'final-countdown',
+      questionCount: 15,
+      timeLimitSec: 12,
+    });
+
+    expect(registry.has('final-countdown')).toBe(true);
+    expect(registry.get('final-countdown')?.definition.skipThemeSelection).toBe(true);
+
+    for (const preset of GAME_PRESETS.filter((p) => p.id !== 'rapid' && p.id !== 'sprint')) {
       expect(preset.rounds[0]).toEqual({
         roundTypeId: 'point-builder',
         questionCount: 8,
         timeLimitSec: 15,
       });
     }
+  });
+
+  it('registers speed-buzzer (Rapid-O-Buzzer) and awards tiered speed points', () => {
+    const registry = createDefaultRoundRegistry();
+    expect(registry.has('speed-buzzer')).toBe(true);
+    const speedBuzzer = registry.get('speed-buzzer');
+    expect(speedBuzzer?.definition.name).toBe('Rapid-O-Buzzer');
+    expect(speedBuzzer?.definition.defaultQuestionCount).toBe(8);
+    expect(speedBuzzer?.definition.defaultTimeLimitSec).toBe(12);
+
+    const context = {
+      gameId: 'g-1',
+      roundIndex: 1,
+      questionIndex: 0,
+      players: [],
+      currentQuestion: null,
+    };
+
+    expect(
+      speedBuzzer?.onAnswer(context, {
+        playerId: 'p-1',
+        choiceIndex: 0,
+        responseTimeMs: 900,
+        timeLimitMs: 12000,
+        currentStreak: 0,
+        isCorrect: true,
+        correctSpeedRank: 1,
+        totalCorrectCount: 4,
+        answerOrder: 1,
+      }).pointsDelta,
+    ).toBe(500);
+    expect(
+      speedBuzzer?.onAnswer(context, {
+        playerId: 'p-2',
+        choiceIndex: 0,
+        responseTimeMs: 1400,
+        timeLimitMs: 12000,
+        currentStreak: 0,
+        isCorrect: true,
+        correctSpeedRank: 2,
+        totalCorrectCount: 4,
+        answerOrder: 2,
+      }).pointsDelta,
+    ).toBe(350);
+    expect(
+      speedBuzzer?.onAnswer(context, {
+        playerId: 'p-3',
+        choiceIndex: 0,
+        responseTimeMs: 2200,
+        timeLimitMs: 12000,
+        currentStreak: 0,
+        isCorrect: true,
+        correctSpeedRank: 3,
+        totalCorrectCount: 4,
+        answerOrder: 3,
+      }).pointsDelta,
+    ).toBe(250);
+    expect(
+      speedBuzzer?.onAnswer(context, {
+        playerId: 'p-4',
+        choiceIndex: 0,
+        responseTimeMs: 3100,
+        timeLimitMs: 12000,
+        currentStreak: 0,
+        isCorrect: true,
+        correctSpeedRank: 4,
+        totalCorrectCount: 4,
+        answerOrder: 4,
+      }).pointsDelta,
+    ).toBe(175);
+    expect(
+      speedBuzzer?.onAnswer(context, {
+        playerId: 'p-5',
+        choiceIndex: 1,
+        responseTimeMs: 500,
+        timeLimitMs: 12000,
+        currentStreak: 3,
+        isCorrect: false,
+        correctSpeedRank: null,
+        totalCorrectCount: 4,
+        answerOrder: 1,
+      }),
+    ).toEqual({
+      pointsDelta: 0,
+      streakBonus: 0,
+      newStreak: 0,
+      triggersActionPhase: false,
+    });
   });
 
   it('registers the classic round by default and computes 500..1000 speed + streak scoring', () => {
@@ -94,6 +217,9 @@ describe('RoundRegistry', () => {
       timeLimitMs: 10000,
       currentStreak: 0,
       isCorrect: true,
+      correctSpeedRank: 1,
+      totalCorrectCount: 2,
+      answerOrder: 1,
     });
     expect(instantCorrect?.pointsDelta).toBe(1000);
     expect(instantCorrect?.streakBonus).toBe(0);
@@ -106,6 +232,9 @@ describe('RoundRegistry', () => {
       timeLimitMs: 10000,
       currentStreak: 2,
       isCorrect: true,
+      correctSpeedRank: 2,
+      totalCorrectCount: 2,
+      answerOrder: 2,
     });
     expect(slowStreakCorrect?.newStreak).toBe(3);
     expect(slowStreakCorrect?.streakBonus).toBe(100);
@@ -118,6 +247,9 @@ describe('RoundRegistry', () => {
       timeLimitMs: 10000,
       currentStreak: 3,
       isCorrect: false,
+      correctSpeedRank: null,
+      totalCorrectCount: 2,
+      answerOrder: 3,
     });
     expect(wrongOutcome?.pointsDelta).toBe(0);
     expect(wrongOutcome?.newStreak).toBe(0);

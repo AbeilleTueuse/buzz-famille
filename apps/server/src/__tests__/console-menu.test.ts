@@ -190,9 +190,16 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
       expect((error as GameEngineError).code).toBe('PRESET_NOT_SELECTED');
     }
 
-    // Host navigates to preset-classic (index 1) and confirms -> transitions to SEATING
+    // Host navigates past preset-rapid (index 1) and preset-sprint (index 2) to preset-classic (index 3) and confirms -> transitions to SEATING
     vi.advanceTimersByTime(150);
     expect(engine.navigateMenu('down', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
+    expect(engine.getSnapshot(CLIENTS).menuState.lobbyFocusIndex).toBe(1);
+    vi.advanceTimersByTime(150);
+    expect(engine.navigateMenu('down', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
+    expect(engine.getSnapshot(CLIENTS).menuState.lobbyFocusIndex).toBe(2);
+    vi.advanceTimersByTime(150);
+    expect(engine.navigateMenu('down', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
+    expect(engine.getSnapshot(CLIENTS).menuState.lobbyFocusIndex).toBe(3);
     vi.advanceTimersByTime(150);
     expect(engine.navigateMenu('ok', { deviceId: 'dev-1', socketId: 'sock-1' })).toBe(true);
     expect(engine.getSnapshot(CLIENTS).menuState.selectedPresetId).toBe('classic');
@@ -201,6 +208,11 @@ describe('Console HOME_MENU, single-host remote, non-host waiting view & auto-fa
       roundTypeId: 'point-builder',
       questionCount: 8,
       timeLimitSec: 15,
+    });
+    expect(engine.getSnapshot(CLIENTS).config.rounds[1]).toEqual({
+      roundTypeId: 'speed-buzzer',
+      questionCount: 6,
+      timeLimitSec: 12,
     });
     expect(engine.getSnapshot(CLIENTS).menuState.lobbyStep).toBe('SEATING');
 

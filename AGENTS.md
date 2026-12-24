@@ -59,3 +59,21 @@ Ce fichier définit les règles **strictes** à respecter par tout agent IA (et 
 
 - **À chaque ajout, renommage ou modification d'un script npm, d'une variable `.env` ou d'une option CLI**, l'agent doit obligatoirement mettre à jour [README.md](./README.md) dans la même branche.
 - Ne documenter dans `README.md` que des commandes, variables et options réellement présentes et vérifiées dans le dépôt.
+
+## 9. Animations UI & performances cible PS4 Linux (`apps/web`)
+
+- **Transitions d'écrans en CSS `@keyframes` (compositor GPU)** :
+  - Pour les animations d'entrée de vues/panneaux (ex. `.tv-phase-card`), utiliser des `@keyframes` CSS animant uniquement `transform` (`translate3d` / `scale`) et `opacity` avec `animation-fill-mode: both` et `will-change: transform, opacity`, couplées à des `key` React explicites et stables, et respecter `prefers-reduced-motion: reduce`.
+  - Interdiction d'utiliser `gsap.from()` dans un `useEffect` pour les entrées de panneaux (risque de flash à `scale(1)` avant peinture suivi d'un rollback visuel).
+- **Séparation stricte GSAP vs transitions CSS Tailwind** :
+  - Ne jamais cumuler un tween GSAP (`transform`, `opacity`) et des classes Tailwind `transition-*` / `scale-*` / `opacity-*` sur le même nœud DOM.
+  - Isoler l'animation GSAP sur un wrapper externe sans classe de transition CSS, et conserver les transitions d'état Tailwind sur l'élément interne.
+- **Effets GSAP immunes aux snapshots Socket.IO (`GameStateSnapshot`)** :
+  - Utiliser `useLayoutEffect` (jamais `useEffect`) et `gsap.fromTo()` (plutôt que `gsap.from()`) pour les animations d'entrée pilotées par GSAP.
+  - Le tableau de dépendances d'un effet GSAP ne doit contenir que des **primitives stables** (`phase`, `questionId`, `revealKey`, `phaseStartedAt`), jamais des objets ou tableaux recréés à chaque `GameStateSnapshot` (`snapshot`, `reveal`, `orderedPlayers`, `stageConfig` — à lire via `useRef` si besoin), afin d'éviter qu'un message Socket.IO ne déclenche `ctx.revert()` en pleine animation.
+  - Toujours préciser `overwrite: 'auto'` et nettoyer les tweens au démontage (`gsap.context().revert()` / `gsap.killTweensOf()`).
+- **Interactions UI pilotées par le serveur sur `/tv`** :
+  - Ne pas combiner `hover:scale-*` avec un `scale-*` piloté par l'état serveur sur le même bouton.
+  - Éviter les émissions Socket.IO redondantes sur les interactions pointeur (ex. garde `if (!focused)` dans `onMouseEnter`).
+- **Lissage global GSAP** :
+  - Conserver `gsap.ticker.lagSmoothing(120, 16)` dans `apps/web/src/main.tsx` pour absorber les micro-stalls CPU sur PS4.

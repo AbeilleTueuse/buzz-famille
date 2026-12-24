@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "npm run build -w @buzz/shared && concurrently -n shared,server,web -c cyan,green,magenta \"npm run dev -w @buzz/shared\" \"npm run dev -w @buzz/server\" \"npm run dev -w @buzz/web\"",
     "build": "npm run build -w @buzz/shared && npm run build -w @buzz/server && npm run build -w @buzz/web",
+    "start": "npm run start -w @buzz/server",
     "typecheck": "npm run build -w @buzz/shared && npm run typecheck -w @buzz/shared && npm run typecheck -w @buzz/server && npm run typecheck -w @buzz/web",
     "lint": "eslint .",
     "format": "prettier --write .",

@@ -290,4 +290,82 @@ describe('GameEngine authoritative state machine', () => {
     expect(maya?.connected).toBe(true);
     expect(maya?.score).toBeGreaterThanOrEqual(500);
   });
+
+  it('runs a speed-buzzer (Rapid-O-Buzzer) round with answerOrder, speedRank, leader swaps, and Rick fahh reactions', () => {
+    vi.useFakeTimers();
+    try {
+      engine.enterLobby({ isTv: true });
+      const s1 = engine.joinPlayer('sock-1', { name: 'Alice', avatarId: 'char-1' });
+      const s2 = engine.joinPlayer('sock-2', { name: 'Bob', avatarId: 'char-2' });
+      const s3 = engine.joinPlayer('sock-3', { name: 'Chloé', avatarId: 'char-3' });
+
+      engine.updateConfig(
+        {
+          rounds: [{ roundTypeId: 'speed-buzzer', questionCount: 2, timeLimitSec: 12 }],
+          soloTestMode: false,
+          selectedCategories: [],
+        },
+        true,
+      );
+
+      engine.startGame(true);
+      engine.handleHostControl('skip', true); // THEME_SELECT
+      engine.handleHostControl('skip', true); // Q1 READING
+      engine.handleHostControl('skip', true); // Q1 ANSWERING
+
+      const q1Id = engine.getSnapshot(EMPTY_CLIENTS).currentQuestion?.id as string;
+      const q1Row = connection.db.select().from(questions).where(eq(questions.id, q1Id)).get();
+      const q1Correct = q1Row?.correctIndex ?? 0;
+      const q1Wrong = (q1Correct + 1) % 4;
+
+      // Bob buzzes first (wrong), Chloé second (correct @500ms), Alice third (correct @1500ms)
+      vi.advanceTimersByTime(300);
+      engine.submitAnswer('sock-2', q1Wrong);
+      vi.advanceTimersByTime(200);
+      engine.submitAnswer('sock-3', q1Correct);
+      vi.advanceTimersByTime(1000);
+      engine.submitAnswer('sock-1', q1Correct);
+
+      let snap = engine.getSnapshot(EMPTY_CLIENTS);
+      expect(snap.players.find((p) => p.playerId === s2.playerId)?.answerOrder).toBe(1);
+      expect(snap.players.find((p) => p.playerId === s3.playerId)?.answerOrder).toBe(2);
+      expect(snap.players.find((p) => p.playerId === s1.playerId)?.answerOrder).toBe(3);
+
+      engine.handleHostControl('skip', true); // Q1 REVEAL
+      snap = engine.getSnapshot(EMPTY_CLIENTS);
+      expect(snap.reveal?.isNewLeader).toBe(true);
+      expect(snap.reveal?.newLeaderId).toBe(s3.playerId);
+      expect(snap.reveal?.fastestCorrectPlayerId).toBe(s3.playerId);
+      expect(snap.reveal?.hostReaction.stinger).toBe('new_leader');
+
+      const chloeR1 = snap.reveal?.playerResults.find((r) => r.playerId === s3.playerId);
+      const aliceR1 = snap.reveal?.playerResults.find((r) => r.playerId === s1.playerId);
+      const bobR1 = snap.reveal?.playerResults.find((r) => r.playerId === s2.playerId);
+      expect(chloeR1?.speedRank).toBe(1);
+      expect(chloeR1?.pointsEarned).toBe(500);
+      expect(aliceR1?.speedRank).toBe(2);
+      expect(aliceR1?.pointsEarned).toBe(350);
+      expect(bobR1?.speedRank).toBeNull();
+      expect(bobR1?.pointsEarned).toBe(0);
+      expect(bobR1?.previousScore).toBe(0);
+
+      // Q2: everyone gets it wrong -> guaranteed Rick clash + "fahh" stinger
+      engine.handleHostControl('skip', true); // Q2 READING
+      engine.handleHostControl('skip', true); // Q2 ANSWERING
+      const q2Id = engine.getSnapshot(EMPTY_CLIENTS).currentQuestion?.id as string;
+      const q2Row = connection.db.select().from(questions).where(eq(questions.id, q2Id)).get();
+      const q2Wrong = ((q2Row?.correctIndex ?? 0) + 1) % 4;
+      engine.submitAnswer('sock-1', q2Wrong);
+      engine.submitAnswer('sock-2', q2Wrong);
+      engine.submitAnswer('sock-3', q2Wrong);
+
+      engine.handleHostControl('skip', true); // Q2 REVEAL
+      snap = engine.getSnapshot(EMPTY_CLIENTS);
+      expect(snap.reveal?.hostReaction.mood).toBe('clash');
+      expect(snap.reveal?.hostReaction.stinger).toBe('fahh');
+      expect(snap.reveal?.hostReaction.line).toMatch(/FAAAAHHHHH/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

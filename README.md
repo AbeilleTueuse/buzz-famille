@@ -10,7 +10,7 @@ Monorepo TypeScript strict : `@buzz/shared`, `@buzz/server` (Fastify + Socket.IO
 - **`ffmpeg` et `ffprobe`** dans le `PATH` (requis uniquement pour `tts:generate`)
 - Un réseau Wi-Fi local commun entre le PC (TV) et les téléphones
 
-### Installer et lancer
+### Installer et lancer (développement)
 ```powershell
 npm.cmd install
 npm.cmd run dev
@@ -18,13 +18,21 @@ npm.cmd run dev
 
 `dev` recompile `@buzz/shared` en watch, démarre le serveur API/Socket.IO (`:3001`) et le frontend Vite (`:5173`, `host: true`).
 
+### Lancer en mode déploiement local (un seul port)
+```powershell
+npm.cmd run build
+npm.cmd run start
+```
+
+`start` exécute `node dist/index.js --serve-web` : Fastify sert directement `apps/web/dist` (bundles compilés sous `/static/`) ainsi que l'API, Socket.IO et l'audio sur le port **`3001`** (`http://<IP_LAN>:3001/tv`, `/play`, `/admin`). Le QR Code pointe automatiquement vers le port `3001`.
+
 ### URLs utiles
-| Route | URL | Rôle |
-| --- | --- | --- |
-| TV | `http://localhost:5173/tv` | Écran plateau plein écran (`F11`) + QR Code LAN |
-| Manette | `http://<IP_LAN>:5173/play` | Buzzers smartphones (via QR Code affiché sur `/tv`) |
-| Admin | `http://localhost:5173/admin` | Santé serveur, contrôles hôte et stats famille |
-| Santé API | `http://127.0.0.1:3001/api/health` | Statut serveur, SQLite et manches enregistrées |
+| Route | URL (dev) | URL (déploiement) | Rôle |
+| --- | --- | --- | --- |
+| TV | `http://localhost:5173/tv` | `http://<IP_LAN>:3001/tv` | Écran plateau plein écran (`F11`) + QR Code LAN |
+| Manette | `http://<IP_LAN>:5173/play` | `http://<IP_LAN>:3001/play` | Buzzers smartphones (via QR Code affiché sur `/tv`) |
+| Admin | `http://localhost:5173/admin` | `http://<IP_LAN>:3001/admin` | Santé serveur, contrôles hôte et stats famille |
+| Santé API | `http://127.0.0.1:3001/api/health` | `http://127.0.0.1:3001/api/health` | Statut serveur, SQLite et manches enregistrées |
 
 > **Note PowerShell Windows** : si `npm` est bloqué par la politique d'exécution (`npm.ps1`), utilise `npm.cmd` comme dans les exemples ci-dessus, ou autorise les scripts locaux une fois :
 > ```powershell
@@ -40,10 +48,25 @@ npm.cmd run dev
 | `Entrée` | Valider (`OK`) / fermer le modal QR Code |
 | `Échap` | Retour / fermer le modal QR Code ou le panneau stats |
 | `Q` | Ouvrir / fermer manuellement le modal QR Code (dans `HOME_MENU` / `LOBBY`) |
+| `F` | Afficher / masquer le compteur FPS diagnostic (également activable via `?fps=1`) |
 
-Endpoints REST utiles : `/api/settings` (`GET` / `PATCH`), `/api/stats/champion` (`GET`), `/api/stats/leaderboard` (`GET`), `/api/players` (`GET` / `POST`), `/api/players/:id` (`PATCH` / `DELETE`), `/api/players/:id/stats` (`GET`).
+Endpoints REST utiles : `/api/assets-manifest` (`GET`), `/api/settings` (`GET` / `PATCH`), `/api/stats/champion` (`GET`), `/api/stats/leaderboard` (`GET`), `/api/players` (`GET` / `POST`), `/api/players/:id` (`PATCH` / `DELETE`), `/api/players/:id/stats` (`GET`).
 
-> **Sprites personnalisés (optionnel)** : dépose des PNG dans `assets/characters/<id>/<pose>.png` (`char-1` à `char-8` ; poses : `idle`, `thinking`, `happy`, `shocked`). Le client `/tv` les charge en priorité avec repli automatique sur les SVG.
+> **Manches disponibles** : `point-builder` (*Accumul' points*), `speed-buzzer` (*Rapid-O-Buzzer* — 500 / 350 / 250 / 175… pts selon la vitesse de bonne réponse), `classic` (*Classique*) et `final-countdown` (*Sprint Final* — tours élévatrices de survie : les points deviennent l'altitude de départ, la plus rapide gagne un boost, mauvaise réponse = chute, toucher le sol = éliminé). Préréglages du salon : `quick`, `rapid`, `sprint`, `classic`, `marathon` (enchaîne `point-builder`, `speed-buzzer` puis `final-countdown`), `solo`.
+
+> **Sprites & SFX personnalisés (optionnel)** :
+> - Joueurs : `assets/characters/<id>/<pose>.png` (`char-1` à `char-8` ; poses : `idle`, `thinking`, `happy`, `shocked`).
+> - Animateur Rick : `assets/host/rick/<mood>.png` (`idle`, `speaking`, `celebrate`, `impressed`, `sarcastic`, `clash`, `shocked`).
+> - Effets sonores : `assets/sfx/` (ex. `clash-fahh.mp3` pour le « *FAAAAHHHHH !* » des clashs de Rick — voir `assets/sfx/README.md`).
+> Le serveur expose le manifeste via `/api/assets-manifest` pour éviter toute requête 404 ; si un fichier est absent, le SVG / la synthèse Web Audio prend automatiquement le relais.
+
+### Déploiement kiosque sur PS4 Fat Linux
+Des scripts prêts à l'emploi sont fournis dans `scripts/ps4/` :
+```bash
+# Sur la PS4 Linux (une seule fois) :
+./scripts/ps4/install-ps4-kiosk.sh http://192.168.1.78:3001/tv
+```
+Le lanceur `~/start-buzz-tv.sh` désactive la veille X11, attend que `/api/health` réponde, masque le curseur (`unclutter` si installé), débloque l'autoplay audio et active l'accélération GPU Mesa (`--ignore-gpu-blocklist`, `--enable-gpu-rasterization`, `--enable-accelerated-2d-canvas`, `--use-angle=gl-egl`, `--force-device-scale-factor=1`). Active aussi `#ignore-gpu-blocklist`, `#enable-gpu-rasterization` et `#canvas-oop-rasterization` dans `chrome://flags`, puis vérifie `chrome://gpu`.
 
 ---
 
@@ -64,8 +87,9 @@ npm.cmd run build                     # Build complet (@buzz/shared, @buzz/serve
 npm.cmd run format                    # Formate le dépôt avec Prettier
 npm.cmd run format:check              # Vérifie le formatage Prettier sans modifier les fichiers
 npm.cmd run build -w @buzz/shared     # Recompile uniquement le contrat partagé
-npm.cmd run start -w @buzz/server     # Démarre le serveur compilé (dist/index.js)
-npm.cmd run preview -w @buzz/web      # Prévisualise le build Vite de production
+npm.cmd run start                     # Démarre le serveur compilé + frontend (dist/index.js --serve-web)
+npm.cmd run start -w @buzz/server     # Équivalent direct dans le workspace serveur
+npm.cmd run preview -w @buzz/web      # Prévisualise le build Vite (sans proxy LAN ni serveur backend)
 ```
 
 ### Simulateur de bots (`sim:bots`)
@@ -126,8 +150,10 @@ Copie `.env.example` vers `.env` (ne jamais commiter `.env`) :
 | --- | --- | --- |
 | `PORT` | `3001` | Port HTTP / Socket.IO du serveur |
 | `HOST` | `0.0.0.0` | Interface d'écoute (`0.0.0.0` requis pour le LAN) |
-| `WEB_PORT` | `5173` | Port du client Vite utilisé dans les URLs / QR Code |
+| `WEB_PORT` | `5173` | Port du client Vite en mode dev (ignoré au profit de `PORT` en mode `--serve-web`) |
 | `PUBLIC_WEB_URL` | *(vide)* | Surcharge optionnelle de l'URL publique du QR Code |
+| `SERVE_WEB` | *(auto)* | `true`/`false` pour forcer le service de `apps/web/dist` (activé par `--serve-web` ou `NODE_ENV=production`) |
+| `WEB_DIST_DIR` | `apps/web/dist` | Dossier du build frontend servi en mode déploiement |
 | `DATABASE_PATH` | `storage/buzz-famille.db` | Chemin de la base SQLite (`:memory:` pour les tests) |
 | `TTS_STORAGE_DIR` | `storage/tts` | Dossier des MP3 TTS servis sur `/audio/tts/` |
 | `LOG_LEVEL` | `info` | Niveau de logs Fastify (`silent` désactive les logs) |

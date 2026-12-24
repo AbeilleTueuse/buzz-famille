@@ -1,5 +1,6 @@
 import type { AppSettings } from '@buzz/shared';
 import { Howl, Howler } from 'howler';
+import { listAssets, loadAssetsManifest } from './assetsManifest';
 
 const MUTE_STORAGE_KEY = 'buzz_famille_muted';
 
@@ -10,7 +11,34 @@ export interface PlayTtsCallbacks {
   onAutoplayBlocked?: () => void;
 }
 
-export type BgMusicMode = 'off' | 'menu' | 'game';
+export type BgMusicMode = 'off' | 'menu' | 'game' | 'final';
+
+export type SfxKey =
+  | 'buzz'
+  | 'correct'
+  | 'wrong'
+  | 'whoosh'
+  | 'new_leader'
+  | 'speed_king'
+  | 'sweep'
+  | 'clash_fahh'
+  | 'tower_boost'
+  | 'tower_drop'
+  | 'tower_eliminated';
+
+const SFX_MATCHERS: Record<SfxKey, RegExp> = {
+  buzz: /^buzz(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  correct: /^correct(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  wrong: /^wrong(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  whoosh: /^(?:whoosh|rank[-_]?whoosh)(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  new_leader: /^new[-_]?leader(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  speed_king: /^speed[-_]?king(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  sweep: /^sweep(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  clash_fahh: /^clash[-_]?fahh(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  tower_boost: /^tower[-_]?boost(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  tower_drop: /^tower[-_]?drop(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  tower_eliminated: /^tower[-_]?eliminated(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+};
 
 /** Compensation de niveau : les MP3 TTS sont normalisés à -16 LUFS, les oscillateurs WebAudio sont plus bas. */
 const SFX_GAIN_BOOST = 2.1;
@@ -20,7 +48,9 @@ class AudioEngine {
   private currentTts: Howl | null = null;
   private ttsPaused = false;
   private preloadedCache = new Map<string, Howl>();
-  private audioContext: AudioContext | null = null;
+  private fallbackAudioContext: AudioContext | null = null;
+  private sfxBuffers = new Map<SfxKey, AudioBuffer[]>();
+  private sfxLoadStarted = false;
   private bgMasterGain: GainNode | null = null;
   private bgMode: BgMusicMode = 'off';
   private bgStep = 0;
@@ -33,6 +63,7 @@ class AudioEngine {
   private muted: boolean;
   private unlocked = false;
   private listeners = new Set<() => void>();
+  private stingerDuckTimer: number | null = null;
 
   constructor() {
     this.muted = this.readInitialMuted();
@@ -82,12 +113,13 @@ class AudioEngine {
       if (ctx && ctx.state === 'suspended') {
         void ctx.resume().catch(() => {});
       }
-      if (Howler.ctx && Howler.ctx.state === 'suspended') {
+      if (Howler.ctx && Howler.ctx !== ctx && Howler.ctx.state === 'suspended') {
         void Howler.ctx.resume().catch(() => {});
       }
       this.unlocked = true;
       this.syncBackgroundGain(true);
       this.ensureBackgroundLoop();
+      void this.preloadSfxBuffers();
       this.notifyListeners();
     } catch {
       // ignore unlock errors
@@ -101,9 +133,16 @@ class AudioEngine {
     }
   }
 
+  /**
+   * Unifie le contexte audio avec Howler.ctx afin d'éviter un double AudioContext
+   * sur PS4 Linux (ALSA / PulseAudio), garantissant moins de latence et zéro glitch.
+   */
   private getOrCreateAudioContext(): AudioContext | null {
     if (typeof window === 'undefined') {
       return null;
+    }
+    if (Howler.ctx) {
+      return Howler.ctx;
     }
     const Ctor =
       window.AudioContext ||
@@ -111,14 +150,105 @@ class AudioEngine {
     if (!Ctor) {
       return null;
     }
-    if (!this.audioContext) {
+    if (!this.fallbackAudioContext) {
       try {
-        this.audioContext = new Ctor();
+        this.fallbackAudioContext = new Ctor();
+        Howler.ctx = this.fallbackAudioContext;
       } catch {
         return null;
       }
     }
-    return this.audioContext;
+    return this.fallbackAudioContext;
+  }
+
+  async preloadSfxBuffers(): Promise<void> {
+    if (this.sfxLoadStarted || typeof window === 'undefined') {
+      return;
+    }
+    this.sfxLoadStarted = true;
+    try {
+      await loadAssetsManifest();
+      const sfxFiles = listAssets('sfx');
+      if (sfxFiles.length === 0) {
+        return;
+      }
+      const ctx = this.getOrCreateAudioContext();
+      if (!ctx) {
+        return;
+      }
+      await Promise.all(
+        (Object.entries(SFX_MATCHERS) as Array<[SfxKey, RegExp]>).map(async ([key, regex]) => {
+          const matches = sfxFiles.filter((file) => regex.test(file));
+          if (matches.length === 0) {
+            return;
+          }
+          const decoded: AudioBuffer[] = [];
+          for (const filename of matches) {
+            try {
+              const res = await fetch(`/assets/sfx/${encodeURIComponent(filename)}`);
+              if (!res.ok) {
+                continue;
+              }
+              const arr = await res.arrayBuffer();
+              const buf = await ctx.decodeAudioData(arr);
+              decoded.push(buf);
+            } catch {
+              // ignore individual broken sfx file
+            }
+          }
+          if (decoded.length > 0) {
+            this.sfxBuffers.set(key, decoded);
+          }
+        }),
+      );
+    } catch {
+      // fallback synth remains available
+    }
+  }
+
+  private playSfxBuffer(key: SfxKey, gainLevel = 0.85, playbackRate = 1): boolean {
+    if (this.muted) {
+      return false;
+    }
+    const buffers = this.sfxBuffers.get(key);
+    if (!buffers || buffers.length === 0) {
+      return false;
+    }
+    const ctx = this.getActiveAudioContext();
+    if (!ctx) {
+      return false;
+    }
+    const chosen = buffers[Math.floor(Math.random() * buffers.length)];
+    if (!chosen) {
+      return false;
+    }
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = chosen;
+      src.playbackRate.value = playbackRate;
+      const gain = ctx.createGain();
+      gain.gain.value = Math.min(1, Math.max(0.01, gainLevel * this.sfxVolume));
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private temporaryDuck(durationMs: number): void {
+    if (this.stingerDuckTimer !== null) {
+      window.clearTimeout(this.stingerDuckTimer);
+      this.stingerDuckTimer = null;
+    }
+    this.duckBackground(true);
+    this.stingerDuckTimer = window.setTimeout(() => {
+      this.stingerDuckTimer = null;
+      if (!this.currentTts) {
+        this.duckBackground(false);
+      }
+    }, durationMs);
   }
 
   private getActiveAudioContext(): AudioContext | null {
@@ -250,10 +380,11 @@ class AudioEngine {
   }
 
   private syncBackgroundGain(immediate: boolean): void {
-    if (!this.audioContext || !this.bgMasterGain) {
+    const ctx = this.getOrCreateAudioContext();
+    if (!ctx || !this.bgMasterGain || this.bgMasterGain.context !== ctx) {
       return;
     }
-    const now = this.audioContext.currentTime;
+    const now = ctx.currentTime;
     const target = this.computeTargetBgGain();
     try {
       this.bgMasterGain.gain.cancelScheduledValues(now);
@@ -277,7 +408,7 @@ class AudioEngine {
     if (this.bgTimerId !== null) {
       return;
     }
-    const stepMs = this.bgMode === 'game' ? 260 : 285;
+    const stepMs = this.bgMode === 'final' ? 205 : this.bgMode === 'game' ? 260 : 285;
     this.playBackgroundStep();
     this.bgTimerId = window.setInterval(() => {
       this.playBackgroundStep();
@@ -343,6 +474,20 @@ class AudioEngine {
 
     const root = bassRoots[bar] ?? 130.81;
     const triad = chordTriads[bar] ?? chordTriads[0];
+
+    // Mode Sprint Final : basse mineure tendue et tempo rapide façon finale Buzz!
+    if (this.bgMode === 'final') {
+      const finalRoots = [110.0, 87.31, 98.0, 82.41]; // A2, F2, G2, E2
+      const finalRoot = finalRoots[bar] ?? 110.0;
+      if (beatInBar % 2 === 0) {
+        const pulse = beatInBar === 4 ? finalRoot * 1.5 : finalRoot;
+        this.playBgVoice(ctx, master, pulse, 0.17, 'sawtooth', 0.24, 520);
+      }
+      if (beatInBar === 0 || beatInBar === 3 || beatInBar === 6) {
+        this.playBgVoice(ctx, master, finalRoot * 4, 0.12, 'triangle', 0.11, 1600);
+      }
+      return;
+    }
 
     // Basse ronde sur les temps forts + rebond léger
     if (beatInBar === 0 || beatInBar === 3 || beatInBar === 6) {
@@ -531,6 +676,165 @@ class AudioEngine {
     this.playTone(880, 0.045, 'square', 0.045);
   }
 
+  playBuzzerLock(order = 1): void {
+    const pitchScale = 1 + Math.min(order - 1, 7) * 0.06;
+    if (this.playSfxBuffer('buzz', 0.75, pitchScale)) {
+      return;
+    }
+    this.playTone(440 * pitchScale, 0.07, 'triangle', 0.13, 0, 720 * pitchScale);
+    this.playTone(660 * pitchScale, 0.09, 'sine', 0.1, 0.04, 880 * pitchScale);
+  }
+
+  playScoreTick(): void {
+    for (let i = 0; i < 6; i += 1) {
+      this.playTone(520 + i * 75, 0.04, 'triangle', 0.075, i * 0.065);
+    }
+  }
+
+  playRankWhoosh(): void {
+    if (this.playSfxBuffer('whoosh', 0.8)) {
+      return;
+    }
+    const ctx = this.getActiveAudioContext();
+    if (!ctx) {
+      return;
+    }
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.18);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.36);
+
+      filter.type = 'bandpass';
+      filter.Q.value = 3;
+      filter.frequency.setValueAtTime(300, now);
+      filter.frequency.exponentialRampToValueAtTime(1800, now + 0.18);
+      filter.frequency.exponentialRampToValueAtTime(420, now + 0.36);
+
+      const peak = Math.min(0.45, 0.16 * SFX_GAIN_BOOST * this.sfxVolume);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(peak, now + 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.4);
+    } catch {
+      // ignore
+    }
+  }
+
+  playNewLeader(): void {
+    this.temporaryDuck(900);
+    if (this.playSfxBuffer('new_leader', 0.9)) {
+      return;
+    }
+    this.playTone(523.25, 0.11, 'triangle', 0.15, 0);
+    this.playTone(659.25, 0.11, 'triangle', 0.15, 0.09);
+    this.playTone(783.99, 0.14, 'triangle', 0.16, 0.18);
+    this.playTone(1046.5, 0.38, 'triangle', 0.19, 0.28);
+  }
+
+  playSpeedKing(): void {
+    if (this.playSfxBuffer('speed_king', 0.85)) {
+      return;
+    }
+    this.playTone(659.25, 0.07, 'sine', 0.14, 0, 987.77);
+    this.playTone(987.77, 0.08, 'triangle', 0.14, 0.06, 1318.5);
+    this.playTone(1318.5, 0.2, 'triangle', 0.15, 0.12);
+  }
+
+  playSweep(): void {
+    if (this.playSfxBuffer('sweep', 0.85)) {
+      return;
+    }
+    this.playTone(523.25, 0.22, 'triangle', 0.13, 0);
+    this.playTone(659.25, 0.22, 'triangle', 0.13, 0.06);
+    this.playTone(783.99, 0.26, 'triangle', 0.14, 0.12);
+    this.playTone(1046.5, 0.34, 'sine', 0.15, 0.18);
+  }
+
+  /**
+   * Stinger comique "FAAAAHHHHH !" lors des gros clashs de Rick :
+   * lit `assets/sfx/clash-fahh*.mp3` si présent, sinon synthétise un double formant
+   * descendant glissant façon mème Insta.
+   */
+  playClashFahh(): void {
+    this.temporaryDuck(1300);
+    if (this.playSfxBuffer('clash_fahh', 0.95)) {
+      return;
+    }
+    const ctx = this.getActiveAudioContext();
+    if (!ctx) {
+      return;
+    }
+    try {
+      const now = ctx.currentTime;
+      const duration = 0.92;
+      const osc = ctx.createOscillator();
+      const sub = ctx.createOscillator();
+      const f1 = ctx.createBiquadFilter();
+      const f2 = ctx.createBiquadFilter();
+      const master = ctx.createGain();
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(245, now + 0.18);
+      osc.frequency.exponentialRampToValueAtTime(118, now + duration);
+
+      sub.type = 'triangle';
+      sub.frequency.setValueAtTime(170, now);
+      sub.frequency.exponentialRampToValueAtTime(62, now + duration);
+
+      lfo.type = 'sine';
+      lfo.frequency.value = 6.5;
+      lfoGain.gain.value = 4.5;
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+
+      // Formant "A" -> "AH" descendant
+      f1.type = 'bandpass';
+      f1.Q.value = 3.2;
+      f1.frequency.setValueAtTime(920, now);
+      f1.frequency.exponentialRampToValueAtTime(520, now + duration);
+
+      f2.type = 'bandpass';
+      f2.Q.value = 4.5;
+      f2.frequency.setValueAtTime(1650, now);
+      f2.frequency.exponentialRampToValueAtTime(980, now + duration);
+
+      const peak = Math.min(0.6, 0.24 * SFX_GAIN_BOOST * this.sfxVolume);
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.exponentialRampToValueAtTime(peak, now + 0.045);
+      master.gain.setValueAtTime(peak * 0.85, now + 0.35);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc.connect(f1);
+      osc.connect(f2);
+      sub.connect(master);
+      f1.connect(master);
+      f2.connect(master);
+      master.connect(ctx.destination);
+
+      osc.start(now);
+      sub.start(now);
+      lfo.start(now);
+      osc.stop(now + duration + 0.05);
+      sub.stop(now + duration + 0.05);
+      lfo.stop(now + duration + 0.05);
+    } catch {
+      // ignore
+    }
+  }
+
   playRoundIntro(): void {
     this.playTone(392, 0.14, 'triangle', 0.12, 0);
     this.playTone(523.25, 0.14, 'triangle', 0.12, 0.11);
@@ -538,12 +842,18 @@ class AudioEngine {
   }
 
   playCorrect(): void {
+    if (this.playSfxBuffer('correct', 0.85)) {
+      return;
+    }
     this.playTone(523.25, 0.12, 'triangle', 0.14, 0);
     this.playTone(659.25, 0.12, 'triangle', 0.14, 0.09);
     this.playTone(783.99, 0.24, 'triangle', 0.16, 0.18);
   }
 
   playWrong(): void {
+    if (this.playSfxBuffer('wrong', 0.85)) {
+      return;
+    }
     this.playTone(230, 0.18, 'sawtooth', 0.09, 0, 175);
     this.playTone(170, 0.28, 'sawtooth', 0.09, 0.16, 120);
   }
@@ -554,6 +864,41 @@ class AudioEngine {
     this.playTone(523.25, 0.1, 'triangle', 0.14, 0.25);
     this.playTone(659.25, 0.22, 'triangle', 0.16, 0.36);
     this.playTone(783.99, 0.45, 'triangle', 0.18, 0.54);
+  }
+
+  playFinalCountdownIntro(): void {
+    this.temporaryDuck(1200);
+    const notes = [220, 261.63, 329.63, 440, 523.25, 659.25];
+    notes.forEach((freq, idx) => {
+      this.playTone(freq, 0.16, 'sawtooth', 0.08, idx * 0.09, freq * 1.04);
+    });
+    this.playTone(880, 0.45, 'triangle', 0.16, 0.56);
+  }
+
+  playTowerBoost(): void {
+    if (this.playSfxBuffer('tower_boost', 0.85)) {
+      return;
+    }
+    this.playTone(320, 0.28, 'triangle', 0.16, 0, 960);
+    this.playTone(520, 0.32, 'sine', 0.13, 0.06, 1280);
+  }
+
+  playTowerDrop(): void {
+    if (this.playSfxBuffer('tower_drop', 0.85)) {
+      return;
+    }
+    this.playTone(280, 0.32, 'sawtooth', 0.11, 0, 105);
+    this.playTone(180, 0.28, 'triangle', 0.12, 0.08, 78);
+  }
+
+  playTowerEliminated(): void {
+    this.temporaryDuck(1100);
+    if (this.playSfxBuffer('tower_eliminated', 0.95)) {
+      return;
+    }
+    this.playTone(190, 0.52, 'sawtooth', 0.16, 0, 52);
+    this.playTone(142, 0.6, 'square', 0.1, 0.04, 44);
+    this.playTone(95, 0.55, 'triangle', 0.18, 0.12, 38);
   }
 }
 

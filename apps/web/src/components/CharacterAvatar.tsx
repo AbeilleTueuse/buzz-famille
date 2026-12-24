@@ -1,6 +1,11 @@
 import { DEFAULT_CHARACTERS, type CharacterPose, type EffectOverlay } from '@buzz/shared';
-import gsap from 'gsap';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
+import {
+  hasAsset,
+  isManifestLoaded,
+  loadAssetsManifest,
+  subscribeAssetsManifest,
+} from '../lib/assetsManifest';
 
 interface CharacterAvatarProps {
   avatarId: string;
@@ -108,7 +113,9 @@ function renderCartoonSvg(avatarId: string, pose: CharacterPose) {
   const body = bodyColors[avatarId] ?? '#00C2FF';
 
   return (
-    <svg viewBox="0 0 100 100" className="h-full w-full drop-shadow-md" aria-hidden="true">
+    <svg viewBox="0 0 100 100" className="h-full w-full" aria-hidden="true">
+      {/* Ombre de contact pré-rendue (remplace drop-shadow CSS coûteux sur PS4 Linux) */}
+      <ellipse cx="50" cy="94" rx="30" ry="5" fill="#070C1E" fillOpacity="0.45" />
       {/* Shoulders / outfit */}
       <path
         d="M18 96 C20 75 80 75 82 96 Z"
@@ -281,7 +288,7 @@ function renderCartoonSvg(avatarId: string, pose: CharacterPose) {
   );
 }
 
-export function CharacterAvatar({
+function CharacterAvatarInner({
   avatarId,
   pose = 'idle',
   effects = [],
@@ -289,74 +296,40 @@ export function CharacterAvatar({
   className = '',
   animated = true,
 }: CharacterAvatarProps) {
-  const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const [customImgLoaded, setCustomImgLoaded] = useState(false);
-  const [customImgFailed, setCustomImgFailed] = useState(false);
+  const [manifestVersion, setManifestVersion] = useState(() => (isManifestLoaded() ? 1 : 0));
+  const [imgFailed, setImgFailed] = useState(false);
 
   const descriptor = DEFAULT_CHARACTERS.find((c) => c.id === avatarId) ?? DEFAULT_CHARACTERS[0];
+  const relativeAsset = `${avatarId}/${pose}.png`;
   const customSrc = `/assets/characters/${encodeURIComponent(avatarId)}/${encodeURIComponent(pose)}.png`;
 
   useEffect(() => {
-    setCustomImgLoaded(false);
-    setCustomImgFailed(false);
-  }, [customSrc]);
-
-  useEffect(() => {
-    if (!animated || !wrapperRef.current) {
+    if (isManifestLoaded()) {
       return;
     }
+    const unsub = subscribeAssetsManifest(() => {
+      setManifestVersion((v) => v + 1);
+    });
+    void loadAssetsManifest();
+    return unsub;
+  }, []);
 
-    const ctx = gsap.context(() => {
-      if (pose === 'idle') {
-        gsap.to(wrapperRef.current, {
-          y: -3,
-          scaleY: 1.02,
-          duration: 1.5,
-          repeat: -1,
-          yoyo: true,
-          ease: 'sine.inOut',
-        });
-      } else if (pose === 'thinking') {
-        gsap.to(wrapperRef.current, {
-          rotation: 4,
-          y: -2,
-          duration: 0.9,
-          repeat: -1,
-          yoyo: true,
-          ease: 'sine.inOut',
-        });
-      } else if (pose === 'happy') {
-        gsap.to(wrapperRef.current, {
-          y: -12,
-          scale: 1.08,
-          duration: 0.28,
-          repeat: -1,
-          yoyo: true,
-          ease: 'power2.out',
-        });
-      } else if (pose === 'shocked') {
-        gsap.fromTo(
-          wrapperRef.current,
-          { x: -5, rotation: -3 },
-          {
-            x: 5,
-            rotation: 3,
-            duration: 0.08,
-            repeat: 10,
-            yoyo: true,
-            ease: 'power1.inOut',
-            onComplete: () => {
-              if (wrapperRef.current) {
-                gsap.set(wrapperRef.current, { x: 0, rotation: 0 });
-              }
-            },
-          },
-        );
-      }
-    }, wrapperRef);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [relativeAsset]);
 
-    return () => ctx.revert();
-  }, [pose, animated]);
+  // Charge le PNG custom UNIQUEMENT s'il existe dans le manifeste (zéro erreur 404)
+  const useCustomImg = manifestVersion >= 0 && hasAsset('characters', relativeAsset) && !imgFailed;
+
+  const animClass = !animated
+    ? ''
+    : pose === 'happy'
+      ? 'avatar-anim-happy'
+      : pose === 'shocked'
+        ? 'avatar-anim-shocked'
+        : pose === 'thinking'
+          ? 'avatar-anim-thinking'
+          : 'avatar-anim-idle';
 
   return (
     <div
@@ -364,27 +337,24 @@ export function CharacterAvatar({
       style={{ width: size, height: size }}
       title={descriptor?.name}
     >
-      <div ref={wrapperRef} className="relative h-full w-full">
-        {/* SVG par défaut (masqué seulement si un PNG custom existe et charge) */}
-        <div className={customImgLoaded ? 'hidden' : 'h-full w-full'}>
-          {renderCartoonSvg(avatarId, pose)}
-        </div>
-
-        {/* PNG personnalisé prioritaire depuis /assets/characters/<id>/<pose>.png */}
-        {!customImgFailed && (
+      <div className={`relative h-full w-full ${animClass}`}>
+        {useCustomImg ? (
           <img
             src={customSrc}
             alt={descriptor?.name ?? avatarId}
-            onLoad={() => setCustomImgLoaded(true)}
-            onError={() => setCustomImgFailed(true)}
-            className={`h-full w-full object-contain ${customImgLoaded ? 'block' : 'hidden'}`}
+            loading="eager"
+            decoding="async"
+            onError={() => setImgFailed(true)}
+            className="h-full w-full object-contain"
           />
+        ) : (
+          <div className="h-full w-full">{renderCartoonSvg(avatarId, pose)}</div>
         )}
 
-        {/* Calques d'effets universels */}
+        {/* Calques d'effets universels (zéro drop-shadow CSS) */}
         {effects.includes('crown') && (
           <span
-            className="absolute -top-4 left-1/2 -translate-x-1/2 text-2xl drop-shadow"
+            className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 text-2xl leading-none"
             aria-label="Leader"
           >
             👑
@@ -392,7 +362,7 @@ export function CharacterAvatar({
         )}
         {effects.includes('pie_splat') && (
           <span
-            className="pointer-events-none absolute inset-0 flex items-center justify-center text-4xl drop-shadow"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center text-4xl"
             aria-label="Tarte"
           >
             🥧
@@ -410,3 +380,5 @@ export function CharacterAvatar({
     </div>
   );
 }
+
+export const CharacterAvatar = memo(CharacterAvatarInner);

@@ -8,6 +8,8 @@ import {
   GAME_PHASES,
   GAME_PRESET_IDS,
   HOST_ACTIONS,
+  HOST_MOODS,
+  HOST_STINGERS,
   HOME_MENU_ITEMS,
   LOBBY_MENU_ITEMS,
   LOBBY_STEPS,
@@ -203,6 +205,7 @@ export const RoundDefinitionSchema = z.object({
   defaultTimeLimitSec: z.number().int().min(3).max(120),
   hasActionPhase: z.boolean(),
   supportsWager: z.boolean(),
+  skipThemeSelection: z.boolean().optional(),
 });
 export type RoundDefinition = z.infer<typeof RoundDefinitionSchema>;
 
@@ -220,6 +223,70 @@ export const GameConfigSchema = z.object({
 });
 export type GameConfig = z.infer<typeof GameConfigSchema>;
 
+export const HostMoodSchema = z.enum(HOST_MOODS);
+export type HostMood = z.infer<typeof HostMoodSchema>;
+
+export const HostStingerSchema = z.enum(HOST_STINGERS);
+export type HostStinger = z.infer<typeof HostStingerSchema>;
+
+export const HostReactionSchema = z.object({
+  mood: HostMoodSchema,
+  line: z.string().min(1),
+  stinger: HostStingerSchema,
+  targetPlayerId: z.string().min(1).nullable().default(null),
+});
+export type HostReaction = z.infer<typeof HostReactionSchema>;
+
+export const AssetsManifestSchema = z.object({
+  characters: z.array(z.string()),
+  host: z.array(z.string()),
+  sfx: z.array(z.string()),
+});
+export type AssetsManifest = z.infer<typeof AssetsManifestSchema>;
+
+export const FinalCountdownTowerStatusSchema = z.enum(['alive', 'frozen', 'eliminated']);
+export type FinalCountdownTowerStatus = z.infer<typeof FinalCountdownTowerStatusSchema>;
+
+export const FinalCountdownTowerOutcomeSchema = z.enum([
+  'none',
+  'boost',
+  'saved',
+  'drop',
+  'eliminated',
+]);
+export type FinalCountdownTowerOutcome = z.infer<typeof FinalCountdownTowerOutcomeSchema>;
+
+export const FinalCountdownTowerStateSchema = z.object({
+  playerId: z.string().min(1),
+  altitudeMs: z.number().min(0),
+  previousAltitudeMs: z.number().min(0),
+  maxAltitudeMs: z.number().positive(),
+  status: FinalCountdownTowerStatusSchema,
+  eliminatedOrder: z.number().int().min(1).nullable(),
+  lastDeltaMs: z.number(),
+  lastOutcome: FinalCountdownTowerOutcomeSchema,
+});
+export type FinalCountdownTowerState = z.infer<typeof FinalCountdownTowerStateSchema>;
+
+export const FinalCountdownRoundStateSchema = z.object({
+  kind: z.literal('final-countdown'),
+  maxAltitudeMs: z.number().positive(),
+  drainRate: z.number().positive(),
+  isDraining: z.boolean(),
+  drainStartedAtMs: z.number().int().positive().nullable(),
+  aliveCount: z.number().int().min(0),
+  totalPlayers: z.number().int().min(0),
+  winnerPlayerId: z.string().min(1).nullable(),
+  recentlyEliminatedIds: z.array(z.string().min(1)),
+  towers: z.array(FinalCountdownTowerStateSchema),
+});
+export type FinalCountdownRoundState = z.infer<typeof FinalCountdownRoundStateSchema>;
+
+export const RoundPublicStateSchema = z.discriminatedUnion('kind', [
+  FinalCountdownRoundStateSchema,
+]);
+export type RoundPublicState = z.infer<typeof RoundPublicStateSchema>;
+
 export const PlayerAnswerSummarySchema = z.object({
   playerId: z.string().min(1),
   choiceIndex: z.number().int().min(0).max(3).nullable(),
@@ -228,6 +295,13 @@ export const PlayerAnswerSummarySchema = z.object({
   pointsEarned: z.number().int(),
   streakBonus: z.number().int().min(0),
   newStreak: z.number().int().min(0),
+  previousScore: z.number().int(),
+  score: z.number().int(),
+  previousRank: z.number().int().min(1),
+  rank: z.number().int().min(1),
+  rankDelta: z.number().int(),
+  speedRank: z.number().int().min(1).nullable(),
+  towerDeltaMs: z.number().nullable().optional(),
 });
 export type PlayerAnswerSummary = z.infer<typeof PlayerAnswerSummarySchema>;
 
@@ -241,6 +315,11 @@ export const QuestionRevealSchema = z.object({
     z.number().int().min(0),
   ]),
   playerResults: z.array(PlayerAnswerSummarySchema),
+  isNewLeader: z.boolean(),
+  newLeaderId: z.string().min(1).nullable(),
+  questionWinnerId: z.string().min(1).nullable(),
+  fastestCorrectPlayerId: z.string().min(1).nullable(),
+  hostReaction: HostReactionSchema,
 });
 export type QuestionReveal = z.infer<typeof QuestionRevealSchema>;
 
@@ -262,16 +341,19 @@ export const PlayerInGameSchema = z.object({
   seatIndex: z.number().int().min(0).max(MAX_PLAYERS - 1),
   podiumColor: z.string().min(1),
   score: z.number().int(),
+  previousScore: z.number().int(),
   connected: z.boolean(),
   isHost: z.boolean(),
   streak: z.number().int().min(0),
   maxStreak: z.number().int().min(0),
   hasAnswered: z.boolean(),
+  answerOrder: z.number().int().min(1).nullable(),
   lastPointsDelta: z.number().int(),
   correctCount: z.number().int().min(0),
   totalAnswered: z.number().int().min(0),
   avgResponseTimeMs: z.number().int().min(0),
   rank: z.number().int().min(1),
+  previousRank: z.number().int().min(1),
   pose: CharacterPoseSchema,
   activeEffects: z.array(EffectOverlaySchema),
 });
@@ -309,6 +391,7 @@ export const GameStateSnapshotSchema = z.object({
   roundIndex: z.number().int().min(0),
   totalRounds: z.number().int().min(0),
   currentRound: RoundDefinitionSchema.nullable(),
+  roundState: RoundPublicStateSchema.nullable().default(null),
   themeSelection: ThemeSelectionSchema.nullable(),
   currentRoundTheme: z.string().min(1).nullable(),
   questionIndex: z.number().int().min(0),
