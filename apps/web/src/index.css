@@ -97,6 +97,41 @@ body {
   transform-origin: bottom;
 }
 
+@keyframes tv-stress-blob-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  33% {
+    transform: translate3d(42px, -30px, 0) scale(1.18) rotate(12deg);
+  }
+  66% {
+    transform: translate3d(-36px, 28px, 0) scale(0.9) rotate(-10deg);
+  }
+}
+
+@keyframes tv-stress-glass-spin {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -22px, 0) rotate(180deg) scale(1.12);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(360deg) scale(1);
+  }
+}
+
+.tv-stress-blob {
+  animation: tv-stress-blob-float 11s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tv-stress-glass {
+  animation: tv-stress-glass-spin 10s linear infinite;
+  will-change: transform;
+}
+
 html.play-viewport-locked,
 body.play-viewport-locked {
   height: 100dvh;

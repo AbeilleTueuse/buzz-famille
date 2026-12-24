@@ -11,6 +11,7 @@ import {
 import { useEffect, useState } from 'react';
 import { CharacterAvatar } from './CharacterAvatar';
 import { FamilyStatsPanel } from './FamilyStatsPanel';
+import { TvStressTestLayer } from './TvStressTestLayer';
 
 interface ConsoleHomeViewProps {
   snapshot: GameStateSnapshot;
@@ -80,7 +81,9 @@ export function ConsoleHomeView({
 
   if (menuState.activeView === 'HOME') {
     return (
-      <div className="tv-phase-card grid w-full max-w-[92rem] items-center gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+      <>
+        <TvStressTestLayer />
+        <div className="tv-phase-card relative z-10 grid w-full max-w-[92rem] items-center gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         {/* Menu principal 5 entrées */}
         <div className="space-y-4">
           {HOME_ITEMS_META.map((item, idx) => {
@@ -150,7 +153,8 @@ export function ConsoleHomeView({
             </>
           )}
         </div>
-      </div>
+        </div>
+      </>
     );
   }
 
