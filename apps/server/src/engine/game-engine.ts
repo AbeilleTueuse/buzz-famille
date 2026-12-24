@@ -378,6 +378,10 @@ export class GameEngine {
     return null;
   }
 
+  isHostDeviceId(deviceId?: string | null): boolean {
+    return Boolean(deviceId && this.hostControllerId && this.hostControllerId === deviceId);
+  }
+
   isSocketHost(socketId: string, deviceId?: string, playerId?: string): boolean {
     if (this.hostControllerId !== null) {
       const devId = deviceId ?? this.socketToDeviceId.get(socketId);

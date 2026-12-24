@@ -2,6 +2,7 @@ import {
   GAME_PRESETS,
   formatFrenchTypography,
   type GamePresetDescriptor,
+  type GameStateSnapshot,
   type NetworkInfo,
 } from '@buzz/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,6 +11,7 @@ import { CharacterAvatar } from '../components/CharacterAvatar';
 import { ConsoleHomeView } from '../components/ConsoleHomeView';
 import { QrPairingModal } from '../components/QrPairingModal';
 import { RickHost } from '../components/RickHost';
+import { TvCurtains, type CurtainState } from '../components/TvCurtains';
 import { TvFxCanvas } from '../components/TvFxCanvas';
 import { loadAssetsManifest } from '../lib/assetsManifest';
 import { audioEngine } from '../lib/audio';
@@ -32,6 +34,32 @@ const PRESET_ACCENTS = [
   { bg: 'bg-buzz-violet text-white', border: 'border-l-buzz-violet' },
   { bg: 'bg-slate-200 text-buzz-navy', border: 'border-l-slate-200' },
 ] as const;
+
+const CURTAIN_CLOSE_MS = 260;
+const CURTAIN_OPEN_MS = 320;
+const CURTAIN_SWAP_DELAY_MS = 275;
+const CURTAIN_REOPEN_SETTLE_MS = 45;
+
+function getMenuCurtainKey(snap: GameStateSnapshot | null): string | null {
+  if (!snap) {
+    return null;
+  }
+  if (snap.phase === 'HOME_MENU') {
+    return snap.menuState.qrModalOpen ? 'HOME_QR' : `HOME_${snap.menuState.activeView}`;
+  }
+  if (snap.phase === 'LOBBY') {
+    return snap.menuState.qrModalOpen ? 'LOBBY_QR' : 'LOBBY';
+  }
+  return null;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
 
 function FpsDiagnosticBadge() {
   const spanRef = useRef<HTMLSpanElement | null>(null);
@@ -103,6 +131,94 @@ export function TvPage() {
 
   const snapshot = connection.gameState;
   const phase = snapshot?.phase ?? 'HOME_MENU';
+
+  // Machine à états des rideaux rouges (transition GPU pure translate3d uniquement sur menus/QR)
+  const latestSnapshotRef = useRef<GameStateSnapshot | null>(snapshot);
+  latestSnapshotRef.current = snapshot;
+  const [displayedSnapshot, setDisplayedSnapshot] = useState<GameStateSnapshot | null>(snapshot);
+  const [curtainState, setCurtainState] = useState<CurtainState>(() =>
+    getMenuCurtainKey(snapshot) ? 'framing' : 'hidden',
+  );
+  const [curtainDurationMs, setCurtainDurationMs] = useState<number>(CURTAIN_OPEN_MS);
+  const lastCurtainKeyRef = useRef<string | null>(getMenuCurtainKey(snapshot));
+  const curtainSwapTimerRef = useRef<number | null>(null);
+  const curtainOpenTimerRef = useRef<number | null>(null);
+
+  const clearCurtainTimers = (): void => {
+    if (curtainSwapTimerRef.current !== null) {
+      window.clearTimeout(curtainSwapTimerRef.current);
+      curtainSwapTimerRef.current = null;
+    }
+    if (curtainOpenTimerRef.current !== null) {
+      window.clearTimeout(curtainOpenTimerRef.current);
+      curtainOpenTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      clearCurtainTimers();
+    };
+  }, []);
+
+  useEffect(() => {
+    const prevKey = lastCurtainKeyRef.current;
+    const nextKey = getMenuCurtainKey(snapshot);
+    lastCurtainKeyRef.current = nextKey;
+
+    // Entrée en partie active (ex. ROUND_INTRO) : annule toute transition et ouvre instantanément
+    if (nextKey === null) {
+      clearCurtainTimers();
+      setDisplayedSnapshot(snapshot);
+      if (snapshot !== null) {
+        setCurtainDurationMs(300);
+        setCurtainState('hidden');
+      }
+      return;
+    }
+
+    // Premier chargement, retour depuis une partie, même écran, ou reduced-motion : synchro immédiate
+    if (prevKey === null || prevKey === nextKey || prefersReducedMotion()) {
+      if (curtainSwapTimerRef.current === null) {
+        setDisplayedSnapshot(snapshot);
+        if (prevKey === null || prefersReducedMotion()) {
+          setCurtainDurationMs(CURTAIN_OPEN_MS);
+          setCurtainState('framing');
+        }
+      }
+      return;
+    }
+
+    // Navigation entre écrans menu/lobby/QR : ferme les rideaux -> swap -> rouvre
+    clearCurtainTimers();
+    setCurtainDurationMs(CURTAIN_CLOSE_MS);
+    setCurtainState('closed');
+
+    curtainSwapTimerRef.current = window.setTimeout(() => {
+      curtainSwapTimerRef.current = null;
+      const latest = latestSnapshotRef.current;
+      setDisplayedSnapshot(latest);
+
+      curtainOpenTimerRef.current = window.setTimeout(() => {
+        curtainOpenTimerRef.current = null;
+        const current = latestSnapshotRef.current;
+        setCurtainDurationMs(CURTAIN_OPEN_MS);
+        setCurtainState(getMenuCurtainKey(current) ? 'framing' : 'hidden');
+      }, CURTAIN_REOPEN_SETTLE_MS);
+    }, CURTAIN_SWAP_DELAY_MS);
+  }, [snapshot]);
+
+  const menuSnap = displayedSnapshot ?? snapshot;
+  const menuPhase = menuSnap?.phase ?? 'HOME_MENU';
+  const menuControllers = useMemo(
+    () => menuSnap?.connectedControllers ?? [],
+    [menuSnap?.connectedControllers],
+  );
+  const menuReadyControllers = useMemo(
+    () => menuControllers.filter((c) => c.status === 'ready'),
+    [menuControllers],
+  );
+  const menuPlayers = useMemo(() => menuSnap?.players ?? [], [menuSnap?.players]);
   const connectedControllers = useMemo(
     () => snapshot?.connectedControllers ?? [],
     [snapshot?.connectedControllers],
@@ -507,7 +623,7 @@ export function TvPage() {
       <TvFxCanvas />
 
       {/* Bandeau supérieur */}
-      <header className="relative z-10 flex items-center justify-between px-6 py-3 md:px-14 xl:px-16">
+      <header className="relative z-10 flex items-center justify-between px-6 py-3 md:px-16 xl:px-24">
         <div className="flex items-center gap-3.5">
           <div className="buzz-bevel-card rounded-2xl border-4 border-buzz-navy bg-gradient-to-r from-buzz-yellow via-amber-400 to-buzz-yellow px-5 py-1.5 shadow-cartoon">
             <span className="cartoon-outline text-2xl font-black tracking-tight text-white md:text-3xl">
@@ -578,7 +694,7 @@ export function TvPage() {
 
       {/* Bandeau de déblocage Autoplay navigateur */}
       {!audioUnlocked && !muted && (
-        <div className="relative z-20 flex justify-center px-4 pb-1.5">
+        <div className="relative z-[45] flex justify-center px-4 pb-1.5">
           <button
             type="button"
             onClick={handleUnlockAudio}
@@ -590,11 +706,11 @@ export function TvPage() {
       )}
 
       {/* Zone centrale de plateau TV */}
-      <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-6 md:px-14 xl:px-16">
-        {phase === 'HOME_MENU' && snapshot && (
+      <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-6 md:px-16 xl:px-24">
+        {menuPhase === 'HOME_MENU' && menuSnap && (
           <ConsoleHomeView
             key="home-menu"
-            snapshot={snapshot}
+            snapshot={menuSnap}
             networkInfo={networkInfo}
             onSelectView={(view, focusIndex) => connection.selectMenuView({ view, focusIndex })}
             onEnterLobby={() => connection.selectMenuView({ enterLobby: true })}
@@ -605,12 +721,12 @@ export function TvPage() {
           />
         )}
 
-        {phase === 'LOBBY' &&
-          snapshot &&
+        {menuPhase === 'LOBBY' &&
+          menuSnap &&
           (() => {
-            const lobbyStep = snapshot.menuState.lobbyStep;
-            const lobbyFocus = snapshot.menuState.lobbyFocusIndex;
-            const selectedPresetId = snapshot.menuState.selectedPresetId;
+            const lobbyStep = menuSnap.menuState.lobbyStep;
+            const lobbyFocus = menuSnap.menuState.lobbyFocusIndex;
+            const selectedPresetId = menuSnap.menuState.selectedPresetId;
             const activePreset =
               GAME_PRESETS.find((preset) => preset.id === selectedPresetId) ?? GAME_PRESETS[0];
 
@@ -618,7 +734,7 @@ export function TvPage() {
               connection.updateConfig({
                 rounds: preset.rounds.map((round) => ({ ...round })),
                 soloTestMode: preset.soloTestMode,
-                selectedCategories: snapshot.config.selectedCategories,
+                selectedCategories: menuSnap.config.selectedCategories,
               });
             };
 
@@ -665,8 +781,8 @@ export function TvPage() {
               );
             }
 
-            const seatedIds = new Set(players.map((p) => p.playerId));
-            const waitingControllers = readyControllers.filter(
+            const seatedIds = new Set(menuPlayers.map((p) => p.playerId));
+            const waitingControllers = menuReadyControllers.filter(
               (c) => c.playerId && !seatedIds.has(c.playerId),
             );
 
@@ -687,7 +803,7 @@ export function TvPage() {
                     )}
                   </div>
                   <span className="rounded-xl border-2 border-white/15 bg-black/35 px-5 py-2 text-xl font-black tabular-nums text-buzz-cyan">
-                    {players.length} / 8 joueurs
+                    {menuPlayers.length} / 8 joueurs
                   </span>
                 </div>
 
@@ -968,9 +1084,9 @@ export function TvPage() {
       </main>
 
       {/* Rangée des pupitres joueurs (masquée dans HOME_MENU, QUESTION_STAGE et SELECT_PRESET) */}
-      {phase !== 'HOME_MENU' &&
+      {menuPhase !== 'HOME_MENU' &&
         phaseGroup !== 'QUESTION_STAGE' &&
-        !(phase === 'LOBBY' && snapshot?.menuState.lobbyStep === 'SELECT_PRESET') && (
+        !(menuPhase === 'LOBBY' && menuSnap?.menuState.lobbyStep === 'SELECT_PRESET') && (
           <footer className="relative z-10 px-4 pb-2 pt-1.5 md:px-14 xl:px-16">
             {players.length > 0 ? (
               <div className={`grid gap-2.5 md:gap-3 ${gridColsClass}`}>
@@ -1045,9 +1161,12 @@ export function TvPage() {
         )}
 
       {/* Modal QR Code d'appairage */}
-      {snapshot?.menuState.qrModalOpen && (phase === 'HOME_MENU' || phase === 'LOBBY') && (
-        <QrPairingModal networkInfo={networkInfo} controllers={connectedControllers} />
+      {menuSnap?.menuState.qrModalOpen && (menuPhase === 'HOME_MENU' || menuPhase === 'LOBBY') && (
+        <QrPairingModal networkInfo={networkInfo} controllers={menuControllers} />
       )}
+
+      {/* Rideaux rouges latéraux + transition fermeture/ouverture GPU 60 FPS */}
+      <TvCurtains state={curtainState} durationMs={curtainDurationMs} />
 
       {/* HUD diagnostic FPS optionnel (désactivé par défaut = 0 % CPU ; touche F ou ?fps=1) */}
       {showFpsHud && <FpsDiagnosticBadge />}

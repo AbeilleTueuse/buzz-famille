@@ -608,3 +608,19 @@ export const AudioReplayPayloadSchema = z.object({
   replayCounter: z.number().int().min(1),
 });
 export type AudioReplayPayload = z.infer<typeof AudioReplayPayloadSchema>;
+
+export const SystemPowerStatusResponseSchema = z.object({
+  available: z.boolean(),
+});
+export type SystemPowerStatusResponse = z.infer<typeof SystemPowerStatusResponseSchema>;
+
+export const SystemPoweroffRequestSchema = z.object({
+  deviceId: z.string().min(1).max(128).optional(),
+});
+export type SystemPoweroffRequest = z.infer<typeof SystemPoweroffRequestSchema>;
+
+export const SystemPoweroffResponseSchema = z.object({
+  ok: z.boolean(),
+  message: z.string().min(1),
+});
+export type SystemPoweroffResponse = z.infer<typeof SystemPoweroffResponseSchema>;

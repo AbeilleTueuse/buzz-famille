@@ -22,6 +22,7 @@ import {
   QrTogglePayloadSchema,
   SettingsUpdatePayloadSchema,
   SOCKET_EVENTS,
+  SystemPoweroffRequestSchema,
   TvQuestionAudioEndedPayloadSchema,
   type AssetsManifest,
   type ClientToServerEvents,
@@ -30,6 +31,8 @@ import {
   type InterServerEvents,
   type ServerToClientEvents,
   type SocketData,
+  type SystemPoweroffResponse,
+  type SystemPowerStatusResponse,
 } from '@buzz/shared';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
@@ -85,6 +88,17 @@ function scanAssetFilesRecursive(rootDir: string, baseDir = rootDir): string[] {
     }
   }
   return results.sort();
+}
+
+function normalizeRemoteIp(raw: string | undefined): string | null {
+  if (!raw) {
+    return null;
+  }
+  const trimmed = raw.trim().replace(/^::ffff:/i, '');
+  if (!trimmed || trimmed === '127.0.0.1' || trimmed === '::1' || trimmed.toLowerCase() === 'localhost') {
+    return null;
+  }
+  return trimmed;
 }
 
 export async function createServerApp(
@@ -194,6 +208,47 @@ export async function createServerApp(
     return counts;
   };
 
+  let powerStatusCache: { url: string; available: boolean; checkedAtMs: number } | null = null;
+  const POWER_STATUS_CACHE_TTL_MS = 8000;
+
+  const invalidatePowerStatusCache = (): void => {
+    powerStatusCache = null;
+  };
+
+  const resolvePs4PowerEndpoints = (): { healthUrl: string; poweroffUrl: string } | null => {
+    if (config.ps4PowerUrl) {
+      try {
+        const parsed = new URL(config.ps4PowerUrl);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          return null;
+        }
+        return {
+          healthUrl: `${parsed.origin}/health`,
+          poweroffUrl: parsed.toString(),
+        };
+      } catch {
+        return null;
+      }
+    }
+
+    for (const socket of io.sockets.sockets.values()) {
+      if (socket.data.role !== 'tv') {
+        continue;
+      }
+      const ip = normalizeRemoteIp(socket.handshake.address);
+      if (!ip) {
+        continue;
+      }
+      const host = ip.includes(':') ? `[${ip}]` : ip;
+      return {
+        healthUrl: `http://${host}:${config.ps4PowerPort}/health`,
+        poweroffUrl: `http://${host}:${config.ps4PowerPort}/poweroff`,
+      };
+    }
+
+    return null;
+  };
+
   const gameEngine: GameEngine = new GameEngine({
     db: dbConnection.db,
     sqlite: dbConnection.sqlite,
@@ -255,7 +310,11 @@ export async function createServerApp(
         return;
       }
 
+      const prevRole = socket.data.role;
       socket.data.role = parsed.data.role;
+      if (prevRole === 'tv' || parsed.data.role === 'tv') {
+        invalidatePowerStatusCache();
+      }
       if (parsed.data.playerId) {
         socket.data.playerId = parsed.data.playerId;
       }
@@ -652,6 +711,9 @@ export async function createServerApp(
     });
 
     socket.on('disconnect', () => {
+      if (socket.data.role === 'tv') {
+        invalidatePowerStatusCache();
+      }
       gameEngine.handleDisconnect(socket.id);
       broadcastState();
     });
@@ -676,6 +738,78 @@ export async function createServerApp(
 
   app.get('/api/network-info', async () => {
     return buildNetworkInfo(config);
+  });
+
+  app.get('/api/system/power-status', async (): Promise<SystemPowerStatusResponse> => {
+    const endpoints = resolvePs4PowerEndpoints();
+    if (!endpoints) {
+      return { available: false };
+    }
+    const nowMs = Date.now();
+    if (
+      powerStatusCache &&
+      powerStatusCache.url === endpoints.healthUrl &&
+      nowMs - powerStatusCache.checkedAtMs < POWER_STATUS_CACHE_TTL_MS
+    ) {
+      return { available: powerStatusCache.available };
+    }
+    let available = false;
+    try {
+      const res = await fetch(endpoints.healthUrl, {
+        method: 'GET',
+        signal: AbortSignal.timeout(450),
+      });
+      available = res.ok;
+    } catch {
+      available = false;
+    }
+    powerStatusCache = { url: endpoints.healthUrl, available, checkedAtMs: nowMs };
+    return { available };
+  });
+
+  app.post('/api/system/poweroff', async (request, reply) => {
+    const parsed = SystemPoweroffRequestSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'INVALID_REQUEST',
+        message: 'Requête d’extinction invalide.',
+      });
+    }
+    if (!gameEngine.isHostDeviceId(parsed.data.deviceId)) {
+      return reply.status(403).send({
+        error: 'HOST_ONLY',
+        message: 'Seul l’hôte peut éteindre la PS4.',
+      });
+    }
+    const endpoints = resolvePs4PowerEndpoints();
+    if (!endpoints) {
+      return reply.status(503).send({
+        error: 'PS4_NOT_CONFIGURED',
+        message: 'Aucune PS4 détectée pour l’extinction à distance.',
+      });
+    }
+    try {
+      const res = await fetch(endpoints.poweroffUrl, {
+        method: 'POST',
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!res.ok) {
+        return reply.status(502).send({
+          error: 'PS4_UNREACHABLE',
+          message: 'Impossible de joindre l’agent d’extinction PS4.',
+        });
+      }
+      const responsePayload: SystemPoweroffResponse = {
+        ok: true,
+        message: 'Ordre d’extinction envoyé à la PS4.',
+      };
+      return responsePayload;
+    } catch {
+      return reply.status(502).send({
+        error: 'PS4_UNREACHABLE',
+        message: 'Impossible de joindre l’agent d’extinction PS4.',
+      });
+    }
   });
 
   app.get('/api/assets-manifest', async (): Promise<AssetsManifest> => {

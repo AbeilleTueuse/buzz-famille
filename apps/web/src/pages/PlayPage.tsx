@@ -30,6 +30,11 @@ export function PlayPage() {
   const [hostPromotedToast, setHostPromotedToast] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [showFullscreenTip, setShowFullscreenTip] = useState(false);
+  const [ps4PowerAvailable, setPs4PowerAvailable] = useState(false);
+  const [powerModalStep, setPowerModalStep] = useState<
+    'closed' | 'confirm1' | 'confirm2' | 'sending' | 'sent' | 'error'
+  >('closed');
+  const [powerErrorMsg, setPowerErrorMsg] = useState<string | null>(null);
   const wasReadyRef = useRef(false);
   const prevIsHostRef = useRef(false);
   const isLeavingRef = useRef(false);
@@ -172,6 +177,58 @@ export function PlayPage() {
     phase === 'PODIUM_FINAL';
 
   const isActiveGameMode = !isRemoteMode;
+  const tvClientsCount = snapshot?.connectedClients.tv ?? 0;
+
+  // Vérifie si un agent d'extinction PS4 Linux est joignable (masqué automatiquement sur PC)
+  useEffect(() => {
+    if (!isHostController || !isRemoteMode || connection.status !== 'connected') {
+      setPs4PowerAvailable(false);
+      return;
+    }
+    let active = true;
+    const checkPower = async (): Promise<void> => {
+      try {
+        const res = await fetch('/api/system/power-status');
+        if (!res.ok) {
+          if (active) setPs4PowerAvailable(false);
+          return;
+        }
+        const data = (await res.json()) as { available?: boolean };
+        if (active) {
+          setPs4PowerAvailable(Boolean(data.available));
+        }
+      } catch {
+        if (active) setPs4PowerAvailable(false);
+      }
+    };
+    void checkPower();
+    return () => {
+      active = false;
+    };
+  }, [isHostController, isRemoteMode, connection.status, tvClientsCount]);
+
+  const handleConfirmPs4Poweroff = async (): Promise<void> => {
+    navigator.vibrate?.([30, 40, 30]);
+    setPowerModalStep('sending');
+    setPowerErrorMsg(null);
+    try {
+      const res = await fetch('/api/system/poweroff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId: connection.deviceId ?? undefined }),
+      });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; message?: string } | null;
+      if (!res.ok || !data?.ok) {
+        setPowerErrorMsg(data?.message ?? 'Impossible d’éteindre la PS4.');
+        setPowerModalStep('error');
+        return;
+      }
+      setPowerModalStep('sent');
+    } catch {
+      setPowerErrorMsg('Erreur réseau : impossible de joindre le serveur.');
+      setPowerModalStep('error');
+    }
+  };
   const readyControllersCount =
     snapshot?.connectedControllers.filter((c) => c.status === 'ready').length ?? 0;
 
@@ -179,7 +236,7 @@ export function PlayPage() {
     ? 'QR Code'
     : phase === 'HOME_MENU'
       ? snapshot?.menuState.activeView === 'FAMILY'
-        ? 'La Famille'
+        ? 'Famille'
         : snapshot?.menuState.activeView === 'TROPHIES'
           ? 'Statistiques'
           : snapshot?.menuState.activeView === 'SETTINGS'
@@ -425,6 +482,33 @@ export function PlayPage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {isHostController && isRemoteMode && ps4PowerAvailable && (
+            <button
+              type="button"
+              onClick={() => {
+                navigator.vibrate?.(20);
+                setPowerErrorMsg(null);
+                setPowerModalStep('confirm1');
+              }}
+              aria-label="Éteindre la PS4"
+              title="Éteindre la PS4"
+              className="flex h-8 w-8 items-center justify-center rounded-xl border-2 border-buzz-coral/60 bg-buzz-coral/20 text-buzz-coral transition hover:bg-buzz-coral/35 active:translate-y-0.5"
+            >
+              <svg
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 2v10" />
+                <path d="M18.4 6.6a9 9 0 1 1-12.8 0" />
+              </svg>
+            </button>
+          )}
           {!fullscreen.isStandalone && (
             <button
               type="button"
@@ -550,6 +634,130 @@ export function PlayPage() {
                 Quitter
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal double confirmation d'extinction propre de la PS4 */}
+      {powerModalStep !== 'closed' && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => {
+            if (powerModalStep !== 'sending') {
+              setPowerModalStep('closed');
+            }
+          }}
+        >
+          <div
+            className="flex w-full max-w-sm flex-col gap-3 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {powerModalStep === 'confirm1' && (
+              <>
+                <h2 className="text-xl font-black uppercase text-buzz-yellow">
+                  {formatFrenchTypography('Éteindre la console maintenant ?')}
+                </h2>
+                <p className="text-sm font-semibold text-white/80">
+                  {formatFrenchTypography(
+                    'Chrome se fermera proprement avant l’extinction complète de la PS4.',
+                  )}
+                </p>
+                <div className="mt-1 grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPowerModalStep('closed')}
+                    className="rounded-2xl border-4 border-buzz-navy bg-white/15 py-2.5 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.vibrate?.(25);
+                      setPowerModalStep('confirm2');
+                    }}
+                    className="rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-2.5 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+                  >
+                    Éteindre la PS4
+                  </button>
+                </div>
+              </>
+            )}
+
+            {powerModalStep === 'confirm2' && (
+              <>
+                <h2 className="text-xl font-black uppercase text-buzz-coral">
+                  {formatFrenchTypography('Confirmer l’extinction ?')}
+                </h2>
+                <p className="text-sm font-semibold text-white/80">
+                  {formatFrenchTypography(
+                    'Cette action éteint immédiatement la PS4 Linux.',
+                  )}
+                </p>
+                <div className="mt-1 grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPowerModalStep('closed')}
+                    className="rounded-2xl border-4 border-buzz-navy bg-white/15 py-2.5 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleConfirmPs4Poweroff();
+                    }}
+                    className="rounded-2xl border-4 border-buzz-navy bg-red-600 py-2.5 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+                  >
+                    Confirmer l’extinction
+                  </button>
+                </div>
+              </>
+            )}
+
+            {powerModalStep === 'sending' && (
+              <p className="py-4 text-base font-black text-buzz-yellow">
+                {formatFrenchTypography('Envoi de l’ordre d’extinction…')}
+              </p>
+            )}
+
+            {powerModalStep === 'sent' && (
+              <>
+                <h2 className="text-xl font-black uppercase text-buzz-green">
+                  {formatFrenchTypography('Extinction lancée')}
+                </h2>
+                <p className="text-sm font-semibold text-white/80">
+                  {formatFrenchTypography(
+                    'La PS4 ferme Chrome et va s’éteindre dans quelques secondes.',
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPowerModalStep('closed')}
+                  className="mt-1 rounded-2xl border-4 border-buzz-navy bg-buzz-cyan py-2.5 text-sm font-black uppercase text-buzz-navy shadow-cartoon active:translate-y-0.5"
+                >
+                  Fermer
+                </button>
+              </>
+            )}
+
+            {powerModalStep === 'error' && (
+              <>
+                <h2 className="text-xl font-black uppercase text-buzz-coral">
+                  {formatFrenchTypography('Extinction impossible')}
+                </h2>
+                <p className="text-sm font-semibold text-white/80">
+                  {formatFrenchTypography(powerErrorMsg ?? 'PS4 injoignable.')}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPowerModalStep('closed')}
+                  className="mt-1 rounded-2xl border-4 border-buzz-navy bg-white/15 py-2.5 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+                >
+                  Fermer
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}

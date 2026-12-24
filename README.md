@@ -50,7 +50,7 @@ npm.cmd run start
 | `Q` | Ouvrir / fermer manuellement le modal QR Code (dans `HOME_MENU` / `LOBBY`) |
 | `F` | Afficher / masquer le compteur FPS diagnostic (également activable via `?fps=1`) |
 
-Endpoints REST utiles : `/api/assets-manifest` (`GET`), `/api/settings` (`GET` / `PATCH`), `/api/stats/champion` (`GET`), `/api/stats/leaderboard` (`GET`), `/api/players` (`GET` / `POST`), `/api/players/:id` (`PATCH` / `DELETE`), `/api/players/:id/stats` (`GET`).
+Endpoints REST utiles : `/api/assets-manifest` (`GET`), `/api/settings` (`GET` / `PATCH`), `/api/stats/champion` (`GET`), `/api/stats/leaderboard` (`GET`), `/api/players` (`GET` / `POST`), `/api/players/:id` (`PATCH` / `DELETE`), `/api/players/:id/stats` (`GET`), `/api/system/power-status` (`GET`), `/api/system/poweroff` (`POST`, réservé à l'hôte).
 
 > **Manches disponibles** : `point-builder` (*Accumul' points*), `speed-buzzer` (*Rapid-O-Buzzer* — 500 / 350 / 250 / 175… pts selon la vitesse de bonne réponse), `classic` (*Classique*) et `final-countdown` (*Sprint Final* — tours élévatrices de survie : les points deviennent l'altitude de départ, la plus rapide gagne un boost, mauvaise réponse = chute, toucher le sol = éliminé). Préréglages du salon : `quick`, `rapid`, `sprint`, `classic`, `marathon` (enchaîne `point-builder`, `speed-buzzer` puis `final-countdown`), `solo`.
 
@@ -66,7 +66,7 @@ Des scripts prêts à l'emploi sont fournis dans `scripts/ps4/` :
 # Sur la PS4 Linux (une seule fois) :
 ./scripts/ps4/install-ps4-kiosk.sh http://192.168.1.78:3001/tv
 ```
-Le lanceur `~/start-buzz-tv.sh` force le `1920x1080 @ 60 Hz` sur la sortie HDMI (`HDMI-A-0`, `HDMI-A-1` ou `HDMI-1`), désactive la veille X11, masque le curseur (`unclutter`, sinon `xdotool`), attend que `/api/health` réponde (max 45 s), débloque l'autoplay audio et active l'accélération GPU Mesa validée à 60 FPS sur PS4 Fedora 38 (`--ignore-gpu-blocklist`, `--enable-gpu-rasterization`, `--use-gl=angle`, `--use-angle=gl`). Vérifie ensuite `chrome://gpu` pour confirmer que le rendu utilise bien le GPU AMD Liverpool (et non `llvmpipe`).
+Le lanceur `~/start-buzz-tv.sh` force le `1920x1080 @ 60 Hz` sur la sortie HDMI (`HDMI-A-0`, `HDMI-A-1` ou `HDMI-1`), désactive la veille X11, masque le curseur (`unclutter`, sinon `xdotool`), démarre en arrière-plan `~/buzz-power-agent.py` (port `9999`), attend que `/api/health` réponde (max 45 s), débloque l'autoplay audio et active l'accélération GPU Mesa validée à 60 FPS sur PS4 Fedora 38 (`--ignore-gpu-blocklist`, `--enable-gpu-rasterization`, `--use-gl=angle`, `--use-angle=gl`). L'installeur configure aussi `/etc/sudoers.d/buzz-power` (`NOPASSWD: /sbin/poweroff, /usr/sbin/poweroff`) pour permettre l'extinction propre depuis le téléphone hôte (le bouton « Éteindre la PS4 » est masqué automatiquement sur PC). Vérifie ensuite `chrome://gpu` pour confirmer que le rendu utilise bien le GPU AMD Liverpool (et non `llvmpipe`).
 
 ---
 
@@ -160,6 +160,8 @@ Copie `.env.example` vers `.env` (ne jamais commiter `.env`) :
 | `GEMINI_API_KEY` | *(vide)* | Clé API Gemini (obligatoire pour `tts:generate`) |
 | `GEMINI_TTS_MODEL` | `gemini-3.8-flash-lite-tts` | Modèle TTS par défaut |
 | `GEMINI_TTS_VOICE` | `fr-fr-podcaster-2` | Voix française par défaut |
+| `PS4_POWER_URL` | *(vide)* | URL complète de l'agent d'extinction PS4 (ex. `http://192.168.1.XX:9999/poweroff`). Si vide, auto-détectée depuis l'IP du client TV |
+| `PS4_POWER_PORT` | `9999` | Port utilisé lors de l'auto-détection de `buzz-power-agent.py` sur la PS4 |
 
 ### Génération des MP3 (`tts:generate`)
 Le script `apps/server/src/scripts/generate-tts.ts` est **idempotent** : il ignore tout fichier `storage/tts/<tts_filename>` déjà présent (`> 0` octet), espace les appels de **5,5 s** (anti-429 avec backoff exponentiel), convertit en MP3 mono 64 kbps normalisé via `ffmpeg`, et enregistre la durée réelle (`tts_duration_ms`) dans SQLite.

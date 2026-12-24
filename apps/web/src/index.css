@@ -305,6 +305,79 @@ body {
 }
 
 /* =====================================================================
+ * RIDEAUX ROUGES LATÉRAUX & TRANSITIONS — 100 % GPU (0 blur / 0 shadow)
+ * ===================================================================== */
+
+:root {
+  --tv-curtain-peek: 0px;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --tv-curtain-peek: 3.25rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --tv-curtain-peek: 4.75rem;
+  }
+}
+
+.tv-curtain-panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 52vw;
+  will-change: transform;
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.tv-curtain-left {
+  left: 0;
+  border-right: 4px solid rgba(255, 209, 102, 0.72);
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0) 14%, rgba(0, 0, 0, 0) 84%, rgba(0, 0, 0, 0.5) 100%),
+    repeating-linear-gradient(90deg, #7d0f2e 0px, #b81b47 22px, #5c0820 44px, #a5163e 66px, #7d0f2e 88px);
+}
+
+.tv-curtain-right {
+  right: 0;
+  border-left: 4px solid rgba(255, 209, 102, 0.72);
+  background:
+    linear-gradient(270deg, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0) 14%, rgba(0, 0, 0, 0) 84%, rgba(0, 0, 0, 0.5) 100%),
+    repeating-linear-gradient(270deg, #7d0f2e 0px, #b81b47 22px, #5c0820 44px, #a5163e 66px, #7d0f2e 88px);
+}
+
+.tv-curtain-left[data-state='framing'] {
+  transform: translate3d(calc(-100% + var(--tv-curtain-peek)), 0, 0);
+}
+
+.tv-curtain-right[data-state='framing'] {
+  transform: translate3d(calc(100% - var(--tv-curtain-peek)), 0, 0);
+}
+
+.tv-curtain-left[data-state='closed'],
+.tv-curtain-right[data-state='closed'] {
+  transform: translate3d(0, 0, 0);
+}
+
+.tv-curtain-left[data-state='hidden'] {
+  transform: translate3d(-101%, 0, 0);
+}
+
+.tv-curtain-right[data-state='hidden'] {
+  transform: translate3d(101%, 0, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-curtain-panel {
+    transition: none !important;
+  }
+}
+
+/* =====================================================================
  * SPRINT FINAL — TOURS ÉLÉVATRICES 2.5D (100 % GPU transform / opacity)
  * ===================================================================== */
 

@@ -21,6 +21,8 @@ export interface ServerConfig {
   databasePath: string;
   ttsStorageDir: string;
   seedQuestionsPath: string;
+  ps4PowerUrl: string | null;
+  ps4PowerPort: number;
   logLevel: string;
 }
 
@@ -84,6 +86,11 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
       resolveProjectPath(process.env['TTS_STORAGE_DIR'] ?? '', 'storage/tts'),
     seedQuestionsPath:
       overrides.seedQuestionsPath ?? path.resolve(MONOREPO_ROOT, 'data/seed_questions.json'),
+    ps4PowerUrl:
+      overrides.ps4PowerUrl !== undefined
+        ? overrides.ps4PowerUrl
+        : process.env['PS4_POWER_URL']?.trim() || null,
+    ps4PowerPort: overrides.ps4PowerPort ?? parsePort(process.env['PS4_POWER_PORT'], 9999),
     logLevel: overrides.logLevel ?? (process.env['LOG_LEVEL']?.trim() || 'info'),
   };
 }

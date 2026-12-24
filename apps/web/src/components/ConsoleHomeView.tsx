@@ -28,35 +28,30 @@ const HOME_ITEMS_META = [
   {
     id: 'play',
     label: 'JOUER',
-    desc: 'Choisir une partie et lancer',
     color: 'bg-buzz-green text-buzz-navy',
     accentBorder: 'border-l-buzz-green',
   },
   {
     id: 'family',
-    label: 'LA FAMILLE',
-    desc: 'Profils et statistiques',
+    label: 'FAMILLE',
     color: 'bg-buzz-cyan text-buzz-navy',
     accentBorder: 'border-l-buzz-cyan',
   },
   {
     id: 'trophies',
     label: 'STATISTIQUES',
-    desc: 'Classement et records',
     color: 'bg-buzz-yellow text-buzz-navy',
     accentBorder: 'border-l-buzz-yellow',
   },
   {
     id: 'pair',
     label: 'APPAIRER',
-    desc: 'Ouvrir le QR Code',
     color: 'bg-buzz-violet text-white',
     accentBorder: 'border-l-buzz-violet',
   },
   {
     id: 'settings',
     label: 'PARAMÈTRES',
-    desc: 'QR Code et audio',
     color: 'bg-buzz-coral text-white',
     accentBorder: 'border-l-buzz-coral',
   },
@@ -121,9 +116,15 @@ export function ConsoleHomeView({
 
   if (menuState.activeView === 'HOME') {
     return (
-      <div className="tv-phase-card grid w-full max-w-[96rem] items-center gap-8 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)]">
+      <div
+        key="home-view"
+        className="tv-phase-card grid w-full max-w-[92rem] items-center gap-10 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)]"
+      >
         {/* Menu principal paginé 5 entrées à alternance de couleurs (0 scroll, GPU-only) */}
-        <div className="space-y-3.5" style={{ contain: 'layout paint' }}>
+        <div
+          className="w-full max-w-[30rem] justify-self-start space-y-4"
+          style={{ contain: 'layout paint' }}
+        >
           {HOME_ITEMS_META.map((item, idx) => {
             const focused = menuState.focusIndex === idx;
             return (
@@ -136,23 +137,15 @@ export function ConsoleHomeView({
                     onSelectView('HOME', idx);
                   }
                 }}
-                className={`buzz-bevel-card relative flex w-full items-center gap-4 rounded-2xl border-4 border-buzz-navy px-7 py-4.5 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
+                className={`buzz-bevel-card relative flex w-full items-center rounded-2xl border-4 border-buzz-navy px-8 py-5 text-left shadow-cartoon transition-[transform,opacity] duration-150 lg:py-6 ${
                   focused
                     ? `${item.color} scale-[1.03] border-white`
                     : `buzz-panel-surface border-l-[12px] ${item.accentBorder} text-white opacity-95 hover:opacity-100`
                 }`}
               >
-                <div className="min-w-0 flex-1 py-0.5">
-                  <div className="text-3xl font-black tracking-wide lg:text-4xl">{item.label}</div>
-                  <div className={`text-base font-bold lg:text-lg ${focused ? 'opacity-85' : 'text-white/75'}`}>
-                    {formatFrenchTypography(item.desc)}
-                  </div>
-                </div>
-                {focused && (
-                  <span className="text-2xl font-black" aria-hidden="true">
-                    ▶
-                  </span>
-                )}
+                <span className="min-w-0 flex-1 text-4xl font-black leading-none tracking-wide lg:text-5xl">
+                  {item.label}
+                </span>
               </button>
             );
           })}
@@ -246,7 +239,10 @@ export function ConsoleHomeView({
     ];
 
     return (
-      <div className="tv-phase-card buzz-panel-surface w-full max-w-5xl rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon">
+      <div
+        key="settings-view"
+        className="tv-phase-card buzz-panel-surface w-full max-w-5xl rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
+      >
         <div className="mb-5 flex items-center justify-between gap-3">
           <h2 className="cartoon-outline text-4xl font-black text-buzz-yellow lg:text-5xl">
             Paramètres
@@ -401,12 +397,13 @@ export function ConsoleHomeView({
 
     return (
       <div
+        key="family-view"
         className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
         style={{ contain: 'layout paint' }}
       >
         <div className="flex items-center justify-between gap-4">
           <h2 className="cartoon-outline text-4xl font-black text-buzz-cyan lg:text-5xl">
-            La Famille
+            Famille
           </h2>
           {totalPages > 1 && (
             <div className="flex items-center gap-2 text-sm font-black">
@@ -517,6 +514,7 @@ export function ConsoleHomeView({
   // TROPHIES (layout fixe 1080p sans overflow-y-auto)
   return (
     <div
+      key="trophies-view"
       className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col gap-4 rounded-3xl border-4 border-buzz-navy p-7 shadow-cartoon"
       style={{ contain: 'layout paint' }}
     >
