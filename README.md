@@ -98,14 +98,18 @@ Avec le serveur lancé (`npm.cmd run dev` ou `npm.cmd run start -w @buzz/server`
 npm.cmd run sim:bots
 ```
 
+> **Deux modes automatiques** :
+> - **Mode compagnon** (si un téléphone humain est déjà hôte) : les bots restent connectés, montent automatiquement sur les pupitres dès que tu choisis le type de partie, jouent toutes les épreuves (y compris `L'Entartage`, `Voleur de points` et `Sprint Final`) et ne quittent pas la partie jusqu'à `Ctrl+C`.
+> - **Mode autonome** (aucun hôte humain) : les bots ouvrent le salon, lancent une partie `classic`, vérifient les stats et se déconnectent proprement au podium.
+
 Variables d'environnement acceptées par `apps/server/src/scripts/sim-bots.ts` :
 | Variable | Défaut | Plage / effet |
 | --- | --- | --- |
 | `SERVER_URL` | `http://127.0.0.1:3001` | URL du serveur Socket.IO/HTTP |
-| `BOT_COUNT` | `4` | Nombre de bots (`2` à `8`) |
-| `QUESTIONS` | `4` | Nombre de questions par manche (`1` à `10`) |
-| `TIME_LIMIT` | `6` | Chrono par question en secondes (`5` à `20`) |
-| `SIM_TIMEOUT_MS` | `90000` | Timeout global de la simulation (ms) |
+| `BOT_COUNT` | `4` | Nombre de bots (`1` à `8`) |
+| `QUESTIONS` | `4` | Nombre de questions par manche (`1` à `10`, mode autonome) |
+| `TIME_LIMIT` | `6` | Chrono par question en secondes (`5` à `20`, mode autonome) |
+| `SIM_TIMEOUT_MS` | `90000` | Timeout global de la simulation (ms, mode autonome) |
 
 Exemple personnalisé en PowerShell :
 ```powershell

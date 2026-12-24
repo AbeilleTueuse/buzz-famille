@@ -758,42 +758,34 @@ export function TvPage() {
               return (
                 <div
                   key="lobby-preset"
-                  className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
+                  className="tv-phase-card buzz-panel-surface flex w-full max-w-4xl flex-col gap-4 rounded-3xl border-4 border-buzz-navy p-7 shadow-cartoon"
                 >
                   <h1 className="cartoon-outline text-center text-5xl font-black text-white lg:text-6xl">
                     Type de <span className="text-buzz-yellow">partie</span>
                   </h1>
 
-                  <div className="grid grid-cols-2 gap-3.5">
+                  <div className="flex flex-col gap-2.5">
                     {GAME_PRESETS.map((preset, idx) => {
                       const focused = lobbyFocus === idx;
                       const accent = PRESET_ACCENTS[idx % PRESET_ACCENTS.length] ?? PRESET_ACCENTS[0];
-                      const isFlagship = idx === 0;
                       return (
                         <button
                           key={preset.id}
                           type="button"
                           onClick={() => selectPreset(preset)}
-                          className={`buzz-bevel-card flex w-full items-center justify-between gap-4 rounded-2xl border-4 border-buzz-navy px-7 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
-                            isFlagship ? 'col-span-2 py-5' : 'py-4'
-                          } ${
+                          className={`buzz-bevel-card flex w-full items-center justify-between gap-6 rounded-2xl border-4 border-buzz-navy px-8 py-3.5 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
                             focused
-                              ? `scale-[1.02] border-white ${accent.bg}`
+                              ? `scale-[1.03] border-white ${accent.bg}`
                               : `border-l-[12px] ${accent.border} bg-black/35 text-white opacity-90 hover:opacity-100`
                           }`}
                         >
-                          <span
-                            className={`font-black leading-tight ${
-                              isFlagship ? 'text-3xl lg:text-4xl' : 'text-2xl lg:text-3xl'
-                            }`}
-                          >
-                            {isFlagship ? '🏆 ' : ''}
+                          <span className="py-0.5 text-2xl font-black lg:text-3xl">
                             {preset.label}
                           </span>
                           <span
-                            className={`shrink-0 text-right font-bold ${
-                              isFlagship ? 'text-lg lg:text-xl' : 'text-sm lg:text-base'
-                            } ${focused ? 'opacity-85' : 'text-buzz-yellow'}`}
+                            className={`text-base font-bold lg:text-lg ${
+                              focused ? 'opacity-85' : 'text-buzz-yellow'
+                            }`}
                           >
                             {formatFrenchTypography(preset.detail)}
                           </span>
