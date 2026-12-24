@@ -5,6 +5,7 @@ import {
   GAME_PRESETS,
   HOME_MENU_ITEMS,
   MAX_PLAYERS,
+  type ActionPhaseState,
   type AppSettings,
   type AppSettingsPatch,
   type AudioReplayPayload,
@@ -54,7 +55,7 @@ import {
 } from '../db/players.js';
 import { getAppSettings, updateAppSettings } from '../db/settings.js';
 import type { RoundRegistry } from '../rounds/registry.js';
-import type { RoundRuntimeContext } from '../rounds/types.js';
+import type { RoundActionPrompt, RoundRuntimeContext } from '../rounds/types.js';
 import { buildHostReaction } from './host-reactions.js';
 
 export interface GameEngineTimings {
@@ -67,6 +68,8 @@ export interface GameEngineTimings {
   audioEndMicroPauseMs: number;
   ttsSafetyBufferMs: number;
   revealMs: number;
+  actionSelectMs: number;
+  actionResolvedMs: number;
   scoreboardMs: number;
   allAnsweredDelayMs: number;
   qrDisconnectGraceMs: number;
@@ -84,6 +87,8 @@ const DEFAULT_TIMINGS: GameEngineTimings = {
   audioEndMicroPauseMs: 400,
   ttsSafetyBufferMs: 3000,
   revealMs: 4800,
+  actionSelectMs: 9000,
+  actionResolvedMs: 2800,
   scoreboardMs: 4800,
   allAnsweredDelayMs: 450,
   qrDisconnectGraceMs: 3000,
@@ -135,6 +140,7 @@ interface InternalPlayerState {
   attacksReceived: number;
   categoryStatsDelta: Record<string, CategoryStat>;
   lastResult: 'none' | 'correct' | 'wrong';
+  tempEffect: EffectOverlay | null;
 }
 
 interface PendingAnswer {
@@ -208,6 +214,7 @@ export class GameEngine {
   private pendingAnswers = new Map<string, PendingAnswer>();
   private answerOrderCounter = 0;
   private currentReveal: QuestionReveal | null = null;
+  private currentActionPhase: ActionPhaseState | null = null;
   private questionsSinceLastFahh = 99;
   private reactionSeed = 0;
   private finalRankingOrder: string[] | null = null;
@@ -690,6 +697,7 @@ export class GameEngine {
     this.pendingAnswers.clear();
     this.answerOrderCounter = 0;
     this.currentReveal = null;
+    this.currentActionPhase = null;
     this.questionsSinceLastFahh = 99;
     this.reactionSeed = 0;
     this.finalRankingOrder = null;
@@ -1359,6 +1367,7 @@ export class GameEngine {
       attacksReceived: 0,
       categoryStatsDelta: {},
       lastResult: 'none',
+      tempEffect: null,
     };
 
     this.playersById.set(profile.id, state);
@@ -1600,6 +1609,7 @@ export class GameEngine {
     this.pendingAnswers.clear();
     this.answerOrderCounter = 0;
     this.currentReveal = null;
+    this.currentActionPhase = null;
     this.questionsSinceLastFahh = 99;
     this.reactionSeed = 0;
     this.finalRankingOrder = null;
@@ -1627,6 +1637,7 @@ export class GameEngine {
       player.attacksReceived = 0;
       player.categoryStatsDelta = {};
       player.lastResult = 'none';
+      player.tempEffect = null;
     }
 
     this.enterRoundIntro();
@@ -1847,12 +1858,14 @@ export class GameEngine {
     this.pendingAnswers.clear();
     this.answerOrderCounter = 0;
     this.currentReveal = null;
+    this.currentActionPhase = null;
     const preQuestionRanks = this.computeRanksMap();
     for (const player of this.playersById.values()) {
       player.previousScore = player.score;
       player.previousRank = preQuestionRanks.get(player.playerId) ?? 1;
       player.lastPointsDelta = 0;
       player.lastResult = 'none';
+      player.tempEffect = null;
     }
 
     if (!this.askedQuestionIds.includes(question.id)) {
@@ -2185,11 +2198,171 @@ export class GameEngine {
 
     this.phase = 'REVEAL';
     this.phaseStartedAt = Date.now();
-    this.schedulePhaseAdvance(this.timings.revealMs, () => this.advanceAfterReveal());
+    const revealDurationMs =
+      plugin.definition.hasActionPhase && fastestCorrectEntry && sortedPlayers.length > 1
+        ? Math.min(this.timings.revealMs, 3200)
+        : this.timings.revealMs;
+    this.schedulePhaseAdvance(revealDurationMs, () => this.advanceAfterReveal());
     this.onStateChange();
   }
 
   private advanceAfterReveal(): void {
+    const roundConfig = this.getCurrentRoundConfig();
+    const plugin = roundConfig ? this.roundRegistry.get(roundConfig.roundTypeId) : undefined;
+    const endedEarly = plugin?.shouldEndRoundEarly?.() ?? false;
+
+    if (!endedEarly && this.currentReveal && plugin?.createActionPrompt) {
+      const prompt = plugin.createActionPrompt(this.buildRuntimeContext(), this.currentReveal);
+      if (prompt && prompt.eligibleTargetIds.length > 0) {
+        this.enterActionPhase(prompt);
+        return;
+      }
+    }
+
+    this.advanceAfterQuestionOrAction();
+  }
+
+  private enterActionPhase(prompt: RoundActionPrompt): void {
+    const actor = this.playersById.get(prompt.actorPlayerId);
+    if (!actor) {
+      this.advanceAfterQuestionOrAction();
+      return;
+    }
+
+    this.currentActionPhase = {
+      kind: prompt.kind,
+      actorPlayerId: actor.playerId,
+      actorName: actor.name,
+      actorAvatarId: actor.avatarId,
+      eligibleTargetIds: [...prompt.eligibleTargetIds],
+      promptTitle: prompt.promptTitle,
+      promptSubtitle: prompt.promptSubtitle,
+      pointsAmount: prompt.pointsAmount,
+      resolvedTargetId: null,
+      resolvedTargetName: null,
+      actualPointsDelta: 0,
+      autoSelected: false,
+    };
+
+    this.phase = 'ACTION_PHASE';
+    this.phaseStartedAt = Date.now();
+    this.schedulePhaseAdvance(this.timings.actionSelectMs, () =>
+      this.autoResolveCurrentAction(),
+    );
+    this.onStateChange();
+  }
+
+  submitPlayerAction(socketId: string, targetPlayerId: string, sessionToken?: string): void {
+    if (this.phase !== 'ACTION_PHASE' || this.paused || !this.currentActionPhase) {
+      throw new GameEngineError('NOT_ACTION_PHASE', 'Aucune action spéciale en cours.');
+    }
+    if (this.currentActionPhase.resolvedTargetId !== null) {
+      return;
+    }
+    const actorPlayerId = this.resolvePlayerIdForSocket(socketId, sessionToken);
+    if (!actorPlayerId) {
+      throw new GameEngineError('NOT_JOINED', 'Vous devez rejoindre la partie.');
+    }
+    if (actorPlayerId !== this.currentActionPhase.actorPlayerId) {
+      throw new GameEngineError(
+        'NOT_ACTION_ACTOR',
+        'Ce n’est pas à ton tour de choisir une cible.',
+      );
+    }
+    if (!this.currentActionPhase.eligibleTargetIds.includes(targetPlayerId)) {
+      throw new GameEngineError('INVALID_ACTION_TARGET', 'Cible invalide.');
+    }
+    this.resolveCurrentAction(targetPlayerId, false);
+  }
+
+  private autoResolveCurrentAction(): void {
+    if (!this.currentActionPhase || this.currentActionPhase.resolvedTargetId !== null) {
+      this.advanceAfterQuestionOrAction();
+      return;
+    }
+    const eligible = this.currentActionPhase.eligibleTargetIds
+      .map((id) => this.playersById.get(id))
+      .filter((p): p is InternalPlayerState => Boolean(p))
+      .sort((a, b) => b.score - a.score || a.seatIndex - b.seatIndex);
+    const picked = eligible[0];
+    if (!picked) {
+      this.advanceAfterQuestionOrAction();
+      return;
+    }
+    this.resolveCurrentAction(picked.playerId, true);
+  }
+
+  private resolveCurrentAction(targetPlayerId: string, autoSelected: boolean): void {
+    const actionPhase = this.currentActionPhase;
+    const roundConfig = this.getCurrentRoundConfig();
+    const plugin = roundConfig ? this.roundRegistry.get(roundConfig.roundTypeId) : undefined;
+    const question = this.getCurrentQuestionInternal();
+    if (!actionPhase || !plugin?.resolveAction || !roundConfig) {
+      this.advanceAfterQuestionOrAction();
+      return;
+    }
+
+    const res = plugin.resolveAction(
+      this.buildRuntimeContext(),
+      actionPhase.actorPlayerId,
+      targetPlayerId,
+    );
+    const actor = this.playersById.get(actionPhase.actorPlayerId);
+    const target = this.playersById.get(targetPlayerId);
+    if (!res || !actor || !target) {
+      this.advanceAfterQuestionOrAction();
+      return;
+    }
+
+    const preRanks = this.computeRanksMap();
+    for (const p of this.playersById.values()) {
+      p.previousScore = p.score;
+      p.previousRank = preRanks.get(p.playerId) ?? 1;
+      p.tempEffect = null;
+    }
+
+    actor.score = Math.max(0, actor.score + res.actorPointsDelta);
+    target.score = Math.max(0, target.score + res.targetPointsDelta);
+    actor.lastPointsDelta = res.actorPointsDelta;
+    target.lastPointsDelta = res.targetPointsDelta;
+    actor.attacksSent += 1;
+    target.attacksReceived += 1;
+    target.tempEffect = res.targetEffect ?? null;
+
+    this.roundEventsLog.push({
+      roundIndex: this.roundIndex,
+      roundType: roundConfig.roundTypeId,
+      questionId: question?.id ?? null,
+      actorPlayerId: actor.playerId,
+      targetPlayerId: target.playerId,
+      eventType: res.eventType,
+      pointsDelta: res.actualPointsDelta,
+      responseTimeMs: null,
+      payload: {
+        actorPointsDelta: res.actorPointsDelta,
+        targetPointsDelta: res.targetPointsDelta,
+        autoSelected,
+      },
+      createdAt: new Date().toISOString(),
+    });
+
+    this.currentActionPhase = {
+      ...actionPhase,
+      resolvedTargetId: target.playerId,
+      resolvedTargetName: target.name,
+      actualPointsDelta: res.actualPointsDelta,
+      autoSelected,
+    };
+
+    this.phaseStartedAt = Date.now();
+    this.schedulePhaseAdvance(this.timings.actionResolvedMs, () =>
+      this.advanceAfterQuestionOrAction(),
+    );
+    this.onStateChange();
+  }
+
+  private advanceAfterQuestionOrAction(): void {
+    this.currentActionPhase = null;
     const roundConfig = this.getCurrentRoundConfig();
     const plugin = roundConfig ? this.roundRegistry.get(roundConfig.roundTypeId) : undefined;
     const endedEarly = plugin?.shouldEndRoundEarly?.() ?? false;
@@ -2217,6 +2390,10 @@ export class GameEngine {
   private enterScoreboard(): void {
     this.phase = 'SCOREBOARD';
     this.currentReveal = null;
+    this.currentActionPhase = null;
+    for (const player of this.playersById.values()) {
+      player.tempEffect = null;
+    }
     this.phaseStartedAt = Date.now();
     this.schedulePhaseAdvance(this.timings.scoreboardMs, () => this.advanceAfterScoreboard());
     this.onStateChange();
@@ -2314,6 +2491,22 @@ export class GameEngine {
       });
     }
 
+    const mostMischief = [...snapshots]
+      .map((p) => ({ player: p, attacks: this.playersById.get(p.playerId)?.attacksSent ?? 0 }))
+      .filter((entry) => entry.attacks > 0)
+      .sort((a, b) => b.attacks - a.attacks || a.player.rank - b.player.rank)[0];
+    if (mostMischief) {
+      awards.push({
+        id: 'as-des-coups-bas',
+        title: 'Roi des coups bas',
+        subtitle: 'Tartes et vols sans aucune pitié',
+        playerId: mostMischief.player.playerId,
+        playerName: mostMischief.player.name,
+        avatarId: mostMischief.player.avatarId,
+        valueLabel: `${mostMischief.attacks} ${mostMischief.attacks > 1 ? 'attaques' : 'attaque'}`,
+      });
+    }
+
     const bestStreak = [...snapshots].sort((a, b) => b.maxStreak - a.maxStreak)[0];
     if (bestStreak && bestStreak.maxStreak >= 2) {
       awards.push({
@@ -2352,6 +2545,14 @@ export class GameEngine {
         return () => this.enterReveal();
       case 'REVEAL':
         return () => this.advanceAfterReveal();
+      case 'ACTION_PHASE':
+        return () => {
+          if (this.currentActionPhase && this.currentActionPhase.resolvedTargetId === null) {
+            this.autoResolveCurrentAction();
+          } else {
+            this.advanceAfterQuestionOrAction();
+          }
+        };
       case 'SCOREBOARD':
         return () => this.advanceAfterScoreboard();
       default:
@@ -2478,6 +2679,7 @@ export class GameEngine {
     this.pendingAnswers.clear();
     this.answerOrderCounter = 0;
     this.currentReveal = null;
+    this.currentActionPhase = null;
     this.questionsSinceLastFahh = 99;
     this.reactionSeed = 0;
     this.finalRankingOrder = null;
@@ -2510,6 +2712,7 @@ export class GameEngine {
       player.attacksReceived = 0;
       player.categoryStatsDelta = {};
       player.lastResult = 'none';
+      player.tempEffect = null;
     }
 
     this.menuState.lobbyStep = this.playersById.size > 0 ? 'SEATING' : 'SELECT_PRESET';
@@ -2523,6 +2726,17 @@ export class GameEngine {
     }
     if (this.phase === 'REVEAL') {
       return player.lastResult === 'correct' ? 'happy' : 'shocked';
+    }
+    if (this.phase === 'ACTION_PHASE' && this.currentActionPhase) {
+      if (player.playerId === this.currentActionPhase.actorPlayerId) {
+        return 'happy';
+      }
+      if (this.currentActionPhase.resolvedTargetId !== null) {
+        return player.playerId === this.currentActionPhase.resolvedTargetId ? 'shocked' : 'idle';
+      }
+      return this.currentActionPhase.eligibleTargetIds.includes(player.playerId)
+        ? 'shocked'
+        : 'idle';
     }
     if (this.phase === 'PODIUM_FINAL') {
       const rank = this.computeRanksMap().get(player.playerId) ?? 1;
@@ -2542,6 +2756,8 @@ export class GameEngine {
       effects.push('crown');
     } else if (this.phase === 'REVEAL' && player.lastResult === 'correct') {
       effects.push('confetti');
+    } else if (this.phase === 'ACTION_PHASE' && player.tempEffect) {
+      effects.push(player.tempEffect);
     }
     return effects;
   }
@@ -2675,6 +2891,7 @@ export class GameEngine {
       this.phase === 'QUESTION_READING' ||
       this.phase === 'ANSWERING' ||
       this.phase === 'REVEAL' ||
+      this.phase === 'ACTION_PHASE' ||
       this.phase === 'SCOREBOARD';
 
     const canReplayAudio =
@@ -2703,6 +2920,7 @@ export class GameEngine {
       totalRounds: this.roundQuestions.length || this.config.rounds.length,
       currentRound: this.phase === 'HOME_MENU' || this.phase === 'LOBBY' ? null : currentRound,
       roundState,
+      actionPhase: this.phase === 'ACTION_PHASE' ? this.currentActionPhase : null,
       themeSelection: this.phase === 'THEME_SELECT' ? this.themeSelection : null,
       currentRoundTheme: this.currentRoundTheme,
       questionIndex: this.questionIndex,

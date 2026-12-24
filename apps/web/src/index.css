@@ -378,6 +378,60 @@ body {
 }
 
 /* =====================================================================
+ * PHASE D'ACTION (ENTARTAGE / VOLEUR DE POINTS) — GPU-ONLY
+ * ===================================================================== */
+
+@keyframes buzz-pie-fly {
+  0% {
+    transform: translate3d(-160px, 40px, 0) scale(0.55) rotate(-35deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  85% {
+    transform: translate3d(0, -10px, 0) scale(1.15) rotate(20deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.4) rotate(25deg);
+    opacity: 0;
+  }
+}
+
+@keyframes buzz-impact-pop {
+  0% {
+    transform: translate3d(0, 10px, 0) scale(0.55);
+    opacity: 0;
+  }
+  55% {
+    transform: translate3d(0, -4px, 0) scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+.buzz-pie-fly {
+  animation: buzz-pie-fly 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.buzz-impact-pop {
+  animation: buzz-impact-pop 340ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .buzz-pie-fly,
+  .buzz-impact-pop {
+    animation: none;
+  }
+}
+
+/* =====================================================================
  * SPRINT FINAL — TOURS ÉLÉVATRICES 2.5D (100 % GPU transform / opacity)
  * ===================================================================== */
 

@@ -23,7 +23,30 @@ export const LOBBY_STEPS = ['SELECT_PRESET', 'SEATING'] as const;
 
 export const LOBBY_MENU_ITEMS = ['start'] as const;
 
-export const GAME_PRESET_IDS = ['quick', 'rapid', 'sprint', 'classic', 'marathon', 'solo'] as const;
+export const GAME_PRESET_IDS = [
+  'classic',
+  'quick',
+  'pie',
+  'steal',
+  'rapid',
+  'sprint',
+  'solo',
+] as const;
+
+export const ACTION_PHASE_KINDS = ['pie-throw', 'point-steal'] as const;
+
+export const PIE_FIGHT_CONFIG = {
+  CORRECT_POINTS: 250,
+  PIE_PENALTY_POINTS: 300,
+  ACTION_TIMEOUT_MS: 9_000,
+} as const;
+
+export const POINT_STEALER_CONFIG = {
+  OTHER_CORRECT_POINTS: 150,
+  STEAL_AMOUNT: 400,
+  EMPTY_BANK_FALLBACK_POINTS: 250,
+  ACTION_TIMEOUT_MS: 9_000,
+} as const;
 
 export const SPEED_BUZZER_TIER_POINTS = [500, 350, 250, 175, 125, 100, 75, 50] as const;
 
@@ -31,13 +54,14 @@ export const FINAL_COUNTDOWN_CONFIG = {
   MAX_ALTITUDE_MS: 30_000,
   DEFAULT_EQUAL_START_MS: 18_000,
   LEADER_START_MS: 24_000,
-  MIN_START_MS: 11_000,
-  FASTEST_BOOST_MS: 3_800,
-  CORRECT_BOOST_MS: 1_000,
-  WRONG_DROP_MS: 4_200,
-  BASE_DRAIN_RATE: 1.0,
-  DRAIN_RATE_STEP: 0.14,
-  MAX_DRAIN_RATE: 2.2,
+  MIN_START_MS: 3_000,
+  ZERO_SCORE_FLOOR_MS: 3_000,
+  FASTEST_BOOST_MS: 2_000,
+  CORRECT_BOOST_MS: 800,
+  WRONG_DROP_MS: 2_200,
+  BASE_DRAIN_RATE: 0.85,
+  DRAIN_RATE_STEP: 0.12,
+  MAX_DRAIN_RATE: 1.85,
 } as const;
 
 export const HOST_MOODS = [
@@ -68,10 +92,37 @@ export interface GamePresetDescriptor {
 
 export const GAME_PRESETS: readonly GamePresetDescriptor[] = [
   {
+    id: 'classic',
+    label: 'Soirée Buzz! (5 manches)',
+    detail: "Accumul' · Tartes · Rapid · Vol · Finale",
+    rounds: [
+      { roundTypeId: 'point-builder', questionCount: 6, timeLimitSec: 15 },
+      { roundTypeId: 'pie-fight', questionCount: 5, timeLimitSec: 15 },
+      { roundTypeId: 'speed-buzzer', questionCount: 6, timeLimitSec: 12 },
+      { roundTypeId: 'point-stealer', questionCount: 5, timeLimitSec: 15 },
+      { roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 },
+    ],
+    soloTestMode: false,
+  },
+  {
     id: 'quick',
     label: 'Partie rapide',
-    detail: '1 manche · 8 questions',
+    detail: "1 manche · 8 questions · Accumul' points",
     rounds: [{ roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 }],
+    soloTestMode: false,
+  },
+  {
+    id: 'pie',
+    label: "L'Entartage",
+    detail: '1 manche · 6 questions · Tartes à la crème',
+    rounds: [{ roundTypeId: 'pie-fight', questionCount: 6, timeLimitSec: 15 }],
+    soloTestMode: false,
+  },
+  {
+    id: 'steal',
+    label: 'Voleur de points',
+    detail: '1 manche · 6 questions · Vols stratégiques',
+    rounds: [{ roundTypeId: 'point-stealer', questionCount: 6, timeLimitSec: 15 }],
     soloTestMode: false,
   },
   {
@@ -84,29 +135,8 @@ export const GAME_PRESETS: readonly GamePresetDescriptor[] = [
   {
     id: 'sprint',
     label: 'Sprint Final',
-    detail: '1 manche · Survie · Tours élévatrices',
+    detail: '1 manche · Survie · Tours en or',
     rounds: [{ roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 }],
-    soloTestMode: false,
-  },
-  {
-    id: 'classic',
-    label: 'Partie classique',
-    detail: '2 manches · 14 questions',
-    rounds: [
-      { roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 },
-      { roundTypeId: 'speed-buzzer', questionCount: 6, timeLimitSec: 12 },
-    ],
-    soloTestMode: false,
-  },
-  {
-    id: 'marathon',
-    label: 'Grand quiz',
-    detail: '3 manches · Soirée Buzz! complète',
-    rounds: [
-      { roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 },
-      { roundTypeId: 'speed-buzzer', questionCount: 6, timeLimitSec: 12 },
-      { roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 },
-    ],
     soloTestMode: false,
   },
   {
@@ -209,6 +239,7 @@ export const SOCKET_EVENTS = {
   GAME_RESET: 'game:reset',
   PLAYER_SELECT_THEME: 'player:select_theme',
   PLAYER_ANSWER: 'player:answer',
+  PLAYER_ACTION: 'player:action',
   AUDIO_REPLAY: 'audio:replay',
   TV_QUESTION_AUDIO_ENDED: 'tv:question_audio_ended',
 } as const;

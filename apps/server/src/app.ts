@@ -14,6 +14,7 @@ import {
   MenuNavigatePayloadSchema,
   MenuSelectViewPayloadSchema,
   PingPayloadSchema,
+  PlayerActionPayloadSchema,
   PlayerAnswerPayloadSchema,
   PlayerJoinPayloadSchema,
   PlayerReconnectPayloadSchema,
@@ -674,6 +675,31 @@ export async function createServerApp(
         }
       } catch (error) {
         emitSocketError(socket, error, 'ANSWER_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.PLAYER_ACTION, (rawPayload) => {
+      const parsed = PlayerActionPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_ACTION',
+          message: 'Action invalide.',
+        });
+        return;
+      }
+
+      try {
+        const token = parsed.data.sessionToken ?? socket.data.sessionToken;
+        gameEngine.submitPlayerAction(socket.id, parsed.data.targetPlayerId, token);
+        const boundPlayerId = gameEngine.getPlayerIdBySocket(socket.id);
+        if (boundPlayerId) {
+          socket.data.playerId = boundPlayerId;
+        }
+        if (token) {
+          socket.data.sessionToken = token;
+        }
+      } catch (error) {
+        emitSocketError(socket, error, 'ACTION_FAILED');
       }
     });
 

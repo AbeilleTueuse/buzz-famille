@@ -28,10 +28,12 @@ export function computeInitialTowerAltitudeMs(
   if (maxScore <= 0) {
     return FINAL_COUNTDOWN_CONFIG.DEFAULT_EQUAL_START_MS;
   }
-  const ratio = Math.max(0, Math.min(1, score / maxScore));
-  return Math.round(
-    FINAL_COUNTDOWN_CONFIG.MIN_START_MS +
-      ratio * (FINAL_COUNTDOWN_CONFIG.LEADER_START_MS - FINAL_COUNTDOWN_CONFIG.MIN_START_MS),
+  const raw = Math.round(
+    (Math.max(0, score) / maxScore) * FINAL_COUNTDOWN_CONFIG.LEADER_START_MS,
+  );
+  return Math.max(
+    FINAL_COUNTDOWN_CONFIG.ZERO_SCORE_FLOOR_MS,
+    Math.min(FINAL_COUNTDOWN_CONFIG.MAX_ALTITUDE_MS, raw),
   );
 }
 
@@ -223,7 +225,7 @@ export function createFinalCountdownRoundPlugin(): RoundPlugin {
       id: 'final-countdown',
       name: 'Sprint Final',
       shortDescription:
-        'Tes points deviennent ta hauteur ! Réponds vite pour rester au sommet — toucher le sol = éliminé !',
+        'Épreuve en or : tes points fixent ta hauteur proportionnelle. Dernier joueur debout remporte la soirée !',
       minPlayers: MIN_PLAYERS,
       maxPlayers: MAX_PLAYERS,
       defaultQuestionCount: 15,
@@ -368,7 +370,7 @@ export function createFinalCountdownRoundPlugin(): RoundPlugin {
         tower.status = 'frozen';
 
         return {
-          pointsDelta: isFastest ? 300 : 150,
+          pointsDelta: 0,
           streakBonus: 0,
           newStreak: input.currentStreak + 1,
           triggersActionPhase: false,

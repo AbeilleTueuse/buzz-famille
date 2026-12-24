@@ -7,7 +7,7 @@ import {
   type PlayerInGame,
 } from '@buzz/shared';
 import gsap from 'gsap';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { audioEngine } from '../lib/audio';
 import { tvFx } from '../lib/fxCanvas';
 import { BuzzCountdownTimer } from './BuzzCountdownTimer';
@@ -22,21 +22,33 @@ const CHOICE_STYLES = [
   { key: 'D', bg: 'bg-buzz-green', text: 'text-buzz-navy' },
 ] as const;
 
-function getPillarBgColor(tower: FinalCountdownTowerState, altitudeMs: number): string {
+function getPillarBgColor(
+  tower: FinalCountdownTowerState,
+  altitudeMs: number,
+  isReveal: boolean,
+): string {
   if (tower.status === 'eliminated') {
     return '#334155';
+  }
+  if (isReveal) {
+    if (tower.lastOutcome === 'boost' || tower.lastOutcome === 'saved') {
+      return '#06D6A0';
+    }
+    if (tower.lastOutcome === 'drop') {
+      return '#FF3B4E';
+    }
   }
   if (tower.status === 'frozen') {
     return '#00C2FF';
   }
   const ratio = tower.maxAltitudeMs > 0 ? altitudeMs / tower.maxAltitudeMs : 0;
-  if (ratio <= 0.25) {
+  if (ratio <= 0.2) {
     return '#FF3B4E';
   }
-  if (ratio <= 0.45) {
-    return '#FF9F1C';
+  if (ratio <= 0.42) {
+    return '#F59E0B';
   }
-  return '#06D6A0';
+  return '#FFD166';
 }
 
 function formatAltitudeSec(ms: number): string {
@@ -105,31 +117,35 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
   latestRevealDataRef.current = { reveal, sprint, players, towersByPlayerId };
   const revealKey = isReveal && reveal ? `${reveal.questionId}-${snapshot.phaseStartedAt}` : null;
 
-  const applyTowerVisual = (
-    playerId: string,
-    tower: FinalCountdownTowerState,
-    altitudeMs: number,
-  ): void => {
-    const ratio = Math.max(0, Math.min(1, altitudeMs / Math.max(1, tower.maxAltitudeMs)));
-    const travelPx = Math.max(80, trackHeightRef.current - 126);
-    const yPx = -Math.round(ratio * travelPx);
+  const applyTowerVisual = useCallback(
+    (
+      playerId: string,
+      tower: FinalCountdownTowerState,
+      altitudeMs: number,
+      revealMode = false,
+    ): void => {
+      const ratio = Math.max(0, Math.min(1, altitudeMs / Math.max(1, tower.maxAltitudeMs)));
+      const travelPx = Math.max(80, trackHeightRef.current - 126);
+      const yPx = -Math.round(ratio * travelPx);
 
-    const pillar = pillarElsRef.current.get(playerId);
-    if (pillar) {
-      pillar.style.transform = `translate3d(0,0,0) scaleY(${ratio.toFixed(4)})`;
-      pillar.style.backgroundColor = getPillarBgColor(tower, altitudeMs);
-    }
+      const pillar = pillarElsRef.current.get(playerId);
+      if (pillar) {
+        pillar.style.transform = `translate3d(0,0,0) scaleY(${ratio.toFixed(4)})`;
+        pillar.style.backgroundColor = getPillarBgColor(tower, altitudeMs, revealMode);
+      }
 
-    const head = headElsRef.current.get(playerId);
-    if (head) {
-      head.style.transform = `translate3d(0, ${yPx}px, 0)`;
-    }
+      const head = headElsRef.current.get(playerId);
+      if (head) {
+        head.style.transform = `translate3d(0, ${yPx}px, 0)`;
+      }
 
-    const label = timeElsRef.current.get(playerId);
-    if (label) {
-      label.textContent = tower.status === 'eliminated' ? 'OUT' : formatAltitudeSec(altitudeMs);
-    }
-  };
+      const label = timeElsRef.current.get(playerId);
+      if (label) {
+        label.textContent = tower.status === 'eliminated' ? 'OUT' : formatAltitudeSec(altitudeMs);
+      }
+    },
+    [],
+  );
 
   // Mesure la hauteur du puits des tours (resize-safe, sans écraser les tweens de REVEAL)
   useEffect(() => {
@@ -142,13 +158,13 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
         return;
       }
       for (const t of sprint.towers) {
-        applyTowerVisual(t.playerId, t, t.altitudeMs);
+        applyTowerVisual(t.playerId, t, t.altitudeMs, false);
       }
     };
     measure();
     window.addEventListener('resize', measure, { passive: true });
     return () => window.removeEventListener('resize', measure);
-  }, [players.length, isReveal, sprint]);
+  }, [players.length, isReveal, sprint, applyTowerVisual]);
 
   // Sons de buzzer temps réel pendant ANSWERING
   useEffect(() => {
@@ -241,7 +257,7 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [sprint, isReveal, snapshot.hostControls.paused, snapshot.serverTimestamp]);
+  }, [sprint, isReveal, snapshot.hostControls.paused, snapshot.serverTimestamp, applyTowerVisual]);
 
   // Chorégraphie REVEAL : tween numérique des tours (boosts turbo / chutes lourdes) + FX + stingers Rick
   useEffect(() => {
@@ -287,16 +303,16 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
 
         if (Math.abs(endAlt - startAlt) > 1) {
           const counter = { alt: startAlt };
-          applyTowerVisual(player.playerId, tower, startAlt);
+          applyTowerVisual(player.playerId, tower, startAlt, true);
           gsap.to(counter, {
             alt: endAlt,
             duration: isBoost ? 0.62 : isDrop ? 0.52 : 0.42,
             ease: isBoost ? 'back.out(1.6)' : isDrop ? 'power3.in' : 'power2.out',
-            onUpdate: () => applyTowerVisual(player.playerId, tower, counter.alt),
-            onComplete: () => applyTowerVisual(player.playerId, tower, endAlt),
+            onUpdate: () => applyTowerVisual(player.playerId, tower, counter.alt, true),
+            onComplete: () => applyTowerVisual(player.playerId, tower, endAlt, true),
           });
         } else {
-          applyTowerVisual(player.playerId, tower, endAlt);
+          applyTowerVisual(player.playerId, tower, endAlt, true);
         }
 
         if (isBoost) {
@@ -327,7 +343,7 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
     }, rootRef);
 
     return () => ctx.revert();
-  }, [revealKey]);
+  }, [revealKey, applyTowerVisual]);
 
   if (!question) {
     return null;
@@ -355,12 +371,12 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0 w-full max-w-[112rem] flex-col gap-3 py-1">
-      {/* Bandeau Jumbotron Sprint Final */}
-      <section className="buzz-panel-surface buzz-bevel-card grid shrink-0 grid-cols-[minmax(0,1fr)_7.25rem] items-center gap-5 rounded-3xl border-4 border-buzz-coral px-7 py-3.5 shadow-cartoon">
+      {/* Bandeau Jumbotron Sprint Final en Or */}
+      <section className="buzz-panel-surface buzz-bevel-card grid shrink-0 grid-cols-[minmax(0,1fr)_7.25rem] items-center gap-5 rounded-3xl border-4 border-buzz-yellow px-7 py-3.5 shadow-cartoon">
         <div className="min-w-0">
           <div className="mb-1 flex flex-wrap items-center gap-2 text-xs font-black uppercase tracking-wide lg:text-sm">
-            <span className="rounded-lg border-2 border-buzz-navy bg-buzz-coral px-3 py-0.5 text-white">
-              🔥 SPRINT FINAL
+            <span className="rounded-lg border-2 border-buzz-navy bg-buzz-yellow px-3 py-0.5 text-buzz-navy">
+              🏆 SPRINT FINAL · OR
             </span>
             <span className={`rounded-lg border-2 border-buzz-navy px-2.5 py-0.5 tabular-nums ${speedBadgeClass}`}>
               Vitesse ×{drainRate.toFixed(1).replace('.', ',')}
@@ -507,8 +523,8 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
         {/* COLONNE DROITE : Puits des tours élévatrices 2.5D (60 FPS GPU-only) */}
         <section className="buzz-panel-surface buzz-tower-shaft relative col-span-7 flex min-h-0 flex-col overflow-hidden rounded-3xl border-4 border-buzz-navy px-4 pt-3 shadow-cartoon">
           {/* Repères d'altitude horizontaux statiques */}
-          <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-between px-5 text-[10px] font-black uppercase tracking-widest text-buzz-cyan/70">
-            <span>▲ Sommet 30s</span>
+          <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-between px-5 text-[10px] font-black uppercase tracking-widest text-buzz-yellow/80">
+            <span>▲ Sommet 30s · Finale en Or</span>
             <span>Sprint Final — Buzz! 2.5D</span>
           </div>
           <div
@@ -632,10 +648,26 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
                       size={isCompact ? 54 : 68}
                     />
 
-                    {/* Plateforme 2.5D + Nom + Compteur d'altitude */}
+                    {/* Plateforme 2.5D (verte si juste, rouge si faux au REVEAL façon Buzz!) + Nom + Altitude */}
                     <div
-                      className="buzz-bevel-card -mt-1 flex w-full flex-col items-center rounded-xl border-4 border-buzz-navy px-1.5 py-1 text-center shadow-cartoon"
-                      style={{ backgroundColor: isEliminated ? '#334155' : player.podiumColor }}
+                      className={`buzz-bevel-card -mt-1 flex w-full flex-col items-center rounded-xl border-4 px-1.5 py-1 text-center shadow-cartoon ${
+                        isEliminated
+                          ? 'border-red-500'
+                          : isReveal && result?.isCorrect
+                            ? 'border-emerald-200'
+                            : isReveal && result && !result.isCorrect
+                              ? 'border-red-200'
+                              : 'border-buzz-navy'
+                      }`}
+                      style={{
+                        backgroundColor: isEliminated
+                          ? '#334155'
+                          : isReveal && result?.isCorrect
+                            ? '#06D6A0'
+                            : isReveal && result && !result.isCorrect
+                              ? '#FF3B4E'
+                              : player.podiumColor,
+                      }}
                     >
                       <div className="flex w-full items-center justify-center gap-1">
                         {votedColor && (
@@ -645,7 +677,9 @@ export function TvFinalCountdownStage({ snapshot, isHostSpeaking }: TvQuestionSt
                         )}
                         <span
                           className={`truncate font-black leading-none ${
-                            isEliminated ? 'text-white/70' : 'text-buzz-navy'
+                            isEliminated || (isReveal && result && !result.isCorrect)
+                              ? 'text-white'
+                              : 'text-buzz-navy'
                           } ${isCompact ? 'text-xs' : 'text-sm'}`}
                         >
                           {player.name}

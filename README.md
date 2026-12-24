@@ -52,7 +52,7 @@ npm.cmd run start
 
 Endpoints REST utiles : `/api/assets-manifest` (`GET`), `/api/settings` (`GET` / `PATCH`), `/api/stats/champion` (`GET`), `/api/stats/leaderboard` (`GET`), `/api/players` (`GET` / `POST`), `/api/players/:id` (`PATCH` / `DELETE`), `/api/players/:id/stats` (`GET`), `/api/system/power-status` (`GET`), `/api/system/poweroff` (`POST`, réservé à l'hôte).
 
-> **Manches disponibles** : `point-builder` (*Accumul' points*), `speed-buzzer` (*Rapid-O-Buzzer* — 500 / 350 / 250 / 175… pts selon la vitesse de bonne réponse), `classic` (*Classique*) et `final-countdown` (*Sprint Final* — tours élévatrices de survie : les points deviennent l'altitude de départ, la plus rapide gagne un boost, mauvaise réponse = chute, toucher le sol = éliminé). Préréglages du salon : `quick`, `rapid`, `sprint`, `classic`, `marathon` (enchaîne `point-builder`, `speed-buzzer` puis `final-countdown`), `solo`.
+> **Manches disponibles** : `point-builder` (*Accumul' points*), `pie-fight` (*L'Entartage* — le plus rapide entarte un rival `-300 pts`), `speed-buzzer` (*Rapid-O-Buzzer* — 500 / 350 / 250 / 175… pts), `point-stealer` (*Voleur de points* — le plus rapide pique jusqu'à `400 pts`), `classic` (*Classique*) et `final-countdown` (*Sprint Final · Or* — tours élévatrices proportionnelles aux points accumulés, plateforme verte si juste / rouge si faux, dernier debout gagne). Préréglage phare : `classic` (**Soirée Buzz! 5 manches** : `point-builder` → `pie-fight` → `speed-buzzer` → `point-stealer` → `final-countdown`) + modes individuels `quick`, `pie`, `steal`, `rapid`, `sprint`, `solo`.
 
 > **Sprites & SFX personnalisés (optionnel)** :
 > - Joueurs : `assets/characters/<id>/<pose>.png` (`char-1` à `char-8` ; poses : `idle`, `thinking`, `happy`, `shocked`).

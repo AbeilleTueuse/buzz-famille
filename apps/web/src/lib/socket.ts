@@ -102,6 +102,7 @@ export interface SocketConnectionState {
   resetGame: () => void;
   selectTheme: (categoryIndex: number) => void;
   submitAnswer: (choiceIndex: number) => void;
+  submitAction: (targetPlayerId: string) => void;
   sendHostControl: (action: HostAction) => void;
   notifyQuestionAudioEnded: (questionId: string) => void;
   navigateMenu: (direction: MenuNavDirection) => void;
@@ -177,6 +178,11 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
   const submitAnswer = useCallback((choiceIndex: number) => {
     const sessionToken = sessionRef.current?.sessionToken ?? readStoredSessionToken() ?? undefined;
     socketRef.current?.emit(SOCKET_EVENTS.PLAYER_ANSWER, { choiceIndex, sessionToken });
+  }, []);
+
+  const submitAction = useCallback((targetPlayerId: string) => {
+    const sessionToken = sessionRef.current?.sessionToken ?? readStoredSessionToken() ?? undefined;
+    socketRef.current?.emit(SOCKET_EVENTS.PLAYER_ACTION, { targetPlayerId, sessionToken });
   }, []);
 
   const sendHostControl = useCallback((action: HostAction) => {
@@ -394,6 +400,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     resetGame,
     selectTheme,
     submitAnswer,
+    submitAction,
     sendHostControl,
     notifyQuestionAudioEnded,
     navigateMenu,

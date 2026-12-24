@@ -1,4 +1,12 @@
-import type { PlayerInGame, Question, RoundDefinition, RoundPublicState } from '@buzz/shared';
+import type {
+  ActionPhaseKind,
+  EffectOverlay,
+  PlayerInGame,
+  Question,
+  QuestionReveal,
+  RoundDefinition,
+  RoundPublicState,
+} from '@buzz/shared';
 
 export interface RoundRuntimeContext {
   gameId: string;
@@ -39,6 +47,25 @@ export interface RoundActionInput {
   actionType: string;
 }
 
+export interface RoundActionPrompt {
+  kind: ActionPhaseKind;
+  actorPlayerId: string;
+  eligibleTargetIds: string[];
+  promptTitle: string;
+  promptSubtitle: string;
+  pointsAmount: number;
+}
+
+export interface RoundActionResolution {
+  actorPlayerId: string;
+  targetPlayerId: string;
+  actorPointsDelta: number;
+  targetPointsDelta: number;
+  actualPointsDelta: number;
+  targetEffect?: EffectOverlay;
+  eventType: string;
+}
+
 export interface RoundPlugin {
   readonly definition: RoundDefinition;
   onRoundStart?(context: RoundRuntimeContext): void;
@@ -50,6 +77,12 @@ export interface RoundPlugin {
   onAnswer(context: RoundRuntimeContext, input: RoundAnswerInput): RoundAnswerOutcome;
   onReveal?(context: RoundRuntimeContext): void;
   onAction?(context: RoundRuntimeContext, input: RoundActionInput): void;
+  createActionPrompt?(context: RoundRuntimeContext, reveal: QuestionReveal): RoundActionPrompt | null;
+  resolveAction?(
+    context: RoundRuntimeContext,
+    actorPlayerId: string,
+    targetPlayerId: string,
+  ): RoundActionResolution | null;
   onRoundEnd?(context: RoundRuntimeContext): void;
   shouldEndRoundEarly?(): boolean;
   getPublicRoundState?(): RoundPublicState | null;

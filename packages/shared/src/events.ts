@@ -14,6 +14,7 @@ import type {
   MenuNavigatePayload,
   MenuSelectViewPayload,
   PingPayload,
+  PlayerActionPayload,
   PlayerAnswerPayload,
   PlayerJoinPayload,
   PlayerReconnectPayload,
@@ -49,6 +50,7 @@ export interface ClientToServerEvents {
   [SOCKET_EVENTS.GAME_RESET]: () => void;
   [SOCKET_EVENTS.PLAYER_SELECT_THEME]: (payload: PlayerSelectThemePayload) => void;
   [SOCKET_EVENTS.PLAYER_ANSWER]: (payload: PlayerAnswerPayload) => void;
+  [SOCKET_EVENTS.PLAYER_ACTION]: (payload: PlayerActionPayload) => void;
   [SOCKET_EVENTS.TV_QUESTION_AUDIO_ENDED]: (payload: TvQuestionAudioEndedPayload) => void;
 }
 

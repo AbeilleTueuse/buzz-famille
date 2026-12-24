@@ -11,6 +11,7 @@ import { CharacterAvatar } from '../components/CharacterAvatar';
 import { ConsoleHomeView } from '../components/ConsoleHomeView';
 import { QrPairingModal } from '../components/QrPairingModal';
 import { RickHost } from '../components/RickHost';
+import { TvActionPhaseStage } from '../components/TvActionPhaseStage';
 import { TvCurtains, type CurtainState } from '../components/TvCurtains';
 import { TvFxCanvas } from '../components/TvFxCanvas';
 import { loadAssetsManifest } from '../lib/assetsManifest';
@@ -27,12 +28,13 @@ const CHOICE_STYLES = [
 ] as const;
 
 const PRESET_ACCENTS = [
+  { bg: 'bg-buzz-yellow text-buzz-navy', border: 'border-l-buzz-yellow' },
   { bg: 'bg-buzz-green text-buzz-navy', border: 'border-l-buzz-green' },
+  { bg: 'bg-pink-400 text-buzz-navy', border: 'border-l-pink-400' },
+  { bg: 'bg-amber-400 text-buzz-navy', border: 'border-l-amber-400' },
   { bg: 'bg-buzz-cyan text-buzz-navy', border: 'border-l-buzz-cyan' },
   { bg: 'bg-buzz-coral text-white', border: 'border-l-buzz-coral' },
-  { bg: 'bg-buzz-yellow text-buzz-navy', border: 'border-l-buzz-yellow' },
   { bg: 'bg-buzz-violet text-white', border: 'border-l-buzz-violet' },
-  { bg: 'bg-slate-200 text-buzz-navy', border: 'border-l-slate-200' },
 ] as const;
 
 const CURTAIN_CLOSE_MS = 260;
@@ -316,12 +318,27 @@ export function TvPage() {
     }
   }, [snapshot]);
 
-  // Synchronisation de l'état audio (déblocage autoplay & mute)
+  // Synchronisation de l'état audio + tentative silencieuse d'autoplay (zéro bandeau intrusive)
   useEffect(() => {
-    return audioEngine.subscribe(() => {
+    const unsubscribe = audioEngine.subscribe(() => {
       setAudioUnlocked(audioEngine.isAudioUnlocked());
       setMuted(audioEngine.isMuted());
     });
+    void audioEngine.probeAutoplayUnlock();
+
+    const unlockOnce = (): void => {
+      if (!audioEngine.isAudioUnlocked()) {
+        audioEngine.unlockAudio();
+      }
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true, once: true });
+    window.addEventListener('keydown', unlockOnce, { passive: true, once: true });
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+    };
   }, []);
 
   // Musique de fond plateau TV (ambiance menu vs jeu vs Sprint Final, coupure propre au démontage)
@@ -670,6 +687,18 @@ export function TvPage() {
               </span>
             )}
 
+          {!audioUnlocked && !muted && (
+            <button
+              type="button"
+              onClick={handleUnlockAudio}
+              className="flex items-center gap-1.5 rounded-xl border-2 border-buzz-yellow bg-buzz-yellow/20 px-3 py-1.5 text-sm font-black text-buzz-yellow hover:bg-buzz-yellow/35"
+              title="Activer le son du plateau"
+            >
+              <span>🔇</span>
+              <span>Son</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => connection.toggleQrModal()}
@@ -691,19 +720,6 @@ export function TvPage() {
           />
         </div>
       </header>
-
-      {/* Bandeau de déblocage Autoplay navigateur */}
-      {!audioUnlocked && !muted && (
-        <div className="relative z-[45] flex justify-center px-4 pb-1.5">
-          <button
-            type="button"
-            onClick={handleUnlockAudio}
-            className="rounded-2xl border-4 border-buzz-navy bg-buzz-yellow px-7 py-2 text-base font-black text-buzz-navy shadow-cartoon transition-transform duration-150 hover:scale-105 md:text-xl"
-          >
-            Activer le son du plateau 🔊
-          </button>
-        </div>
-      )}
 
       {/* Zone centrale de plateau TV */}
       <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-6 md:px-16 xl:px-24">
@@ -742,34 +758,42 @@ export function TvPage() {
               return (
                 <div
                   key="lobby-preset"
-                  className="tv-phase-card buzz-panel-surface flex w-full max-w-4xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
+                  className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
                 >
                   <h1 className="cartoon-outline text-center text-5xl font-black text-white lg:text-6xl">
                     Type de <span className="text-buzz-yellow">partie</span>
                   </h1>
 
-                  <div className="flex flex-col gap-3">
+                  <div className="grid grid-cols-2 gap-3.5">
                     {GAME_PRESETS.map((preset, idx) => {
                       const focused = lobbyFocus === idx;
                       const accent = PRESET_ACCENTS[idx % PRESET_ACCENTS.length] ?? PRESET_ACCENTS[0];
+                      const isFlagship = idx === 0;
                       return (
                         <button
                           key={preset.id}
                           type="button"
                           onClick={() => selectPreset(preset)}
-                          className={`buzz-bevel-card flex w-full items-center justify-between gap-6 rounded-2xl border-4 border-buzz-navy px-8 py-4.5 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
+                          className={`buzz-bevel-card flex w-full items-center justify-between gap-4 rounded-2xl border-4 border-buzz-navy px-7 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
+                            isFlagship ? 'col-span-2 py-5' : 'py-4'
+                          } ${
                             focused
-                              ? `scale-[1.03] border-white ${accent.bg}`
+                              ? `scale-[1.02] border-white ${accent.bg}`
                               : `border-l-[12px] ${accent.border} bg-black/35 text-white opacity-90 hover:opacity-100`
                           }`}
                         >
-                          <span className="py-1 text-3xl font-black lg:text-4xl">
+                          <span
+                            className={`font-black leading-tight ${
+                              isFlagship ? 'text-3xl lg:text-4xl' : 'text-2xl lg:text-3xl'
+                            }`}
+                          >
+                            {isFlagship ? '🏆 ' : ''}
                             {preset.label}
                           </span>
                           <span
-                            className={`text-lg font-bold lg:text-xl ${
-                              focused ? 'opacity-85' : 'text-buzz-yellow'
-                            }`}
+                            className={`shrink-0 text-right font-bold ${
+                              isFlagship ? 'text-lg lg:text-xl' : 'text-sm lg:text-base'
+                            } ${focused ? 'opacity-85' : 'text-buzz-yellow'}`}
                           >
                             {formatFrenchTypography(preset.detail)}
                           </span>
@@ -945,6 +969,13 @@ export function TvPage() {
           return <StageComponent snapshot={snapshot} isHostSpeaking={isHostSpeaking} />;
         })()}
 
+        {phase === 'ACTION_PHASE' && snapshot?.actionPhase && (
+          <TvActionPhaseStage
+            key={`action-${snapshot.roundIndex}-${snapshot.questionIndex}`}
+            snapshot={snapshot}
+          />
+        )}
+
         {phase === 'SCOREBOARD' && (
           <div
             key={`scoreboard-${snapshot?.roundIndex ?? 0}`}
@@ -1083,9 +1114,10 @@ export function TvPage() {
         )}
       </main>
 
-      {/* Rangée des pupitres joueurs (masquée dans HOME_MENU, QUESTION_STAGE et SELECT_PRESET) */}
+      {/* Rangée des pupitres joueurs (masquée dans HOME_MENU, QUESTION_STAGE, ACTION_PHASE et SELECT_PRESET) */}
       {menuPhase !== 'HOME_MENU' &&
         phaseGroup !== 'QUESTION_STAGE' &&
+        phase !== 'ACTION_PHASE' &&
         !(menuPhase === 'LOBBY' && menuSnap?.menuState.lobbyStep === 'SELECT_PRESET') && (
           <footer className="relative z-10 px-4 pb-2 pt-1.5 md:px-14 xl:px-16">
             {players.length > 0 ? (

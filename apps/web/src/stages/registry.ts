@@ -55,6 +55,48 @@ const STAGE_REGISTRY = new Map<RoundTypeId, TvRoundStageConfig>([
     },
   ],
   [
+    'pie-fight',
+    {
+      id: 'pie-fight',
+      badgeLabel: "L'ENTARTAGE",
+      badgeClass: 'bg-pink-400 text-buzz-navy',
+      studioMood: 'clash',
+      musicMode: 'game',
+      introTagline: 'Le plus rapide entarte un rival (-300 pts) !',
+      showSpeedLadder: false,
+      QuestionStageComponent: TvQuestionStage,
+      formatBuzzPill: () => '🥧',
+      formatRevealPoints: (result) =>
+        result.isCorrect
+          ? result.speedRank === 1
+            ? `🥧 +${result.pointsEarned}`
+            : `+${result.pointsEarned}`
+          : '✗',
+      triggerRevealFx: (reveal) => triggerCommonRevealFx(reveal, false),
+    },
+  ],
+  [
+    'point-stealer',
+    {
+      id: 'point-stealer',
+      badgeLabel: 'VOLEUR DE POINTS',
+      badgeClass: 'bg-amber-400 text-buzz-navy',
+      studioMood: 'gold',
+      musicMode: 'game',
+      introTagline: 'Le plus rapide vole jusqu’à 400 pts à un rival !',
+      showSpeedLadder: false,
+      QuestionStageComponent: TvQuestionStage,
+      formatBuzzPill: () => '💰',
+      formatRevealPoints: (result) =>
+        result.isCorrect
+          ? result.speedRank === 1
+            ? '💰 VOL !'
+            : `+${result.pointsEarned}`
+          : '✗',
+      triggerRevealFx: (reveal) => triggerCommonRevealFx(reveal, false),
+    },
+  ],
+  [
     'speed-buzzer',
     {
       id: 'speed-buzzer',
@@ -96,16 +138,16 @@ const STAGE_REGISTRY = new Map<RoundTypeId, TvRoundStageConfig>([
     'final-countdown',
     {
       id: 'final-countdown',
-      badgeLabel: 'SPRINT FINAL',
-      badgeClass: 'bg-buzz-coral text-white',
-      studioMood: 'sprint',
+      badgeLabel: 'SPRINT FINAL · OR',
+      badgeClass: 'bg-buzz-yellow text-buzz-navy',
+      studioMood: 'gold',
       musicMode: 'final',
-      introTagline: 'Ne touchez jamais le sol ! Le dernier survivant remporte le show !',
+      introTagline: 'Épreuve en or : vos points deviennent votre hauteur — dernier debout gagne !',
       showSpeedLadder: false,
       QuestionStageComponent: TvFinalCountdownStage,
       onIntroAudio: () => audioEngine.playFinalCountdownIntro(),
       formatBuzzPill: () => '🛡️',
-      formatRevealPoints: (result) => (result.isCorrect ? `+${result.pointsEarned}` : '✗'),
+      formatRevealPoints: (result) => (result.isCorrect ? '✓' : '✗'),
       triggerRevealFx: (reveal) => triggerCommonRevealFx(reveal, false),
     },
   ],

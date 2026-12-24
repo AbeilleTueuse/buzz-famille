@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  ACTION_PHASE_KINDS,
   CHARACTER_POSES,
   CLIENT_ROLES,
   CONTROLLER_STATUSES,
@@ -287,6 +288,25 @@ export const RoundPublicStateSchema = z.discriminatedUnion('kind', [
 ]);
 export type RoundPublicState = z.infer<typeof RoundPublicStateSchema>;
 
+export const ActionPhaseKindSchema = z.enum(ACTION_PHASE_KINDS);
+export type ActionPhaseKind = z.infer<typeof ActionPhaseKindSchema>;
+
+export const ActionPhaseStateSchema = z.object({
+  kind: ActionPhaseKindSchema,
+  actorPlayerId: z.string().min(1),
+  actorName: z.string().min(1).max(24),
+  actorAvatarId: z.string().min(1),
+  eligibleTargetIds: z.array(z.string().min(1)),
+  promptTitle: z.string().min(1),
+  promptSubtitle: z.string().min(1),
+  pointsAmount: z.number().int().min(0),
+  resolvedTargetId: z.string().min(1).nullable(),
+  resolvedTargetName: z.string().min(1).nullable(),
+  actualPointsDelta: z.number().int(),
+  autoSelected: z.boolean(),
+});
+export type ActionPhaseState = z.infer<typeof ActionPhaseStateSchema>;
+
 export const PlayerAnswerSummarySchema = z.object({
   playerId: z.string().min(1),
   choiceIndex: z.number().int().min(0).max(3).nullable(),
@@ -392,6 +412,7 @@ export const GameStateSnapshotSchema = z.object({
   totalRounds: z.number().int().min(0),
   currentRound: RoundDefinitionSchema.nullable(),
   roundState: RoundPublicStateSchema.nullable().default(null),
+  actionPhase: ActionPhaseStateSchema.nullable().default(null),
   themeSelection: ThemeSelectionSchema.nullable(),
   currentRoundTheme: z.string().min(1).nullable(),
   questionIndex: z.number().int().min(0),
@@ -539,6 +560,12 @@ export const PlayerAnswerPayloadSchema = z.object({
   sessionToken: z.string().min(1).optional(),
 });
 export type PlayerAnswerPayload = z.infer<typeof PlayerAnswerPayloadSchema>;
+
+export const PlayerActionPayloadSchema = z.object({
+  targetPlayerId: z.string().min(1),
+  sessionToken: z.string().min(1).optional(),
+});
+export type PlayerActionPayload = z.infer<typeof PlayerActionPayloadSchema>;
 
 export const TvQuestionAudioEndedPayloadSchema = z.object({
   questionId: z.string().min(1),

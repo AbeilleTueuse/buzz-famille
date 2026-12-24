@@ -24,7 +24,9 @@ export type SfxKey =
   | 'clash_fahh'
   | 'tower_boost'
   | 'tower_drop'
-  | 'tower_eliminated';
+  | 'tower_eliminated'
+  | 'pie_splat'
+  | 'point_steal';
 
 const SFX_MATCHERS: Record<SfxKey, RegExp> = {
   buzz: /^buzz(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
@@ -38,6 +40,8 @@ const SFX_MATCHERS: Record<SfxKey, RegExp> = {
   tower_boost: /^tower[-_]?boost(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
   tower_drop: /^tower[-_]?drop(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
   tower_eliminated: /^tower[-_]?eliminated(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  pie_splat: /^pie[-_]?splat(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  point_steal: /^point[-_]?steal(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
 };
 
 /** Compensation de niveau : les MP3 TTS sont normalisés à -16 LUFS, les oscillateurs WebAudio sont plus bas. */
@@ -105,6 +109,39 @@ class AudioEngine {
 
   isAudioUnlocked(): boolean {
     return this.unlocked;
+  }
+
+  /**
+   * Tente de débloquer silencieusement l'AudioContext dès le chargement (réussit sans clic
+   * sur PS4 Chrome kiosque avec --autoplay-policy=no-user-gesture-required).
+   */
+  async probeAutoplayUnlock(): Promise<boolean> {
+    if (this.unlocked) {
+      return true;
+    }
+    try {
+      const ctx = this.getOrCreateAudioContext();
+      if (!ctx) {
+        return false;
+      }
+      if (ctx.state === 'suspended') {
+        await Promise.race([
+          ctx.resume().catch(() => {}),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 250)),
+        ]);
+      }
+      if (ctx.state === 'running') {
+        this.unlocked = true;
+        this.syncBackgroundGain(true);
+        this.ensureBackgroundLoop();
+        void this.preloadSfxBuffers();
+        this.notifyListeners();
+        return true;
+      }
+    } catch {
+      // autoplay requires a gesture on this browser
+    }
+    return false;
   }
 
   unlockAudio(): void {
@@ -899,6 +936,26 @@ class AudioEngine {
     this.playTone(190, 0.52, 'sawtooth', 0.16, 0, 52);
     this.playTone(142, 0.6, 'square', 0.1, 0.04, 44);
     this.playTone(95, 0.55, 'triangle', 0.18, 0.12, 38);
+  }
+
+  playPieSplat(): void {
+    this.temporaryDuck(800);
+    if (this.playSfxBuffer('pie_splat', 0.95)) {
+      return;
+    }
+    this.playTone(260, 0.09, 'sawtooth', 0.14, 0, 88);
+    this.playTone(150, 0.18, 'square', 0.11, 0.04, 58);
+    this.playTone(420, 0.14, 'triangle', 0.09, 0.02, 110);
+  }
+
+  playPointSteal(): void {
+    this.temporaryDuck(800);
+    if (this.playSfxBuffer('point_steal', 0.9)) {
+      return;
+    }
+    this.playTone(587.33, 0.09, 'triangle', 0.14, 0, 880);
+    this.playTone(783.99, 0.11, 'triangle', 0.15, 0.08, 1046.5);
+    this.playTone(1046.5, 0.22, 'sine', 0.16, 0.16, 1318.5);
   }
 }
 

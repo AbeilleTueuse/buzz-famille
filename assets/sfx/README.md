@@ -18,5 +18,7 @@ Formats acceptés : `.mp3`, `.ogg`, `.wav`, `.m4a`.
 | `tower-boost.mp3` | Sprint Final — boost d'altitude de la réponse la plus rapide |
 | `tower-drop.mp3` | Sprint Final — chute d'une tour après mauvaise réponse |
 | `tower-eliminated.mp3` | Sprint Final — élimination quand une tour touche le sol |
+| `pie-splat.mp3` | L'Entartage — impact de la tarte à la crème |
+| `point-steal.mp3` | Voleur de points — vol réussi |
 
 > **Astuce sprites custom :** tu peux aussi déposer tes PNG transparents de Rick dans `assets/host/rick/<mood>.png` (`idle`, `speaking`, `celebrate`, `impressed`, `sarcastic`, `clash`, `shocked`) et ceux des joueurs dans `assets/characters/<id>/<pose>.png`.

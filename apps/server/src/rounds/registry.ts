@@ -1,7 +1,9 @@
 import type { RoundDefinition, RoundTypeId } from '@buzz/shared';
 import { classicRoundPlugin } from './plugins/classic.js';
 import { createFinalCountdownRoundPlugin } from './plugins/final-countdown.js';
+import { pieFightRoundPlugin } from './plugins/pie-fight.js';
 import { pointBuilderRoundPlugin } from './plugins/point-builder.js';
+import { pointStealerRoundPlugin } from './plugins/point-stealer.js';
 import { speedBuzzerRoundPlugin } from './plugins/speed-buzzer.js';
 import type { RoundPlugin } from './types.js';
 
@@ -36,7 +38,9 @@ export class RoundRegistry {
 export function createDefaultRoundRegistry(): RoundRegistry {
   const registry = new RoundRegistry();
   registry.register(pointBuilderRoundPlugin);
+  registry.register(pieFightRoundPlugin);
   registry.register(speedBuzzerRoundPlugin);
+  registry.register(pointStealerRoundPlugin);
   registry.register(classicRoundPlugin);
   registry.register(createFinalCountdownRoundPlugin());
   return registry;
