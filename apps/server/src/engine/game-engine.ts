@@ -87,7 +87,7 @@ const DEFAULT_TIMINGS: GameEngineTimings = {
   audioEndMicroPauseMs: 400,
   ttsSafetyBufferMs: 3000,
   revealMs: 4800,
-  actionSelectMs: 9000,
+  actionSelectMs: 12000,
   actionResolvedMs: 2800,
   scoreboardMs: 4800,
   allAnsweredDelayMs: 450,
@@ -503,6 +503,13 @@ export class GameEngine {
           ? profile.name
           : `Manette ${existing.controllerNumber}`;
       this.socketToDeviceId.set(socketId, existing.deviceId);
+      if (isSeatedInActiveGame && profile) {
+        const seatedPlayer = this.playersById.get(profile.id);
+        if (seatedPlayer) {
+          seatedPlayer.socketId = socketId;
+          seatedPlayer.connected = true;
+        }
+      }
       this.onStateChange();
       return this.toControllerSnapshot(existing);
     }
@@ -528,6 +535,13 @@ export class GameEngine {
 
     this.controllersByDeviceId.set(ctrl.deviceId, ctrl);
     this.socketToDeviceId.set(socketId, ctrl.deviceId);
+    if (isSeatedInActiveGame && profile) {
+      const seatedPlayer = this.playersById.get(profile.id);
+      if (seatedPlayer) {
+        seatedPlayer.socketId = socketId;
+        seatedPlayer.connected = true;
+      }
+    }
 
     // IMPORTANT : ne jamais fermer qrModalOpen automatiquement dès la 1re connexion !
     this.onStateChange();
@@ -1146,24 +1160,31 @@ export class GameEngine {
       return directPlayerId;
     }
 
-    if (!sessionToken) {
-      return null;
+    if (sessionToken) {
+      const tokenPlayerId = this.tokenToPlayerId.get(sessionToken);
+      if (tokenPlayerId) {
+        const player = this.playersById.get(tokenPlayerId);
+        if (player) {
+          player.socketId = socketId;
+          player.connected = true;
+          return player.playerId;
+        }
+        this.tokenToPlayerId.delete(sessionToken);
+      }
     }
 
-    const tokenPlayerId = this.tokenToPlayerId.get(sessionToken);
-    if (!tokenPlayerId) {
-      return null;
+    const devId = this.socketToDeviceId.get(socketId);
+    const ctrl = devId ? this.controllersByDeviceId.get(devId) : undefined;
+    if (ctrl?.status === 'ready' && ctrl.playerId) {
+      const seated = this.playersById.get(ctrl.playerId);
+      if (seated) {
+        seated.socketId = socketId;
+        seated.connected = true;
+        return seated.playerId;
+      }
     }
 
-    const player = this.playersById.get(tokenPlayerId);
-    if (!player) {
-      this.tokenToPlayerId.delete(sessionToken);
-      return null;
-    }
-
-    player.socketId = socketId;
-    player.connected = true;
-    return player.playerId;
+    return null;
   }
 
   private clearTimers(): void {

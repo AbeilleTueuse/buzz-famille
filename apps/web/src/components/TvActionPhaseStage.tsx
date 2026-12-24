@@ -60,6 +60,10 @@ export function TvActionPhaseStage({ snapshot }: TvActionPhaseStageProps) {
 
   const isPie = action.kind === 'pie-throw';
   const isResolved = action.resolvedTargetId !== null;
+  const resolvedTarget = action.resolvedTargetId
+    ? (snapshot.players.find((p) => p.playerId === action.resolvedTargetId) ?? null)
+    : null;
+  const victimLost = resolvedTarget ? Math.max(0, -resolvedTarget.lastPointsDelta) : 0;
   const eligiblePlayers = snapshot.players.filter((p) =>
     action.eligibleTargetIds.includes(p.playerId),
   );
@@ -73,7 +77,7 @@ export function TvActionPhaseStage({ snapshot }: TvActionPhaseStageProps) {
       ? action.actualPointsDelta < 0
         ? `SPLAAATCH ! ${action.resolvedTargetName} prend ${action.actualPointsDelta} pts en pleine face ! FAAAAHHHHH !`
         : `${action.resolvedTargetName} était déjà à sec, mais quelle tarte magistrale !`
-      : action.actualPointsDelta > 0
+      : victimLost > 0
         ? `HOLD-UP ! ${action.actorName} pique +${action.actualPointsDelta} pts à ${action.resolvedTargetName} !`
         : `${action.resolvedTargetName} avait la caisse vide… bonus banque +${action.actualPointsDelta} pts !`
     : isPie
@@ -160,6 +164,13 @@ export function TvActionPhaseStage({ snapshot }: TvActionPhaseStageProps) {
             {actor && (
               <div className="rounded-xl bg-black/35 px-4 py-1 text-xl font-black tabular-nums text-white">
                 {actor.score} pts · #{actor.rank}
+              </div>
+            )}
+            {!isResolved && (
+              <div
+                className={`mt-1 rounded-2xl border-2 border-buzz-navy px-4 py-2 text-base font-black uppercase shadow-cartoon ${badgeClass}`}
+              >
+                {formatFrenchTypography('📱 Choisis ta cible sur ton téléphone !')}
               </div>
             )}
           </div>

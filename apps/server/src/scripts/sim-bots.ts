@@ -241,7 +241,9 @@ async function run(): Promise<void> {
             continue;
           }
           bot.answeredQuestionIds.add(questionId);
-          const delayMs = 350 + Math.floor(Math.random() * 1150);
+          const delayMs = isCompanionMode
+            ? 2400 + Math.floor(Math.random() * 3400)
+            : 350 + Math.floor(Math.random() * 1150);
           const choiceIndex = Math.floor(Math.random() * 4);
           setTimeout(() => {
             if (bot.socket.connected) {
@@ -258,19 +260,21 @@ async function run(): Promise<void> {
         if (actedActionKeys.has(actionKey)) {
           return;
         }
+        actedActionKeys.add(actionKey);
+        console.log(`[sim:bots] ACTION_PHASE (${action.kind}) — acteur : ${action.actorName}`);
         const actorBot = bots.find((b) => resolveBotPlayerId(b, snapshot) === action.actorPlayerId);
         if (actorBot && action.eligibleTargetIds.length > 0) {
-          actedActionKeys.add(actionKey);
           const targetPlayerId =
             action.eligibleTargetIds[Math.floor(Math.random() * action.eligibleTargetIds.length)] ??
             action.eligibleTargetIds[0];
           if (targetPlayerId) {
+            const actionDelayMs = isCompanionMode ? 1800 : 700;
             setTimeout(() => {
               if (actorBot.socket.connected) {
                 console.log(`[sim:bots] ${actorBot.name} déclenche ${action.kind} -> ${targetPlayerId}`);
                 actorBot.socket.emit(SOCKET_EVENTS.PLAYER_ACTION, { targetPlayerId });
               }
-            }, 700);
+            }, actionDelayMs);
           }
         }
       }

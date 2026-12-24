@@ -210,9 +210,78 @@ describe('ACTION_PHASE rounds (pie-fight & point-stealer) + 5-round Soirée Buzz
     expect(snap.players.find((p) => p.playerId === claire.playerId)?.score).toBe(
       POINT_STEALER_CONFIG.EMPTY_BANK_FALLBACK_POINTS,
     );
+    expect(snap.players.find((p) => p.playerId === alice.playerId)?.lastPointsDelta).toBe(0);
+    expect(snap.players.find((p) => p.playerId === claire.playerId)?.lastPointsDelta).toBe(
+      POINT_STEALER_CONFIG.EMPTY_BANK_FALLBACK_POINTS,
+    );
 
     // Ensure auto-timeout branch works by skipping unresolved action via host control
     expect(bob.playerId).toBeTruthy();
+
+    engine.dispose();
+  });
+
+  it('allows an actor who reconnected via registerController mid-match to submit PLAYER_ACTION without sessionToken', () => {
+    const engine = createEngine(connection);
+    engine.registerController('sock-h1', { deviceId: 'dev-human' });
+    const humanCtrl = engine.identifyController('sock-h1', {
+      deviceId: 'dev-human',
+      name: 'Pierre',
+      avatarId: 'char-1',
+    });
+    engine.registerController('sock-b1', { deviceId: 'dev-bot-1' });
+    engine.identifyController('sock-b1', {
+      deviceId: 'dev-bot-1',
+      name: 'Bot1',
+      avatarId: 'char-2',
+    });
+
+    engine.enterLobby({ deviceId: 'dev-human', socketId: 'sock-h1' });
+    engine.updateConfig(
+      {
+        rounds: [{ roundTypeId: 'pie-fight', questionCount: 6, timeLimitSec: 15 }],
+        soloTestMode: false,
+        selectedCategories: [],
+      },
+      true,
+    );
+    engine.toggleLobbySeat('sock-h1', { deviceId: 'dev-human', seated: true });
+    const botSeat = engine.toggleLobbySeat('sock-b1', { deviceId: 'dev-bot-1', seated: true });
+    const botPlayerId = botSeat.session?.playerId ?? '';
+    expect(humanCtrl.playerId).toBeTruthy();
+    expect(botPlayerId).toBeTruthy();
+
+    engine.startGame(true);
+    engine.handleHostControl('skip', true); // THEME_SELECT
+    engine.handleHostControl('skip', true); // Q1 READING
+    engine.handleHostControl('skip', true); // Q1 ANSWERING
+
+    const q1Id = engine.getSnapshot(CLIENTS).currentQuestion?.id ?? '';
+    const q1Correct = getCorrectIndex(connection, q1Id);
+    vi.advanceTimersByTime(150);
+    engine.submitAnswer('sock-h1', q1Correct);
+    vi.advanceTimersByTime(400);
+    engine.submitAnswer('sock-b1', q1Correct);
+    vi.advanceTimersByTime(600);
+    engine.handleHostControl('skip', true); // ACTION_PHASE
+
+    expect(engine.getSnapshot(CLIENTS).phase).toBe('ACTION_PHASE');
+    expect(engine.getSnapshot(CLIENTS).actionPhase?.actorPlayerId).toBe(humanCtrl.playerId);
+
+    // Simule une reconnexion réseau de l'hôte (nouveau socketId) sans sessionToken
+    engine.handleDisconnect('sock-h1');
+    engine.registerController('sock-h2', {
+      deviceId: 'dev-human',
+      rememberedPlayerId: humanCtrl.playerId ?? undefined,
+    });
+    engine.submitPlayerAction('sock-h2', botPlayerId);
+
+    const resolvedSnap = engine.getSnapshot(CLIENTS);
+    expect(resolvedSnap.actionPhase?.resolvedTargetId).toBe(botPlayerId);
+    expect(resolvedSnap.players.find((p) => p.playerId === botPlayerId)?.score).toBe(0);
+    expect(resolvedSnap.players.find((p) => p.playerId === botPlayerId)?.activeEffects).toContain(
+      'pie_splat',
+    );
 
     engine.dispose();
   });

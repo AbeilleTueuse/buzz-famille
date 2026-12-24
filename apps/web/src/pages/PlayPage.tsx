@@ -1,4 +1,9 @@
-import { formatFrenchTypography, type PlayerProfile } from '@buzz/shared';
+import {
+  PIE_FIGHT_CONFIG,
+  POINT_STEALER_CONFIG,
+  formatFrenchTypography,
+  type PlayerProfile,
+} from '@buzz/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { ProfileIdentifyView } from '../components/ProfileIdentifyView';
@@ -24,6 +29,8 @@ export function PlayPage() {
   const [existingProfiles, setExistingProfiles] = useState<PlayerProfile[]>([]);
   const [profilesLoaded, setProfilesLoaded] = useState(false);
   const [localChoiceIndex, setLocalChoiceIndex] = useState<number | null>(null);
+  const [localActionTargetId, setLocalActionTargetId] = useState<string | null>(null);
+  const [actionSecondsLeft, setActionSecondsLeft] = useState<number | null>(null);
   const [showPauseMenu, setShowPauseMenu] = useState(false);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
@@ -39,6 +46,7 @@ export function PlayPage() {
   const prevIsHostRef = useRef(false);
   const isLeavingRef = useRef(false);
   const showLeaveConfirmRef = useRef(false);
+  const lastVibratedActionKeyRef = useRef<string | null>(null);
 
   const snapshot = connection.gameState;
   const phase = snapshot?.phase ?? 'HOME_MENU';
@@ -129,6 +137,62 @@ export function PlayPage() {
     setLocalChoiceIndex(null);
   }, [snapshot?.currentQuestion?.id]);
 
+  // Reset du choix d'action à chaque nouvelle phase d'action ou résolution
+  useEffect(() => {
+    setLocalActionTargetId(null);
+  }, [phase, snapshot?.phaseStartedAt, snapshot?.actionPhase?.resolvedTargetId]);
+
+  // Vibration d'alerte lorsque le joueur devient acteur d'une action spéciale
+  useEffect(() => {
+    const ap = phase === 'ACTION_PHASE' ? snapshot?.actionPhase : null;
+    if (!ap || ap.resolvedTargetId !== null || !me || me.playerId !== ap.actorPlayerId) {
+      if (phase !== 'ACTION_PHASE') {
+        lastVibratedActionKeyRef.current = null;
+      }
+      return;
+    }
+    const actionKey = `${snapshot?.roundIndex ?? 0}-${snapshot?.questionIndex ?? 0}-${ap.actorPlayerId}`;
+    if (lastVibratedActionKeyRef.current !== actionKey) {
+      lastVibratedActionKeyRef.current = actionKey;
+      navigator.vibrate?.([45, 70, 45]);
+    }
+  }, [
+    phase,
+    snapshot?.actionPhase,
+    snapshot?.roundIndex,
+    snapshot?.questionIndex,
+    me,
+  ]);
+
+  // Compte à rebours live pendant la phase d'action
+  useEffect(() => {
+    const ap = phase === 'ACTION_PHASE' ? snapshot?.actionPhase : null;
+    if (!ap || ap.resolvedTargetId !== null) {
+      setActionSecondsLeft(null);
+      return;
+    }
+    const updateCountdown = (): void => {
+      if (snapshot?.hostControls.paused) {
+        setActionSecondsLeft(Math.ceil((snapshot.remainingMsWhenPaused ?? 0) / 1000));
+        return;
+      }
+      if (snapshot?.phaseEndsAt) {
+        setActionSecondsLeft(Math.max(0, Math.ceil((snapshot.phaseEndsAt - Date.now()) / 1000)));
+        return;
+      }
+      setActionSecondsLeft(null);
+    };
+    updateCountdown();
+    const timer = window.setInterval(updateCountdown, 250);
+    return () => window.clearInterval(timer);
+  }, [
+    phase,
+    snapshot?.actionPhase,
+    snapshot?.phaseEndsAt,
+    snapshot?.hostControls.paused,
+    snapshot?.remainingMsWhenPaused,
+  ]);
+
   // Ferme l'édition locale quand la partie démarre et le menu pause hors partie active
   useEffect(() => {
     if (phase !== 'HOME_MENU' && phase !== 'LOBBY' && phase !== 'PODIUM_FINAL') {
@@ -155,6 +219,21 @@ export function PlayPage() {
     navigator.vibrate?.(35);
     setLocalChoiceIndex(choiceIndex);
     connection.submitAnswer(choiceIndex);
+  };
+
+  const handleActionTarget = (targetPlayerId: string): void => {
+    if (
+      localActionTargetId !== null ||
+      snapshot?.hostControls.paused ||
+      phase !== 'ACTION_PHASE' ||
+      !snapshot?.actionPhase ||
+      snapshot.actionPhase.resolvedTargetId !== null
+    ) {
+      return;
+    }
+    navigator.vibrate?.(40);
+    setLocalActionTargetId(targetPlayerId);
+    connection.submitAction(targetPlayerId);
   };
 
   const myRevealResult =
@@ -1093,6 +1172,48 @@ export function PlayPage() {
           const isVictim = ap.resolvedTargetId === me.playerId;
 
           if (ap.resolvedTargetId !== null) {
+            const resolvedTarget =
+              snapshot.players.find((p) => p.playerId === ap.resolvedTargetId) ?? null;
+            const victimLost = resolvedTarget ? Math.max(0, -resolvedTarget.lastPointsDelta) : 0;
+
+            const heading = isVictim
+              ? isPie
+                ? 'Entarté !'
+                : victimLost > 0
+                  ? `Volé par ${ap.actorName} !`
+                  : 'Caisse vide !'
+              : isActor
+                ? isPie
+                  ? 'En plein dans le mille !'
+                  : 'Coup de maître !'
+                : isPie
+                  ? `${ap.resolvedTargetName} entarté !`
+                  : `${ap.actorName} vole ${ap.resolvedTargetName} !`;
+
+            const pillText = isVictim
+              ? isPie
+                ? ap.actualPointsDelta < 0
+                  ? `${ap.actualPointsDelta} pts`
+                  : '0 pt perdu'
+                : victimLost > 0
+                  ? `-${victimLost} pts`
+                  : '0 pt perdu'
+              : isActor
+                ? isPie
+                  ? ap.actualPointsDelta < 0
+                    ? `${ap.actualPointsDelta} pts sur ${ap.resolvedTargetName}`
+                    : `${ap.resolvedTargetName} était à 0 pt`
+                  : victimLost > 0
+                    ? `+${ap.actualPointsDelta} pts volés à ${ap.resolvedTargetName}`
+                    : `+${ap.actualPointsDelta} pts (bonus banque)`
+                : isPie
+                  ? ap.actualPointsDelta < 0
+                    ? `${ap.actualPointsDelta} pts`
+                    : '0 pt perdu'
+                  : victimLost > 0
+                    ? `+${ap.actualPointsDelta} pts`
+                    : `Banque +${ap.actualPointsDelta} pts`;
+
             return (
               <section
                 className={`flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-3xl border-4 border-buzz-navy p-5 text-center shadow-cartoon ${
@@ -1107,68 +1228,104 @@ export function PlayPage() {
                   {isPie ? '🥧' : '💰'}
                 </span>
                 <h2 className="text-[clamp(1.4rem,6vw,2rem)] font-black uppercase">
-                  {isVictim
-                    ? isPie
-                      ? 'Entarté !'
-                      : 'Volé !'
-                    : isActor
-                      ? isPie
-                        ? 'En plein dans le mille !'
-                        : 'Coup de maître !'
-                      : isPie
-                        ? `${ap.resolvedTargetName} entarté !`
-                        : `${ap.actorName} a volé ${ap.resolvedTargetName} !`}
+                  {formatFrenchTypography(heading)}
                 </h2>
                 <span className="rounded-full bg-buzz-navy px-4 py-1 text-sm font-black tabular-nums text-buzz-yellow">
-                  {isPie
-                    ? ap.actualPointsDelta < 0
-                      ? `${ap.actualPointsDelta} pts sur ${ap.resolvedTargetName}`
-                      : '0 pt perdu'
-                    : `+${ap.actualPointsDelta} pts`}
+                  {formatFrenchTypography(pillText)}
                 </span>
               </section>
             );
           }
 
           if (isActor) {
-            const targets = snapshot.players.filter((p) =>
-              ap.eligibleTargetIds.includes(p.playerId),
-            );
+            const targets = snapshot.players
+              .filter((p) => ap.eligibleTargetIds.includes(p.playerId))
+              .sort(
+                (a, b) =>
+                  a.rank - b.rank || b.score - a.score || a.seatIndex - b.seatIndex,
+              );
             return (
               <section className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-                <div className="shrink-0 rounded-2xl border-2 border-buzz-yellow bg-buzz-navy/85 px-3 py-2 text-center">
-                  <h2 className="text-xl font-black uppercase text-buzz-yellow">
-                    {isPie ? '🥧 ' : '💰 '}
-                    {formatFrenchTypography(ap.promptTitle)}
-                  </h2>
-                  <p className="text-xs font-bold text-white/80">
-                    {formatFrenchTypography(ap.promptSubtitle)}
-                  </p>
+                <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border-2 border-buzz-yellow bg-buzz-navy/85 px-3 py-2">
+                  <div className="min-w-0 text-left">
+                    <h2 className="truncate text-lg font-black uppercase text-buzz-yellow">
+                      {isPie ? '🥧 ' : '💰 '}
+                      {formatFrenchTypography(ap.promptTitle)}
+                    </h2>
+                    <p className="truncate text-xs font-bold text-white/80">
+                      {formatFrenchTypography(ap.promptSubtitle)}
+                    </p>
+                  </div>
+                  {actionSecondsLeft !== null && (
+                    <span className="shrink-0 rounded-xl border-2 border-buzz-yellow bg-buzz-yellow/15 px-2.5 py-1 font-mono text-sm font-black tabular-nums text-buzz-yellow">
+                      ⏱ {actionSecondsLeft} s
+                    </span>
+                  )}
                 </div>
-                <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-2.5 overflow-y-auto">
-                  {targets.map((target) => (
-                    <button
-                      key={target.playerId}
-                      type="button"
-                      disabled={snapshot.hostControls.paused}
-                      onClick={() => {
-                        navigator.vibrate?.(35);
-                        connection.submitAction(target.playerId);
-                      }}
-                      className="flex flex-col items-center gap-1.5 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-3 text-center shadow-cartoon ring-2 ring-inset ring-white/20 transition active:translate-y-0.5 active:brightness-95 disabled:opacity-45"
-                    >
-                      <CharacterAvatar avatarId={target.avatarId} pose="shocked" size={58} animated={false} />
-                      <span
-                        className="w-full truncate rounded-xl border-2 border-buzz-navy px-2 py-0.5 text-sm font-black text-buzz-navy"
-                        style={{ backgroundColor: target.podiumColor }}
+                <div
+                  className={`grid min-h-0 flex-1 content-start gap-2.5 overflow-y-auto ${
+                    targets.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                  }`}
+                >
+                  {targets.map((target) => {
+                    const isSelected = localActionTargetId === target.playerId;
+                    const previewLoss = Math.min(
+                      PIE_FIGHT_CONFIG.PIE_PENALTY_POINTS,
+                      Math.max(0, target.score),
+                    );
+                    const previewSteal = Math.min(
+                      POINT_STEALER_CONFIG.STEAL_AMOUNT,
+                      Math.max(0, target.score),
+                    );
+                    const ctaLabel = isPie
+                      ? previewLoss > 0
+                        ? `🥧 Entarter (-${previewLoss})`
+                        : '🥧 Entarter (0 pt)'
+                      : previewSteal > 0
+                        ? `💰 Voler (+${previewSteal})`
+                        : `🏦 Banque (+${POINT_STEALER_CONFIG.EMPTY_BANK_FALLBACK_POINTS})`;
+
+                    return (
+                      <button
+                        key={target.playerId}
+                        type="button"
+                        disabled={snapshot.hostControls.paused || localActionTargetId !== null}
+                        onClick={() => handleActionTarget(target.playerId)}
+                        className={`flex flex-col items-center gap-1.5 rounded-3xl border-4 bg-buzz-surface p-2.5 text-center shadow-cartoon ring-2 ring-inset transition active:translate-y-0.5 active:brightness-95 disabled:opacity-55 ${
+                          isSelected
+                            ? isPie
+                              ? 'border-pink-400 ring-pink-400'
+                              : 'border-buzz-yellow ring-buzz-yellow'
+                            : 'border-buzz-navy ring-white/20'
+                        }`}
                       >
-                        {target.name}
-                      </span>
-                      <span className="text-xs font-black tabular-nums text-buzz-yellow">
-                        #{target.rank} · {target.score} pts
-                      </span>
-                    </button>
-                  ))}
+                        <CharacterAvatar
+                          avatarId={target.avatarId}
+                          pose="shocked"
+                          size={targets.length <= 4 ? 52 : 42}
+                          animated={false}
+                        />
+                        <span
+                          className="w-full truncate rounded-xl border-2 border-buzz-navy px-2 py-0.5 text-sm font-black text-buzz-navy"
+                          style={{ backgroundColor: target.podiumColor }}
+                        >
+                          {target.name}
+                        </span>
+                        <span className="text-[11px] font-black tabular-nums text-white/85">
+                          #{target.rank} · {target.score} pts
+                        </span>
+                        <span
+                          className={`w-full rounded-xl border-2 border-buzz-navy px-2 py-1 text-[11px] font-black uppercase tabular-nums ${
+                            isPie
+                              ? 'bg-pink-400 text-buzz-navy'
+                              : 'bg-buzz-yellow text-buzz-navy'
+                          }`}
+                        >
+                          {ctaLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </section>
             );
@@ -1184,6 +1341,11 @@ export function PlayPage() {
                     : `${ap.actorName} choisit sa cible…`,
                 )}
               </h2>
+              {actionSecondsLeft !== null && (
+                <span className="rounded-full bg-buzz-navy px-3.5 py-1 font-mono text-sm font-black tabular-nums text-buzz-cyan">
+                  ⏱ {actionSecondsLeft} s
+                </span>
+              )}
               <p className="text-sm text-white/75">
                 {formatFrenchTypography('Croise les doigts et regarde la TV !')}
               </p>
@@ -1192,63 +1354,97 @@ export function PlayPage() {
         })()
       ) : (
         /* MODE 2C : Révélation (REVEAL) */
-        <section
-          className={`flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy p-5 text-center shadow-cartoon ${
-            myRevealResult?.isCorrect ? 'bg-buzz-green text-buzz-navy' : 'bg-buzz-coral text-white'
-          }`}
-        >
-          <CharacterAvatar
-            avatarId={me.avatarId}
-            pose={myRevealResult?.isCorrect ? 'happy' : 'shocked'}
-            size={92}
-          />
-          <h2 className="mt-3 text-[clamp(1.5rem,6vw,2rem)] font-black">
-            {formatFrenchTypography(
-              myTower
-                ? myRevealResult?.isCorrect
-                  ? 'Bonne réponse !'
-                  : 'Raté !'
-                : myRevealResult?.isCorrect
-                  ? 'Bravo !'
-                  : 'Raté !',
-            )}
-          </h2>
-          {!myTower && (
-            <p className="mt-1.5 text-xl font-black">
-              {formatFrenchTypography(
-                myRevealResult && myRevealResult.pointsEarned > 0
-                  ? `+${myRevealResult.pointsEarned} pts`
-                  : '+0 pt',
+        (() => {
+          const isActionRound = Boolean(snapshot.currentRound?.hasActionPhase);
+          const isPieRound = snapshot.currentRound?.id === 'pie-fight';
+          const isStealRound = snapshot.currentRound?.id === 'point-stealer';
+          const willTriggerActionForMe =
+            isActionRound &&
+            snapshot.players.length > 1 &&
+            Boolean(myRevealResult?.isCorrect) &&
+            myRevealResult?.speedRank === 1;
+          const missedActionSpeedRank =
+            isActionRound &&
+            snapshot.players.length > 1 &&
+            Boolean(myRevealResult?.isCorrect) &&
+            Boolean(myRevealResult?.speedRank && myRevealResult.speedRank > 1);
+
+          return (
+            <section
+              className={`flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy p-5 text-center shadow-cartoon ${
+                myRevealResult?.isCorrect ? 'bg-buzz-green text-buzz-navy' : 'bg-buzz-coral text-white'
+              }`}
+            >
+              <CharacterAvatar
+                avatarId={me.avatarId}
+                pose={myRevealResult?.isCorrect ? 'happy' : 'shocked'}
+                size={92}
+              />
+              <h2 className="mt-3 text-[clamp(1.5rem,6vw,2rem)] font-black">
+                {formatFrenchTypography(
+                  myTower
+                    ? myRevealResult?.isCorrect
+                      ? 'Bonne réponse !'
+                      : 'Raté !'
+                    : myRevealResult?.isCorrect
+                      ? 'Bravo !'
+                      : 'Raté !',
+                )}
+              </h2>
+              {!myTower && (
+                <p className="mt-1.5 text-xl font-black">
+                  {formatFrenchTypography(
+                    isStealRound && willTriggerActionForMe
+                      ? `💰 À toi de voler jusqu’à ${POINT_STEALER_CONFIG.STEAL_AMOUNT} pts !`
+                      : myRevealResult && myRevealResult.pointsEarned > 0
+                        ? `+${myRevealResult.pointsEarned} pts`
+                        : '+0 pt',
+                  )}
+                </p>
               )}
-            </p>
-          )}
-          {myRevealResult && myRevealResult.streakBonus > 0 && (
-            <span className="mt-2 rounded-full bg-buzz-navy px-3 py-1 text-xs font-black text-buzz-yellow">
-              🔥 Bonus série +{myRevealResult.streakBonus}
-            </span>
-          )}
-          {myRevealResult && myRevealResult.isCorrect && myRevealResult.speedRank && (
-            <span className="mt-2 rounded-full bg-buzz-navy px-3.5 py-1 text-xs font-black text-buzz-cyan tabular-nums">
-              ⚡ #{myRevealResult.speedRank}
-              {myRevealResult.speedRank === 1 ? ' le plus rapide' : ''}
-              {myRevealResult.responseTimeMs !== null
-                ? ` · ${(myRevealResult.responseTimeMs / 1000).toFixed(2).replace('.', ',')} s`
-                : ''}
-            </span>
-          )}
-          {myRevealResult &&
-            typeof myRevealResult.towerDeltaMs === 'number' &&
-            myRevealResult.towerDeltaMs !== 0 && (
-              <span className="mt-2 rounded-full bg-buzz-navy px-3.5 py-1 text-sm font-black text-buzz-yellow tabular-nums">
-                {myRevealResult.towerDeltaMs > 0
-                  ? myRevealResult.speedRank === 1
-                    ? '🚀 +'
-                    : '✓ +'
-                  : '💥 '}
-                {(myRevealResult.towerDeltaMs / 1000).toFixed(1).replace('.', ',')} s d’altitude
-              </span>
-            )}
-        </section>
+              {isPieRound && willTriggerActionForMe && (
+                <span className="mt-2 rounded-full border-2 border-buzz-navy bg-pink-400 px-4 py-1 text-sm font-black uppercase text-buzz-navy shadow-cartoon">
+                  {formatFrenchTypography('🥧 À toi de lancer la tarte !')}
+                </span>
+              )}
+              {missedActionSpeedRank && (
+                <span className="mt-2 rounded-full bg-buzz-navy/90 px-3.5 py-1 text-xs font-black text-buzz-yellow">
+                  {formatFrenchTypography(
+                    isPieRound
+                      ? 'Seul le #1 le plus rapide lance la tarte !'
+                      : 'Seul le #1 le plus rapide vole des points !',
+                  )}
+                </span>
+              )}
+              {myRevealResult && myRevealResult.streakBonus > 0 && (
+                <span className="mt-2 rounded-full bg-buzz-navy px-3 py-1 text-xs font-black text-buzz-yellow">
+                  🔥 Bonus série +{myRevealResult.streakBonus}
+                </span>
+              )}
+              {myRevealResult && myRevealResult.isCorrect && myRevealResult.speedRank && (
+                <span className="mt-2 rounded-full bg-buzz-navy px-3.5 py-1 text-xs font-black text-buzz-cyan tabular-nums">
+                  ⚡ #{myRevealResult.speedRank}
+                  {myRevealResult.speedRank === 1 ? ' le plus rapide' : ''}
+                  {myRevealResult.responseTimeMs !== null
+                    ? ` · ${(myRevealResult.responseTimeMs / 1000).toFixed(2).replace('.', ',')} s`
+                    : ''}
+                </span>
+              )}
+              {myRevealResult &&
+                typeof myRevealResult.towerDeltaMs === 'number' &&
+                myRevealResult.towerDeltaMs !== 0 && (
+                  <span className="mt-2 rounded-full bg-buzz-navy px-3.5 py-1 text-sm font-black text-buzz-yellow tabular-nums">
+                    {myRevealResult.towerDeltaMs > 0
+                      ? myRevealResult.speedRank === 1
+                        ? '🚀 +'
+                        : '✓ +'
+                      : '💥 '}
+                    {(myRevealResult.towerDeltaMs / 1000).toFixed(1).replace('.', ',')} s d’altitude
+                  </span>
+                )}
+            </section>
+          );
+        })()
       )}
     </main>
   );
