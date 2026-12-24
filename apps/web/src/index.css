@@ -312,74 +312,310 @@ body {
 }
 
 /* =====================================================================
- * RIDEAUX ROUGES LATÉRAUX & TRANSITIONS — 100 % GPU (0 blur / 0 shadow)
+ * RIDEAUX DE THÉÂTRE VELOURS & PARALLAXE — 100 % GPU (0 blur / 0 shadow)
  * ===================================================================== */
 
 :root {
   --tv-curtain-peek: 0px;
+  --tv-curtain-duration: 520ms;
 }
 
 @media (min-width: 768px) {
   :root {
-    --tv-curtain-peek: 3.25rem;
+    --tv-curtain-peek: 3.75rem;
   }
 }
 
 @media (min-width: 1280px) {
   :root {
-    --tv-curtain-peek: 4.75rem;
+    --tv-curtain-peek: 5.5rem;
   }
 }
 
-.tv-curtain-panel {
+.tv-curtain-layer {
   position: fixed;
   top: 0;
   bottom: 0;
-  width: 52vw;
+  width: 51vw;
   will-change: transform;
+  backface-visibility: hidden;
+  contain: strict;
   transition-property: transform;
-  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  transition-duration: var(--tv-curtain-duration);
+}
+
+.tv-curtain-layer[data-state='closed'] {
+  transition-timing-function: cubic-bezier(0.38, 0, 0.12, 1);
+}
+
+.tv-curtain-layer[data-state='framing'],
+.tv-curtain-layer[data-state='hidden'] {
+  transition-timing-function: cubic-bezier(0.16, 1, 0.24, 1);
+}
+
+/* Couche arrière : sous-drapé bordeaux profond (parallaxe décalée) */
+.tv-curtain-under {
+  z-index: 1;
+}
+
+.tv-curtain-under[data-state='closed'] {
+  transition-delay: 0ms;
+}
+
+.tv-curtain-under[data-state='framing'],
+.tv-curtain-under[data-state='hidden'] {
+  transition-delay: 28ms;
+}
+
+.tv-curtain-under-left {
+  left: 0;
+  transform-origin: left center;
+  background:
+    linear-gradient(180deg, rgba(16, 2, 8, 0.65) 0%, rgba(16, 2, 8, 0.08) 28%, rgba(16, 2, 8, 0.55) 100%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0.6) 100%),
+    repeating-linear-gradient(
+      90deg,
+      #340412 0px,
+      #52081f 26px,
+      #24020c 52px,
+      #48061a 78px,
+      #340412 96px
+    );
+}
+
+.tv-curtain-under-right {
+  right: 0;
+  transform-origin: right center;
+  background:
+    linear-gradient(180deg, rgba(16, 2, 8, 0.65) 0%, rgba(16, 2, 8, 0.08) 28%, rgba(16, 2, 8, 0.55) 100%),
+    linear-gradient(270deg, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0.6) 100%),
+    repeating-linear-gradient(
+      270deg,
+      #340412 0px,
+      #52081f 26px,
+      #24020c 52px,
+      #48061a 78px,
+      #340412 96px
+    );
+}
+
+.tv-curtain-under-left[data-state='closed'] {
+  transform: translate3d(0, 0, 0) scaleX(1);
+}
+
+.tv-curtain-under-right[data-state='closed'] {
+  transform: translate3d(0, 0, 0) scaleX(1);
+}
+
+.tv-curtain-under-left[data-state='framing'] {
+  transform: translate3d(calc(-100% + var(--tv-curtain-peek) + 14px), 0, 0) scaleX(0.95);
+}
+
+.tv-curtain-under-right[data-state='framing'] {
+  transform: translate3d(calc(100% - var(--tv-curtain-peek) - 14px), 0, 0) scaleX(0.95);
+}
+
+.tv-curtain-under-left[data-state='hidden'] {
+  transform: translate3d(-104%, 0, 0) scaleX(0.88);
+}
+
+.tv-curtain-under-right[data-state='hidden'] {
+  transform: translate3d(104%, 0, 0) scaleX(0.88);
+}
+
+/* Couche principale : velours cramoisi riche double fréquence (92px + 54px) */
+.tv-curtain-main {
+  z-index: 2;
 }
 
 .tv-curtain-left {
   left: 0;
-  border-right: 4px solid rgba(255, 209, 102, 0.72);
+  transform-origin: left center;
   background:
-    linear-gradient(90deg, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0) 14%, rgba(0, 0, 0, 0) 84%, rgba(0, 0, 0, 0.5) 100%),
-    repeating-linear-gradient(90deg, #7d0f2e 0px, #b81b47 22px, #5c0820 44px, #a5163e 66px, #7d0f2e 88px);
+    radial-gradient(ellipse 90% 55% at 75% 18%, rgba(255, 190, 140, 0.18) 0%, rgba(255, 190, 140, 0) 65%),
+    linear-gradient(180deg, rgba(18, 2, 8, 0.42) 0%, rgba(18, 2, 8, 0) 18%, rgba(18, 2, 8, 0.08) 72%, rgba(10, 1, 5, 0.62) 100%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0) 16%, rgba(0, 0, 0, 0) 86%, rgba(0, 0, 0, 0.45) 100%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 110, 130, 0.09) 0px,
+      rgba(0, 0, 0, 0.22) 22px,
+      rgba(255, 160, 170, 0.06) 36px,
+      rgba(0, 0, 0, 0.16) 54px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      #6a0823 0px,
+      #b5143e 20px,
+      #d11f4d 30px,
+      #4a0417 50px,
+      #9d1035 72px,
+      #6a0823 92px
+    );
 }
 
 .tv-curtain-right {
   right: 0;
-  border-left: 4px solid rgba(255, 209, 102, 0.72);
+  transform-origin: right center;
   background:
-    linear-gradient(270deg, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0) 14%, rgba(0, 0, 0, 0) 84%, rgba(0, 0, 0, 0.5) 100%),
-    repeating-linear-gradient(270deg, #7d0f2e 0px, #b81b47 22px, #5c0820 44px, #a5163e 66px, #7d0f2e 88px);
-}
-
-.tv-curtain-left[data-state='framing'] {
-  transform: translate3d(calc(-100% + var(--tv-curtain-peek)), 0, 0);
-}
-
-.tv-curtain-right[data-state='framing'] {
-  transform: translate3d(calc(100% - var(--tv-curtain-peek)), 0, 0);
+    radial-gradient(ellipse 90% 55% at 25% 18%, rgba(255, 190, 140, 0.18) 0%, rgba(255, 190, 140, 0) 65%),
+    linear-gradient(180deg, rgba(18, 2, 8, 0.42) 0%, rgba(18, 2, 8, 0) 18%, rgba(18, 2, 8, 0.08) 72%, rgba(10, 1, 5, 0.62) 100%),
+    linear-gradient(270deg, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0) 16%, rgba(0, 0, 0, 0) 86%, rgba(0, 0, 0, 0.45) 100%),
+    repeating-linear-gradient(
+      270deg,
+      rgba(255, 110, 130, 0.09) 0px,
+      rgba(0, 0, 0, 0.22) 22px,
+      rgba(255, 160, 170, 0.06) 36px,
+      rgba(0, 0, 0, 0.16) 54px
+    ),
+    repeating-linear-gradient(
+      270deg,
+      #6a0823 0px,
+      #b5143e 20px,
+      #d11f4d 30px,
+      #4a0417 50px,
+      #9d1035 72px,
+      #6a0823 92px
+    );
 }
 
 .tv-curtain-left[data-state='closed'],
 .tv-curtain-right[data-state='closed'] {
-  transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0) scaleX(1);
+}
+
+.tv-curtain-left[data-state='framing'] {
+  transform: translate3d(calc(-100% + var(--tv-curtain-peek)), 0, 0) scaleX(0.93);
+}
+
+.tv-curtain-right[data-state='framing'] {
+  transform: translate3d(calc(100% - var(--tv-curtain-peek)), 0, 0) scaleX(0.93);
 }
 
 .tv-curtain-left[data-state='hidden'] {
-  transform: translate3d(-101%, 0, 0);
+  transform: translate3d(-104%, 0, 0) scaleX(0.86);
 }
 
 .tv-curtain-right[data-state='hidden'] {
-  transform: translate3d(101%, 0, 0);
+  transform: translate3d(104%, 0, 0) scaleX(0.86);
+}
+
+/* Galon brocart doré métallique sur le bord intérieur */
+.tv-curtain-trim {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  pointer-events: none;
+}
+
+.tv-curtain-trim-left {
+  right: 0;
+  border-left: 1px solid #fff3b0;
+  border-right: 2px solid #593b00;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 245, 190, 0.55) 0px,
+      rgba(255, 245, 190, 0.55) 4px,
+      rgba(122, 82, 0, 0.45) 4px,
+      rgba(122, 82, 0, 0.45) 9px,
+      rgba(255, 209, 102, 0.25) 9px,
+      rgba(255, 209, 102, 0.25) 14px
+    ),
+    linear-gradient(90deg, #b87e00 0%, #ffd166 48%, #d99b18 100%);
+}
+
+.tv-curtain-trim-right {
+  left: 0;
+  border-right: 1px solid #fff3b0;
+  border-left: 2px solid #593b00;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 245, 190, 0.55) 0px,
+      rgba(255, 245, 190, 0.55) 4px,
+      rgba(122, 82, 0, 0.45) 4px,
+      rgba(122, 82, 0, 0.45) 9px,
+      rgba(255, 209, 102, 0.25) 9px,
+      rgba(255, 209, 102, 0.25) 14px
+    ),
+    linear-gradient(270deg, #b87e00 0%, #ffd166 48%, #d99b18 100%);
+}
+
+/* Reflet projecteur subtil (opacity uniquement) quand les rideaux se rejoignent */
+.tv-curtain-sheen {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 38%;
+  pointer-events: none;
+  will-change: opacity;
+  transition: opacity var(--tv-curtain-duration) ease-out;
+}
+
+.tv-curtain-sheen-left {
+  right: 10px;
+  background: linear-gradient(90deg, rgba(255, 224, 150, 0) 0%, rgba(255, 224, 150, 0.14) 100%);
+}
+
+.tv-curtain-sheen-right {
+  left: 10px;
+  background: linear-gradient(270deg, rgba(255, 224, 150, 0) 0%, rgba(255, 224, 150, 0.14) 100%);
+}
+
+.tv-curtain-sheen[data-state='closed'] {
+  opacity: 1;
+}
+
+.tv-curtain-sheen[data-state='framing'],
+.tv-curtain-sheen[data-state='hidden'] {
+  opacity: 0;
+}
+
+/* Lambrequin supérieur de théâtre (disparaît en partie active) */
+.tv-curtain-valance {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: 12px;
+  border-bottom: 3px solid #ffd166;
+  will-change: transform;
+  backface-visibility: hidden;
+  transition: transform 380ms cubic-bezier(0.16, 1, 0.24, 1);
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, rgba(255, 190, 140, 0.14) 55%, rgba(0, 0, 0, 0.35) 100%),
+    repeating-linear-gradient(
+      90deg,
+      #59061d 0px,
+      #a8133a 22px,
+      #c91c48 34px,
+      #3f0414 54px,
+      #900e31 74px,
+      #59061d 90px
+    );
+}
+
+@media (min-width: 768px) {
+  .tv-curtain-valance {
+    height: 22px;
+  }
+}
+
+.tv-curtain-valance[data-state='framing'],
+.tv-curtain-valance[data-state='closed'] {
+  transform: translate3d(0, 0, 0);
+}
+
+.tv-curtain-valance[data-state='hidden'] {
+  transform: translate3d(0, -120%, 0);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tv-curtain-panel {
+  .tv-curtain-layer,
+  .tv-curtain-sheen,
+  .tv-curtain-valance {
     transition: none !important;
   }
 }

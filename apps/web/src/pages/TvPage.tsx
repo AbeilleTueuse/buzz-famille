@@ -37,20 +37,21 @@ const PRESET_ACCENTS = [
   { bg: 'bg-buzz-violet text-white', border: 'border-l-buzz-violet' },
 ] as const;
 
-const CURTAIN_CLOSE_MS = 260;
-const CURTAIN_OPEN_MS = 320;
-const CURTAIN_SWAP_DELAY_MS = 275;
-const CURTAIN_REOPEN_SETTLE_MS = 45;
+const CURTAIN_CLOSE_MS = 420;
+const CURTAIN_OPEN_MS = 560;
+const CURTAIN_HIDE_MS = 480;
+const CURTAIN_SWAP_DELAY_MS = 435;
+const CURTAIN_REOPEN_SETTLE_MS = 90;
 
 function getMenuCurtainKey(snap: GameStateSnapshot | null): string | null {
   if (!snap) {
     return null;
   }
   if (snap.phase === 'HOME_MENU') {
-    return snap.menuState.qrModalOpen ? 'HOME_QR' : `HOME_${snap.menuState.activeView}`;
+    return `HOME_${snap.menuState.activeView}`;
   }
   if (snap.phase === 'LOBBY') {
-    return snap.menuState.qrModalOpen ? 'LOBBY_QR' : 'LOBBY';
+    return 'LOBBY';
   }
   return null;
 }
@@ -145,6 +146,7 @@ export function TvPage() {
   const lastCurtainKeyRef = useRef<string | null>(getMenuCurtainKey(snapshot));
   const curtainSwapTimerRef = useRef<number | null>(null);
   const curtainOpenTimerRef = useRef<number | null>(null);
+  const curtainRafRef = useRef<number | null>(null);
 
   const clearCurtainTimers = (): void => {
     if (curtainSwapTimerRef.current !== null) {
@@ -154,6 +156,10 @@ export function TvPage() {
     if (curtainOpenTimerRef.current !== null) {
       window.clearTimeout(curtainOpenTimerRef.current);
       curtainOpenTimerRef.current = null;
+    }
+    if (curtainRafRef.current !== null) {
+      window.cancelAnimationFrame(curtainRafRef.current);
+      curtainRafRef.current = null;
     }
   };
 
@@ -168,18 +174,18 @@ export function TvPage() {
     const nextKey = getMenuCurtainKey(snapshot);
     lastCurtainKeyRef.current = nextKey;
 
-    // Entrée en partie active (ex. ROUND_INTRO) : annule toute transition et ouvre instantanément
+    // Entrée en partie active (ex. ROUND_INTRO) : annule toute transition et glisse hors écran
     if (nextKey === null) {
       clearCurtainTimers();
       setDisplayedSnapshot(snapshot);
       if (snapshot !== null) {
-        setCurtainDurationMs(300);
+        setCurtainDurationMs(CURTAIN_HIDE_MS);
         setCurtainState('hidden');
       }
       return;
     }
 
-    // Premier chargement, retour depuis une partie, même écran, ou reduced-motion : synchro immédiate
+    // Premier chargement, retour depuis une partie, même écran (ex. QR modal), ou reduced-motion : synchro immédiate
     if (prevKey === null || prevKey === nextKey || prefersReducedMotion()) {
       if (curtainSwapTimerRef.current === null) {
         setDisplayedSnapshot(snapshot);
@@ -191,7 +197,7 @@ export function TvPage() {
       return;
     }
 
-    // Navigation entre écrans menu/lobby/QR : ferme les rideaux -> swap -> rouvre
+    // Navigation entre vues menu / lobby : ferme les rideaux -> swap -> attend paint -> rouvre avec inertie fluide
     clearCurtainTimers();
     setCurtainDurationMs(CURTAIN_CLOSE_MS);
     setCurtainState('closed');
@@ -203,9 +209,12 @@ export function TvPage() {
 
       curtainOpenTimerRef.current = window.setTimeout(() => {
         curtainOpenTimerRef.current = null;
-        const current = latestSnapshotRef.current;
-        setCurtainDurationMs(CURTAIN_OPEN_MS);
-        setCurtainState(getMenuCurtainKey(current) ? 'framing' : 'hidden');
+        curtainRafRef.current = window.requestAnimationFrame(() => {
+          curtainRafRef.current = null;
+          const current = latestSnapshotRef.current;
+          setCurtainDurationMs(CURTAIN_OPEN_MS);
+          setCurtainState(getMenuCurtainKey(current) ? 'framing' : 'hidden');
+        });
       }, CURTAIN_REOPEN_SETTLE_MS);
     }, CURTAIN_SWAP_DELAY_MS);
   }, [snapshot]);
@@ -1209,9 +1218,9 @@ export function TvPage() {
           </div>
         )}
 
-      {/* Modal QR Code d'appairage */}
-      {menuSnap?.menuState.qrModalOpen && (menuPhase === 'HOME_MENU' || menuPhase === 'LOBBY') && (
-        <QrPairingModal networkInfo={networkInfo} controllers={menuControllers} />
+      {/* Modal QR Code d'appairage (instantané, sans rideaux) */}
+      {snapshot?.menuState.qrModalOpen && (phase === 'HOME_MENU' || phase === 'LOBBY') && (
+        <QrPairingModal networkInfo={networkInfo} controllers={connectedControllers} />
       )}
 
       {/* Rideaux rouges latéraux + transition fermeture/ouverture GPU 60 FPS */}
