@@ -106,7 +106,7 @@ const DEFAULT_TIMINGS: GameEngineTimings = {
   revealMs: 4800,
   actionSelectMs: 12000,
   actionResolvedMs: 2800,
-  scoreboardMs: 4800,
+  scoreboardMs: 7200,
   allAnsweredDelayMs: 450,
   qrDisconnectGraceMs: 3000,
   hostDisconnectGraceMs: 3000,
@@ -250,6 +250,9 @@ export class GameEngine {
   private paused = false;
   private pausedBy: string | null = null;
   private phaseStartedAt = Date.now();
+  private readonly roundStart = new Map<string, { score: number; rank: number }>();
+  private readonly scoreboardOverride: number | undefined;
+  private stageSequence: GameStateSnapshot['stageSequence'];
   private phaseEndsAt: number | null = null;
   private remainingMsWhenPaused: number | null = null;
   private audioReplayCounter = 0;
@@ -273,6 +276,7 @@ export class GameEngine {
     this.onStateChange = options.onStateChange;
     this.onAudioReplay = options.onAudioReplay;
     this.timings = { ...DEFAULT_TIMINGS, ...options.timings };
+    this.scoreboardOverride = options.timings?.scoreboardMs;
     this.hostCommentary = options.hostCommentary ?? null;
     this.enablePlayerIntro = options.enablePlayerIntro ?? Boolean(options.hostCommentary);
 
@@ -444,7 +448,9 @@ export class GameEngine {
     }
 
     const candidatePlayerId = target.playerId ?? matchedCtrl?.playerId ?? null;
-    const matchedPlayer = candidatePlayerId ? (this.playersById.get(candidatePlayerId) ?? null) : null;
+    const matchedPlayer = candidatePlayerId
+      ? (this.playersById.get(candidatePlayerId) ?? null)
+      : null;
 
     if (!matchedCtrl && !matchedPlayer) {
       throw new GameEngineError('HOST_TARGET_NOT_FOUND', 'Joueur cible introuvable ou non prêt.');
@@ -2028,6 +2034,15 @@ export class GameEngine {
     }
 
     const plugin = this.roundRegistry.get(roundConfig.roundTypeId);
+    const initialRanks = this.computeRanksMap();
+    this.roundStart.clear();
+    for (const p of this.playersById.values())
+      this.roundStart.set(p.playerId, { score: p.score, rank: initialRanks.get(p.playerId) ?? 1 });
+    this.stageSequence = {
+      variant: 'intro',
+      durationMs: this.timings.roundIntroMs,
+      cueOffsetMs: 0,
+    };
     plugin?.onRoundStart?.(this.buildRuntimeContext());
 
     this.phase = 'ROUND_INTRO';
@@ -3066,14 +3081,35 @@ export class GameEngine {
     for (const player of this.playersById.values()) {
       player.tempEffect = null;
     }
+    const ranks = this.computeRanksMap();
+    let variant: 'steady' | 'change' | 'turnaround' = 'steady';
+    for (const p of this.playersById.values()) {
+      const start = this.roundStart.get(p.playerId);
+      const rank = ranks.get(p.playerId) ?? 1;
+      if (!start) continue;
+      p.previousScore = start.score;
+      p.previousRank = start.rank;
+      if ((rank === 1 && start.rank > 1) || start.rank - rank >= 3) variant = 'turnaround';
+      else if (variant === 'steady' && start.rank !== rank) variant = 'change';
+    }
     const scoreboardCue =
       this.hostCommentary?.buildScoreboardCue(this.buildPlayerSnapshots()) ?? null;
     this.currentHostAudioCue = scoreboardCue;
     this.phaseStartedAt = Date.now();
-    const scoreboardDurationMs = this.computeDurationWithHostCue(
-      this.timings.scoreboardMs,
-      scoreboardCue,
-    );
+    const nominal =
+      this.scoreboardOverride ??
+      (variant === 'turnaround' ? 15200 : variant === 'change' ? 11500 : this.timings.scoreboardMs);
+    const cueOffsetMs = scoreboardCue
+      ? Math.round(
+          nominal *
+            (scoreboardCue.targetPlayerId && ranks.get(scoreboardCue.targetPlayerId) === 1
+              ? 0.59
+              : 0.31),
+        )
+      : 0;
+    const scoreboardDurationMs =
+      cueOffsetMs + this.computeDurationWithHostCue(nominal - cueOffsetMs, scoreboardCue);
+    this.stageSequence = { variant, durationMs: scoreboardDurationMs, cueOffsetMs };
     this.schedulePhaseAdvance(scoreboardDurationMs, () => this.advanceAfterScoreboard());
     this.onStateChange();
   }
@@ -3318,11 +3354,7 @@ export class GameEngine {
     }
 
     if (action === 'skip_round') {
-      if (
-        this.phase === 'HOME_MENU' ||
-        this.phase === 'LOBBY' ||
-        this.phase === 'PODIUM_FINAL'
-      ) {
+      if (this.phase === 'HOME_MENU' || this.phase === 'LOBBY' || this.phase === 'PODIUM_FINAL') {
         return;
       }
       const wasScoreboard = this.phase === 'SCOREBOARD';
@@ -3654,6 +3686,9 @@ export class GameEngine {
       reveal: this.phase === 'REVEAL' ? this.currentReveal : null,
       hostAudioCue: this.currentHostAudioCue,
       playerIntro: this.phase === 'PLAYER_INTRO' ? this.currentPlayerIntro : null,
+      ...(this.phase === 'SCOREBOARD' || this.phase === 'ROUND_INTRO'
+        ? { stageSequence: this.stageSequence }
+        : {}),
       phaseStartedAt: this.phaseStartedAt,
       phaseEndsAt: this.paused ? null : this.phaseEndsAt,
       remainingMsWhenPaused: this.paused ? this.remainingMsWhenPaused : null,

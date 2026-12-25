@@ -1,3 +1,4 @@
+import { director, progressAt, countedScore } from '../stage3d/sequence';
 import { trapPose } from '../stage3d/scene/roundProps';
 import { CHOICE_STYLES, rankRows, voteLabel } from '../components/choiceLabels';
 import * as THREE from 'three';
@@ -224,6 +225,44 @@ function display(snapshot: GameStateSnapshot, tracker = new LiveStage3DTracker()
   });
 }
 describe('Réalisation TV', () => {
+  it('cadre le joueur cité uniquement pendant la voix, puis revient au leader', () => {
+    const s = makeBaseSnapshot({
+      phase: 'SCOREBOARD',
+      players: [makePlayer(1), makePlayer(0)],
+      phaseEndsAt: 11000,
+      serverTimestamp: 7900,
+      stageSequence: { variant: 'change', durationMs: 10000, cueOffsetMs: 6500 },
+      hostAudioCue: {
+        id: 'test',
+        lineId: 'test',
+        targetPlayerId: 'p-1',
+        mood: 'speaking',
+        textScreen: 'Bravo !',
+        totalDurationMs: 1200,
+        clips: [{ url: '/test.mp3', durationMs: 1200, gapAfterMs: 0 }],
+      },
+    });
+    expect(display(s).show).toMatchObject({ comment: true, focus: 1, hero: false });
+    s.serverTimestamp = 9100;
+    expect(display(s).show).toMatchObject({ comment: false, focus: 0, hero: true });
+  });
+  it('fige les compteurs en pause et évite le gros plan en cas d’égalité', () => {
+    const a = makePlayer(0, { rank: 1, previousRank: 2, previousScore: 50, score: 300 }),
+      b = makePlayer(1, { rank: 1, previousRank: 1 });
+    const s = makeBaseSnapshot({
+      phase: 'SCOREBOARD',
+      players: [a, b],
+      stageSequence: { variant: 'change', durationMs: 10000, cueOffsetMs: 0 },
+      remainingMsWhenPaused: 8000,
+    });
+    s.hostControls.paused = true;
+    expect(progressAt(s, 999999)).toBeCloseTo(0.2);
+    expect(countedScore(a, 0.28)).toBe(175);
+    expect(director([a, b], 0.8, false)).toMatchObject({ tied: true, hero: false, focus: -1 });
+    b.rank = 2;
+    expect(director([a, b], 0.5, true).focus).toBe(1);
+    expect(director([a, b], 0.8, true)).toMatchObject({ hero: true, focus: 0 });
+  });
   it('T01 — les deux mêmes avatars restent au bon siège quand le second passe devant', () => {
     const a = makePlayer(0, { rank: 2, previousRank: 1 });
     const b = makePlayer(1, { avatarId: a.avatarId, rank: 1, previousRank: 2 });

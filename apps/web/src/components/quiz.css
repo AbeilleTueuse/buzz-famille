@@ -111,17 +111,39 @@ button[class*='quiz-'],
 }
 .quiz-scores {
   right: 0;
-  width: 27%;
-  grid-auto-rows: minmax(0, 1fr);
-  gap: 0.8vh;
-  align-content: center;
+  width: 25%;
+  top: 54.17%;
+  transform: translateY(-50%);
+  height: auto;
+  grid-auto-rows: var(--card, 10.93vh);
+  gap: var(--space, 1.48vh);
+}
+.quiz-scores:has(.quiz-row:nth-child(3):last-child) {
+  --card: 10.56vh;
+  --space: 1.39vh;
+}
+.quiz-scores:has(.quiz-row:nth-child(4):last-child) {
+  --card: 10vh;
+  --space: 1.3vh;
 }
 .quiz-scores:has(.quiz-row:nth-child(5):last-child) {
-  height: 60%;
+  --card: 9.26vh;
+  --space: 1.11vh;
 }
-.quiz-scores.crowded {
-  top: 7%;
-  height: 86%;
+.quiz-scores:has(.quiz-row:nth-child(6):last-child) {
+  --card: 8.52vh;
+  --space: 1.02vh;
+}
+.quiz-scores:has(.quiz-row:nth-child(7):last-child) {
+  --card: 7.78vh;
+  --space: 0.93vh;
+}
+.quiz-scores:has(.quiz-row:nth-child(8):last-child) {
+  --card: 7.22vh;
+  --space: 0.83vh;
+}
+.quiz-scores.crowded .quiz-row {
+  font-size: min(2.15vh, 1.4vw);
 }
 .quiz-stage:has(.crowded) .quiz-banner {
   width: 72%;

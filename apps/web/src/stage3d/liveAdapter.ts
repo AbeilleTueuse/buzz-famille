@@ -1,3 +1,4 @@
+import { countedScore, director, ease, progressAt, revealAt } from './sequence';
 import { rouletteTarget } from '@buzz/shared';
 import { compareStandings, SnapshotClock, remainingAltitude, transferFacts } from './roundFacts';
 import { DEFAULT_CHARACTERS, type GameStateSnapshot } from '@buzz/shared';
@@ -197,6 +198,28 @@ export class LiveStage3DTracker {
       }
     }
 
+    const show =
+      snapshot && phase === 'SCOREBOARD'
+        ? director(
+            orderedPlayers,
+            reducedMotion ? 1 : progressAt(snapshot, serverNow),
+            snapshot.stageSequence?.variant === 'turnaround',
+          )
+        : undefined;
+    const introProgress =
+      snapshot && phase === 'ROUND_INTRO' ? progressAt(snapshot, serverNow) : undefined;
+    if (show && snapshot?.hostAudioCue && !reducedMotion) {
+      const elapsed =
+        show.t * (snapshot.stageSequence?.durationMs ?? 0) -
+        (snapshot.stageSequence?.cueOffsetMs ?? 0);
+      const target = playerIdToSeat.get(snapshot.hostAudioCue.targetPlayerId ?? '');
+      if (target !== undefined && elapsed >= 0 && elapsed < snapshot.hostAudioCue.totalDurationMs) {
+        show.focus = target;
+        show.hero = orderedPlayers[target]?.rank === 1 && !show.tied;
+        show.reaction = !show.hero;
+        show.comment = true;
+      }
+    }
     const seats: Stage3DSeatViewModel[] = [];
     for (let seatIndex = 0; seatIndex < seatCount; seatIndex += 1) {
       const real = orderedPlayers[seatIndex];
@@ -242,19 +265,12 @@ export class LiveStage3DTracker {
       const tower = sprint?.towers.find((t) => t.playerId === real.playerId);
       let altitude: number | undefined;
       let towerVisualState:
-        | 'draining'
-        | 'frozen'
-        | 'correct'
-        | 'wrong'
-        | 'stabilized'
-        | 'eliminated'
-        | undefined;
+        'draining' | 'frozen' | 'correct' | 'wrong' | 'stabilized' | 'eliminated' | undefined;
       let fallProgress: number | undefined;
 
       if (tower && sprint) {
         const isCorrectOutcome = tower.lastOutcome === 'boost' || tower.lastOutcome === 'saved';
-        const isWrongOutcome =
-          tower.lastOutcome === 'drop' || tower.lastOutcome === 'eliminated';
+        const isWrongOutcome = tower.lastOutcome === 'drop' || tower.lastOutcome === 'eliminated';
 
         if (isReveal && !reducedMotion) {
           // Chorégraphie chronologique fidèle aux captures Buzz! PS3 :
@@ -291,8 +307,7 @@ export class LiveStage3DTracker {
               towerVisualState = 'wrong';
             } else {
               altitude = endAlt;
-              towerVisualState =
-                tower.status === 'eliminated' ? 'eliminated' : 'stabilized';
+              towerVisualState = tower.status === 'eliminated' ? 'eliminated' : 'stabilized';
             }
           } else {
             altitude = remainingAltitude(tower, sprint, serverNow, paused);
@@ -398,6 +413,20 @@ export class LiveStage3DTracker {
           animState = verdict.isCorrect ? 'joy' : 'disappointment';
           revealVerdict = verdict.isCorrect ? 'correct' : 'wrong';
         }
+      } else if (show) {
+        const local = show.t - revealAt(real.rank, orderedPlayers.length);
+        highlighted = show.focus === seatIndex || (show.t >= 0.61 && real.rank === 1);
+        animState =
+          local < 0
+            ? 'thinking'
+            : real.rank === 1 || real.rank < real.previousRank
+              ? 'joy'
+              : real.rank > real.previousRank
+                ? 'disappointment'
+                : 'idle';
+        if (show.reaction && !show.comment && highlighted) animState = 'disappointment';
+        animProgress = clamp01(local * 6);
+        if (!highlighted && show.focus >= 0) lookAtSeatIndex = show.focus;
       } else if (phase === 'PODIUM_FINAL') {
         animState = real.rank === 1 ? 'joy' : real.rank === 2 ? 'idle' : 'disappointment';
         highlighted = real.rank === 1;
@@ -422,11 +451,22 @@ export class LiveStage3DTracker {
                 visualState: towerVisualState,
               }
             : undefined,
+        lift: show
+          ? (0.07 +
+              (0.31 * (orderedPlayers.length - real.rank)) /
+                Math.max(1, orderedPlayers.length - 1)) *
+            ease(
+              show.t,
+              revealAt(real.rank, orderedPlayers.length),
+              revealAt(real.rank, orderedPlayers.length) + 0.085,
+            ) *
+            (1 - ease(show.t, 0.91, 1))
+          : undefined,
         name: real.name,
         avatarId: real.avatarId,
         podiumColor: real.podiumColor,
-        score: real.score,
-        rank: real.rank,
+        score: show ? countedScore(real, Math.floor(show.t * 60) / 60) : real.score,
+        rank: show && show.t < 0.465 ? real.previousRank : real.rank,
         ...(standings ? { podiumSlot: standings.indexOf(real) + 1 } : {}),
         hasAnswered: phase === 'ANSWERING' && real.hasAnswered,
         buzzPressed: phase === 'ANSWERING' && real.hasAnswered,
@@ -440,7 +480,7 @@ export class LiveStage3DTracker {
             : hasPieSplat,
         lives: piePlayer ? piePlayer.lives : null,
         maxLives: piePlayer ? piePlayer.maxLives : null,
-        eliminated,
+        eliminated: show ? false : eliminated,
         lookAtHost:
           phase === 'ROUND_INTRO' ||
           phase === 'PLAYER_INTRO' ||
@@ -490,8 +530,9 @@ export class LiveStage3DTracker {
       }
     } else if (phase === 'ROUND_INTRO' && round) {
       cameraPreset = !reducedMotion && snapshot && age < 2400 ? 'host_closeup' : 'wide_establish';
-      screenTitle = round.name.toUpperCase();
-      screenSubtitle = 'NOUVELLE MANCHE';
+      // Le bandeau d'entrée porte déjà le titre, laisser respirer le mur LED.
+      screenTitle = '';
+      screenSubtitle = '';
       accentHex =
         studioMood === 'clash' ? '#FF5A5F' : studioMood === 'gold' ? '#FFD166' : '#00C2FF';
       crowdExcitement = 0.78;
@@ -568,7 +609,10 @@ export class LiveStage3DTracker {
       crowdExcitement = phase === 'PODIUM_FINAL' ? 1.0 : 0.65;
     }
 
-    if (['ROUND_INTRO', 'QUESTION_READING', 'ANSWERING', 'REVEAL', 'ACTION_PHASE'].includes(phase) && round)
+    if (
+      ['ROUND_INTRO', 'QUESTION_READING', 'ANSWERING', 'REVEAL', 'ACTION_PHASE'].includes(phase) &&
+      round
+    )
       accentHex =
         (
           {
@@ -633,6 +677,22 @@ export class LiveStage3DTracker {
         }
       }
     }
+    if (show) {
+      const focus = orderedPlayers[show.focus];
+      screenTitle = focus
+        ? show.reaction && !show.comment
+          ? 'DÉPASSÉ !'
+          : show.hero
+            ? 'N° 1'
+            : 'N° ' + focus.rank
+        : show.tied && show.t > 0.6
+          ? 'EX ÆQUO'
+          : 'CLASSEMENT';
+      screenSubtitle =
+        focus?.name.toUpperCase() ?? (show.tied && show.t > 0.6 ? 'EN TÊTE' : 'FIN DE MANCHE');
+      accentHex = show.t >= 0.6 ? '#FFD166' : (focus?.podiumColor ?? '#41dfff');
+      cameraLerpSpeed = 5;
+    }
     if (transfer) cameraPreset = 'wide_establish';
     if (sprint) {
       cameraPreset = 'sprint';
@@ -641,7 +701,8 @@ export class LiveStage3DTracker {
     }
     if (podium) cameraPreset = 'podium';
     if (reducedMotion && !podium && !sprint) cameraPreset = 'question_wide';
-    const showBackdropOnly = phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL';
+    const showBackdropOnly =
+      phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL';
     const rickMood =
       snapshot?.hostAudioCue?.mood ??
       (isReveal && snapshot?.reveal
@@ -657,6 +718,8 @@ export class LiveStage3DTracker {
               : 'idle');
 
     return {
+      show,
+      introProgress,
       cameraPreset,
       cameraFocusSeatIndex,
       cameraTimeSec: reducedMotion ? 0 : elapsedSec,

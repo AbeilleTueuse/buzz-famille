@@ -177,7 +177,7 @@ export function createStage3DEngine(options: Stage3DEngineOptions): Stage3DEngin
   let characters: CharacterRig[] = [];
   let seatPositions: THREE.Vector3[] = [];
 
-  let updateSeats: () => void = () => {};
+  let updateSeats: (lifted: boolean) => void = () => {};
   const ensureSeatCount = (count: number): void => {
     if (desks.length === count) {
       return;
@@ -320,9 +320,16 @@ export function createStage3DEngine(options: Stage3DEngineOptions): Stage3DEngin
     ensureSeatCount(sceneState.seats.length);
 
     // Mise à jour du studio, des pupitres et des personnages
-    const poseTime = reducedMotion ? 0 : elapsedSec;
+    const freeze = reducedMotion || sceneState.paused;
+    const poseTime = reducedMotion
+      ? 0
+      : sceneState.show
+        ? sceneState.show.t * 10
+        : sceneState.introProgress !== undefined
+          ? sceneState.introProgress * 5
+          : elapsedSec;
 
-    rick.update(poseTime, reducedMotion ? 0 : dtSec, sceneState.rick);
+    rick.update(poseTime, freeze ? 0 : dtSec, sceneState.rick);
 
     const activePie = sceneState.activePie;
     for (let i = 0; i < sceneState.seats.length; i += 1) {
@@ -333,8 +340,8 @@ export function createStage3DEngine(options: Stage3DEngineOptions): Stage3DEngin
       const showReadyPie = Boolean(
         activePie && activePie.isAiming && activePie.actorSeatIndex === i,
       );
-      desk.update(elapsedSec, seat, showReadyPie);
-      char.update(poseTime, reducedMotion ? 0 : dtSec, seat, seatPositions);
+      desk.update(poseTime, seat, showReadyPie);
+      char.update(poseTime, freeze ? 0 : dtSec, seat, seatPositions);
     }
 
     const raised = sceneState.cameraPreset === 'sprint' || !!sceneState.podium;
@@ -342,7 +349,7 @@ export function createStage3DEngine(options: Stage3DEngineOptions): Stage3DEngin
     props.update(sceneState, seatPositions, characters, desks);
     for (const child of seatsContainer.children)
       if (child.userData['furniture']) child.visible = !raised;
-    updateSeats();
+    updateSeats(raised || Boolean(sceneState.show));
     // Mise à jour du projectile 3D et de la gerbe de crème
     if (activePie) {
       const actorDesk = desks[activePie.actorSeatIndex] ?? desks[0];

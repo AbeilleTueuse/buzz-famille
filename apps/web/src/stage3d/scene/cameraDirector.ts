@@ -1,3 +1,4 @@
+import { ease } from '../sequence';
 import * as THREE from 'three';
 import type { Stage3DSceneState } from '../types';
 
@@ -151,6 +152,38 @@ export function createCameraDirector(camera: THREE.PerspectiveCamera): CameraDir
         desiredFov = 46;
         break;
       case 'podium_sweep': {
+        const show = state.show;
+        if (show) {
+          const p = show.t;
+          const orbit = (1 - ease(p, 0, 0.32)) * 0.54;
+          const distance = seatPositions.length > 4 ? 9.5 : 7.8;
+          const target = seatPositions[show.focus];
+          const push = target
+            ? show.comment
+              ? 0.72
+              : show.hero
+                ? ease(p, 0.61, 0.74) * (1 - ease(p, 0.88, 1))
+                : show.reaction
+                  ? 0.6
+                  : 0
+            : 0;
+          desiredPos.set(
+            Math.sin(orbit) * distance,
+            2.1 + ease(p, 0, 0.32) * 1.25,
+            Math.cos(orbit) * distance,
+          );
+          desiredLook.set(0, 1.24, -0.62);
+          if (target && push > 0) {
+            desiredPos.x += (target.x * 0.91 - desiredPos.x) * push;
+            desiredPos.z += (target.z + 3.75 - desiredPos.z) * push;
+            desiredPos.y += (1.62 - desiredPos.y) * push;
+            desiredLook.x = target.x * push;
+            desiredLook.y += 0.32 * push;
+            desiredLook.z += (target.z - desiredLook.z) * push;
+          }
+          desiredFov = 44 - 6 * push;
+          break;
+        }
         const orbit = Math.sin(t * 0.42) * 3.8;
         desiredPos.set(orbit, 3.0 + Math.cos(t * 0.5) * 0.4, 8.6 + Math.abs(orbit) * 0.25);
         desiredLook.set(0, 1.25, -0.75);
@@ -159,6 +192,20 @@ export function createCameraDirector(camera: THREE.PerspectiveCamera): CameraDir
       }
     }
 
+    if (state.introProgress !== undefined && !state.reducedMotion) {
+      const fly = ease(state.introProgress, 0.17, 0.94);
+      desiredPos.set(
+        rickPos.x + 1.3 + (1.5 - rickPos.x) * fly,
+        1.92 + 2.35 * fly,
+        rickPos.z + 3.8 + (6 - rickPos.z) * fly,
+      );
+      desiredLook.set(
+        rickPos.x + (0.1 - rickPos.x) * fly,
+        1.25,
+        -0.6 * fly + rickPos.z * (1 - fly),
+      );
+      desiredFov = 41 + 5 * fly;
+    }
     const cut =
       lastPreset === null ||
       (preset !== lastPreset && (preset === 'sprint' || preset === 'question_wide'));

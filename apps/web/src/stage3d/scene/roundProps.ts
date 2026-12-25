@@ -89,6 +89,23 @@ export function buildRoundProps() {
       rig.visible = !podium || slot <= 3;
       rig.position.copy(base);
       rig.rotation.y = raised ? 0 : desks[i]!.baseYaw;
+      const lift = seat.lift ?? 0;
+      desks[i]!.group.position.y = base.y + lift;
+      if (state.show) {
+        rig.position.y += lift;
+        const width = seats.length > 4 ? 0.99 : 1.52;
+        put(decks, base.x, lift / 2, base.z, width, Math.max(0.018, lift), 1.42, '#17213b');
+        put(
+          decks,
+          base.x,
+          lift + 0.012,
+          base.z,
+          width,
+          0.026,
+          1.44,
+          seat.highlighted ? '#ffe477' : seat.podiumColor,
+        );
+      }
       if (!raised || !rig.visible) continue;
       const tower = seat.tower;
       const normX = seats.length > 1 ? (i / (seats.length - 1)) * 2 - 1 : 0;

@@ -62,6 +62,38 @@ describe('Audit P0 — moteur et plugins réels', () => {
     reading();
     return sessions;
   }
+  it('diffuse le bilan de manche puis le renversement du classement', () => {
+    start(2, 'point-builder', 'speed-buzzer', 'point-builder');
+    let correct = answering();
+    play('0', correct);
+    play('1', (correct + 1) % 4);
+    reveal();
+    skip();
+    expect(snapshot().stageSequence).toEqual({
+      variant: 'change',
+      durationMs: 11500,
+      cueOffsetMs: 0,
+    });
+    expect(snapshot().players.map((p) => p.previousScore)).toEqual([0, 0]);
+    skip();
+    expect(snapshot().stageSequence?.variant).toBe('intro');
+    reading();
+    correct = answering();
+    play('1', correct);
+    play('0', (correct + 1) % 4);
+    reveal();
+    skip();
+    expect(snapshot().stageSequence?.variant).toBe('turnaround');
+    expect(snapshot().players.map((p) => [p.previousRank, p.previousScore, p.rank])).toEqual([
+      [1, 250, 2],
+      [2, 0, 1],
+    ]);
+    engine.handleHostControl('pause', true);
+    const remaining = snapshot().remainingMsWhenPaused;
+    vi.advanceTimersByTime(18000);
+    expect(snapshot().remainingMsWhenPaused).toBe(remaining);
+    expect(engine.getPhase()).toBe('SCOREBOARD');
+  });
   function turnId() {
     const state = snapshot().roundState;
     return state?.kind === 'pass-the-bomb' ? state.turnId : undefined;

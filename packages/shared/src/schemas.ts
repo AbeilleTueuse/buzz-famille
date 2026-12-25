@@ -538,7 +538,13 @@ export const ThemeSelectionSchema = z.object({
 });
 export type ThemeSelection = z.infer<typeof ThemeSelectionSchema>;
 
+export const StageSequenceSchema = z.object({
+  variant: z.enum(['intro', 'steady', 'change', 'turnaround']),
+  durationMs: z.number().nonnegative(),
+  cueOffsetMs: z.number().nonnegative(),
+});
 export const GameStateSnapshotSchema = z.object({
+  stageSequence: StageSequenceSchema.optional(),
   gameId: z.string().min(1).nullable(),
   phase: GamePhaseSchema,
   config: GameConfigSchema,
