@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import {
+  BUZZER_SOUNDS,
+  WAGER_AMOUNTS,
+  ACTION_PHASE_KINDS,
   CHARACTER_POSES,
   CLIENT_ROLES,
   CONTROLLER_STATUSES,
@@ -18,6 +21,7 @@ import {
   MENU_VIEWS,
   MIN_PLAYERS,
   ROUND_TYPE_IDS,
+  STAGE3D_QUALITIES,
 } from './constants.js';
 
 export const GamePhaseSchema = z.enum(GAME_PHASES);
@@ -80,20 +84,23 @@ export const ReigningChampionSchema = z.object({
 });
 export type ReigningChampion = z.infer<typeof ReigningChampionSchema>;
 
+export const RoundTypeIdSchema = z.enum(ROUND_TYPE_IDS);
+export type RoundTypeId = z.infer<typeof RoundTypeIdSchema>;
+
 export const MenuStateSchema = z.object({
   activeView: MenuViewSchema,
   focusIndex: z.number().int().min(0),
   lobbyStep: LobbyStepSchema,
   lobbyFocusIndex: z.number().int().min(0),
   selectedPresetId: GamePresetIdSchema.nullable(),
+  customRoundIds: z
+    .array(RoundTypeIdSchema)
+    .default(['point-builder', 'pie-fight', 'final-countdown']),
   qrModalOpen: z.boolean(),
   settingsSavedAt: z.number().int().positive().nullable(),
   familyRevision: z.number().int().min(0),
 });
 export type MenuState = z.infer<typeof MenuStateSchema>;
-
-export const RoundTypeIdSchema = z.enum(ROUND_TYPE_IDS);
-export type RoundTypeId = z.infer<typeof RoundTypeIdSchema>;
 
 export const DifficultySchema = z.enum(DIFFICULTIES);
 export type Difficulty = z.infer<typeof DifficultySchema>;
@@ -128,7 +135,10 @@ export const PlayerStatsSchema = z.object({
 });
 export type PlayerStats = z.infer<typeof PlayerStatsSchema>;
 
+export const BuzzerSoundIdSchema = z.enum(BUZZER_SOUNDS);
+export type BuzzerSoundId = z.infer<typeof BuzzerSoundIdSchema>;
 export const PlayerProfileSchema = z.object({
+  buzzerSoundId: BuzzerSoundIdSchema.optional(),
   id: z.string().min(1),
   name: z.string().min(1).max(24),
   avatarId: z.string().min(1),
@@ -206,6 +216,7 @@ export const RoundDefinitionSchema = z.object({
   hasActionPhase: z.boolean(),
   supportsWager: z.boolean(),
   skipThemeSelection: z.boolean().optional(),
+  unlimitedUntilWinner: z.boolean().optional(),
 });
 export type RoundDefinition = z.infer<typeof RoundDefinitionSchema>;
 
@@ -282,10 +293,85 @@ export const FinalCountdownRoundStateSchema = z.object({
 });
 export type FinalCountdownRoundState = z.infer<typeof FinalCountdownRoundStateSchema>;
 
+export const PieFightPlayerStatusSchema = z.enum(['alive', 'eliminated']);
+export type PieFightPlayerStatus = z.infer<typeof PieFightPlayerStatusSchema>;
+
+export const PieFightPlayerStateSchema = z.object({
+  playerId: z.string().min(1),
+  lives: z.number().int().min(0),
+  maxLives: z.number().int().positive(),
+  status: PieFightPlayerStatusSchema,
+  eliminatedOrder: z.number().int().min(1).nullable(),
+  placementBonus: z.number().int().min(0),
+});
+export type PieFightPlayerState = z.infer<typeof PieFightPlayerStateSchema>;
+
+export const PieFightRoundStateSchema = z.object({
+  kind: z.literal('pie-fight'),
+  maxLives: z.number().int().positive(),
+  aliveCount: z.number().int().min(0),
+  totalPlayers: z.number().int().min(0),
+  winnerPlayerId: z.string().min(1).nullable(),
+  recentlyEliminatedIds: z.array(z.string().min(1)),
+  players: z.array(PieFightPlayerStateSchema),
+});
+export type PieFightRoundState = z.infer<typeof PieFightRoundStateSchema>;
+
+export const WagerSchema = z.union([
+  z.literal(WAGER_AMOUNTS[0]),
+  z.literal(WAGER_AMOUNTS[1]),
+  z.literal(WAGER_AMOUNTS[2]),
+]);
+export type Wager = z.infer<typeof WagerSchema>;
+export const PlayerWagerPayloadSchema = z.object({
+  amount: WagerSchema,
+  questionId: z.string().min(1),
+  sessionToken: z.string().min(1).optional(),
+});
+export type PlayerWagerPayload = z.infer<typeof PlayerWagerPayloadSchema>;
+export const BombStateSchema = z.object({
+  kind: z.literal('pass-the-bomb'),
+  holderId: z.string().min(1),
+  turnId: z.string().uuid(),
+  previousHolderId: z.string().nullable(),
+  lastFailed: z.boolean(),
+  changedAt: z.number(),
+  exploded: z.boolean(),
+});
+export const StakesStateSchema = z.object({
+  kind: z.literal('high-stakes'),
+  wagers: z.record(z.string(), WagerSchema),
+});
 export const RoundPublicStateSchema = z.discriminatedUnion('kind', [
   FinalCountdownRoundStateSchema,
+  PieFightRoundStateSchema,
+  BombStateSchema,
+  StakesStateSchema,
 ]);
 export type RoundPublicState = z.infer<typeof RoundPublicStateSchema>;
+
+export const ActionPhaseKindSchema = z.enum(ACTION_PHASE_KINDS);
+export type ActionPhaseKind = z.infer<typeof ActionPhaseKindSchema>;
+
+export const ActionPhaseStateSchema = z.object({
+  kind: ActionPhaseKindSchema,
+  actorPlayerId: z.string().min(1),
+  actorName: z.string().min(1).max(24),
+  actorAvatarId: z.string().min(1),
+  rouletteTargets: z.array(z.string().min(1)).min(1).max(8).optional(),
+  rouletteStartedAtMs: z.number().int().optional(),
+  roulettePausedAtMs: z.number().int().optional(),
+  rouletteStepMs: z.number().int().positive().optional(),
+  eligibleTargetIds: z.array(z.string().min(1)),
+  promptTitle: z.string().min(1),
+  promptSubtitle: z.string().min(1),
+  pointsAmount: z.number().int().min(0),
+  resolvedTargetId: z.string().min(1).nullable(),
+  resolvedTargetName: z.string().min(1).nullable(),
+  actualPointsDelta: z.number().int(),
+  autoSelected: z.boolean(),
+});
+export type ActionPhaseState = z.infer<typeof ActionPhaseStateSchema>;
 
 export const PlayerAnswerSummarySchema = z.object({
   playerId: z.string().min(1),
@@ -335,10 +421,15 @@ export const GameAwardSchema = z.object({
 export type GameAward = z.infer<typeof GameAwardSchema>;
 
 export const PlayerInGameSchema = z.object({
+  buzzerSoundId: BuzzerSoundIdSchema,
   playerId: z.string().min(1),
   name: z.string().min(1).max(24),
   avatarId: z.string().min(1),
-  seatIndex: z.number().int().min(0).max(MAX_PLAYERS - 1),
+  seatIndex: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_PLAYERS - 1),
   podiumColor: z.string().min(1),
   score: z.number().int(),
   previousScore: z.number().int(),
@@ -392,6 +483,7 @@ export const GameStateSnapshotSchema = z.object({
   totalRounds: z.number().int().min(0),
   currentRound: RoundDefinitionSchema.nullable(),
   roundState: RoundPublicStateSchema.nullable().default(null),
+  actionPhase: ActionPhaseStateSchema.nullable().default(null),
   themeSelection: ThemeSelectionSchema.nullable(),
   currentRoundTheme: z.string().min(1).nullable(),
   questionIndex: z.number().int().min(0),
@@ -437,6 +529,7 @@ export const HealthResponseSchema = z.object({
   db: z.literal('ok'),
   questionCount: z.number().int().min(0),
   registeredRounds: z.array(RoundTypeIdSchema),
+  webBuildId: z.string().nullable().optional(),
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 
@@ -535,10 +628,17 @@ export const PlayerSelectThemePayloadSchema = z.object({
 export type PlayerSelectThemePayload = z.infer<typeof PlayerSelectThemePayloadSchema>;
 
 export const PlayerAnswerPayloadSchema = z.object({
+  turnId: z.string().uuid().optional(),
   choiceIndex: z.number().int().min(0).max(3),
   sessionToken: z.string().min(1).optional(),
 });
 export type PlayerAnswerPayload = z.infer<typeof PlayerAnswerPayloadSchema>;
+
+export const PlayerActionPayloadSchema = z.object({
+  targetPlayerId: z.string().min(1).optional(),
+  sessionToken: z.string().min(1).optional(),
+});
+export type PlayerActionPayload = z.infer<typeof PlayerActionPayloadSchema>;
 
 export const TvQuestionAudioEndedPayloadSchema = z.object({
   questionId: z.string().min(1),
@@ -553,6 +653,7 @@ export type ControllerRegisterPayload = z.infer<typeof ControllerRegisterPayload
 
 export const ControllerIdentifyPayloadSchema = z
   .object({
+    buzzerSoundId: BuzzerSoundIdSchema.nullish(),
     deviceId: z.string().min(1).max(128),
     playerId: z.string().min(1).optional(),
     name: z.string().trim().min(1).max(24).optional(),
@@ -574,6 +675,9 @@ export const MenuSelectViewPayloadSchema = z.object({
   focusIndex: z.number().int().min(0).optional(),
   enterLobby: z.boolean().optional(),
   returnHome: z.boolean().optional(),
+  openCustomRounds: z.boolean().optional(),
+  toggleCustomRound: RoundTypeIdSchema.optional(),
+  confirmCustomRounds: z.boolean().optional(),
   deviceId: z.string().min(1).optional(),
 });
 export type MenuSelectViewPayload = z.infer<typeof MenuSelectViewPayloadSchema>;
@@ -608,3 +712,57 @@ export const AudioReplayPayloadSchema = z.object({
   replayCounter: z.number().int().min(1),
 });
 export type AudioReplayPayload = z.infer<typeof AudioReplayPayloadSchema>;
+
+export const SystemPowerStatusResponseSchema = z.object({
+  available: z.boolean(),
+});
+export type SystemPowerStatusResponse = z.infer<typeof SystemPowerStatusResponseSchema>;
+
+export const SystemPoweroffRequestSchema = z.object({
+  deviceId: z.string().min(1).max(128).optional(),
+});
+export type SystemPoweroffRequest = z.infer<typeof SystemPoweroffRequestSchema>;
+
+export const SystemPoweroffResponseSchema = z.object({
+  ok: z.boolean(),
+  message: z.string().min(1),
+});
+export type SystemPoweroffResponse = z.infer<typeof SystemPoweroffResponseSchema>;
+
+export const Stage3DQualitySchema = z.enum(STAGE3D_QUALITIES);
+export type Stage3DQuality = z.infer<typeof Stage3DQualitySchema>;
+
+export const TvDisplayStateSchema = z.object({
+  stage3dEnabled: z.boolean(),
+  quality: Stage3DQualitySchema,
+  benchmark: z.boolean(),
+  benchmarkRunId: z.number().int().min(0),
+  showFps: z.boolean(),
+});
+export type TvDisplayState = z.infer<typeof TvDisplayStateSchema>;
+
+export const TvDisplayPatchSchema = z.object({
+  stage3dEnabled: z.boolean().optional(),
+  quality: Stage3DQualitySchema.optional(),
+  benchmark: z.boolean().optional(),
+  restartBenchmark: z.boolean().optional(),
+  showFps: z.boolean().optional(),
+});
+export type TvDisplayPatch = z.infer<typeof TvDisplayPatchSchema>;
+
+export const AdminSetHostPayloadSchema = z
+  .object({
+    deviceId: z.string().min(1).optional(),
+    playerId: z.string().min(1).optional(),
+  })
+  .refine((data) => Boolean(data.deviceId || data.playerId), {
+    message: 'Un deviceId ou un playerId est requis.',
+  });
+export type AdminSetHostPayload = z.infer<typeof AdminSetHostPayloadSchema>;
+
+export function rouletteTarget(action: ActionPhaseState, serverTime: number) {
+  const { rouletteTargets: ids, rouletteStartedAtMs: start, rouletteStepMs: step } = action;
+  if (!ids?.length || start === undefined || !step) return undefined;
+  const elapsed = Math.max(0, (action.roulettePausedAtMs ?? serverTime) - start);
+  return ids[Math.floor(elapsed / step) % ids.length];
+}

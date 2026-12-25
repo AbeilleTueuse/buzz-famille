@@ -1,3 +1,17 @@
+export const WAGER_AMOUNTS = [100, 250, 500] as const;
+export const BUZZER_SOUNDS = [
+  'klaxon',
+  'cow',
+  'train',
+  'boing',
+  'laser',
+  'bell',
+  'duck',
+  'siren',
+] as const;
+export function defaultBuzzer(seatIndex: number) {
+  return BUZZER_SOUNDS[seatIndex % BUZZER_SOUNDS.length] ?? BUZZER_SOUNDS[0];
+}
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 export const OPTIMAL_SINGLE_ROW_PLAYERS = 6;
@@ -19,11 +33,36 @@ export const MENU_VIEWS = ['HOME', 'FAMILY', 'TROPHIES', 'SETTINGS'] as const;
 
 export const HOME_MENU_ITEMS = ['play', 'family', 'trophies', 'pair', 'settings'] as const;
 
-export const LOBBY_STEPS = ['SELECT_PRESET', 'SEATING'] as const;
+export const LOBBY_STEPS = ['SELECT_PRESET', 'CUSTOM_ROUNDS', 'SEATING'] as const;
 
 export const LOBBY_MENU_ITEMS = ['start'] as const;
 
-export const GAME_PRESET_IDS = ['quick', 'rapid', 'sprint', 'classic', 'marathon', 'solo'] as const;
+export const GAME_PRESET_IDS = ['short', 'long', 'custom'] as const;
+
+export const ACTION_PHASE_KINDS = ['pie-throw', 'point-steal'] as const;
+
+export const PIE_FIGHT_CONFIG = {
+  INITIAL_LIVES: 2,
+  ACTION_TIMEOUT_MS: 12_000,
+  MAX_QUESTIONS_SAFETY_CAP: 60,
+  PLACEMENT_POINTS_BY_PLAYER_COUNT: {
+    2: [1000, 0],
+    3: [1000, 500, 0],
+    4: [1000, 500, 250, 0],
+    5: [1000, 600, 400, 200, 0],
+    6: [1000, 700, 500, 300, 150, 0],
+    7: [1000, 750, 550, 400, 250, 100, 0],
+    8: [1000, 800, 600, 450, 300, 200, 100, 0],
+  },
+} as const;
+
+export const POINT_STEALER_CONFIG = {
+  OTHER_CORRECT_POINTS: 0,
+  STEAL_AMOUNT: 300,
+  VICTIM_LOSS_AMOUNT: 300,
+  EMPTY_BANK_FALLBACK_POINTS: 300,
+  ACTION_TIMEOUT_MS: 12_000,
+} as const;
 
 export const SPEED_BUZZER_TIER_POINTS = [500, 350, 250, 175, 125, 100, 75, 50] as const;
 
@@ -31,13 +70,14 @@ export const FINAL_COUNTDOWN_CONFIG = {
   MAX_ALTITUDE_MS: 30_000,
   DEFAULT_EQUAL_START_MS: 18_000,
   LEADER_START_MS: 24_000,
-  MIN_START_MS: 11_000,
-  FASTEST_BOOST_MS: 3_800,
-  CORRECT_BOOST_MS: 1_000,
-  WRONG_DROP_MS: 4_200,
-  BASE_DRAIN_RATE: 1.0,
-  DRAIN_RATE_STEP: 0.14,
-  MAX_DRAIN_RATE: 2.2,
+  MIN_START_MS: 3_000,
+  ZERO_SCORE_FLOOR_MS: 3_000,
+  FASTEST_BOOST_MS: 2_000,
+  CORRECT_BOOST_MS: 800,
+  WRONG_DROP_MS: 2_200,
+  BASE_DRAIN_RATE: 0.85,
+  DRAIN_RATE_STEP: 0.12,
+  MAX_DRAIN_RATE: 1.85,
 } as const;
 
 export const HOST_MOODS = [
@@ -68,53 +108,39 @@ export interface GamePresetDescriptor {
 
 export const GAME_PRESETS: readonly GamePresetDescriptor[] = [
   {
-    id: 'quick',
-    label: 'Partie rapide',
-    detail: '1 manche · 8 questions',
-    rounds: [{ roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 }],
-    soloTestMode: false,
-  },
-  {
-    id: 'rapid',
-    label: 'Rapid-O-Buzzer',
-    detail: '1 manche · 8 questions · Réflexes',
-    rounds: [{ roundTypeId: 'speed-buzzer', questionCount: 8, timeLimitSec: 12 }],
-    soloTestMode: false,
-  },
-  {
-    id: 'sprint',
-    label: 'Sprint Final',
-    detail: '1 manche · Survie · Tours élévatrices',
-    rounds: [{ roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 }],
-    soloTestMode: false,
-  },
-  {
-    id: 'classic',
-    label: 'Partie classique',
-    detail: '2 manches · 14 questions',
+    id: 'short',
+    label: 'Partie courte',
+    detail: '2 manches + Sprint Final',
     rounds: [
-      { roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 },
-      { roundTypeId: 'speed-buzzer', questionCount: 6, timeLimitSec: 12 },
-    ],
-    soloTestMode: false,
-  },
-  {
-    id: 'marathon',
-    label: 'Grand quiz',
-    detail: '3 manches · Soirée Buzz! complète',
-    rounds: [
-      { roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 },
-      { roundTypeId: 'speed-buzzer', questionCount: 6, timeLimitSec: 12 },
+      { roundTypeId: 'point-builder', questionCount: 6, timeLimitSec: 15 },
+      { roundTypeId: 'pie-fight', questionCount: 20, timeLimitSec: 15 },
       { roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 },
     ],
     soloTestMode: false,
   },
   {
-    id: 'solo',
-    label: 'Mode solo',
-    detail: '1 manche · 8 questions',
-    rounds: [{ roundTypeId: 'point-builder', questionCount: 8, timeLimitSec: 15 }],
-    soloTestMode: true,
+    id: 'long',
+    label: 'Partie longue',
+    detail: '4 manches + Sprint Final',
+    rounds: [
+      { roundTypeId: 'point-builder', questionCount: 6, timeLimitSec: 15 },
+      { roundTypeId: 'pie-fight', questionCount: 20, timeLimitSec: 15 },
+      { roundTypeId: 'speed-buzzer', questionCount: 6, timeLimitSec: 12 },
+      { roundTypeId: 'point-stealer', questionCount: 5, timeLimitSec: 15 },
+      { roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 },
+    ],
+    soloTestMode: false,
+  },
+  {
+    id: 'custom',
+    label: 'Partie personnalisée',
+    detail: 'Choisis tes manches à la carte',
+    rounds: [
+      { roundTypeId: 'point-builder', questionCount: 6, timeLimitSec: 15 },
+      { roundTypeId: 'pie-fight', questionCount: 20, timeLimitSec: 15 },
+      { roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 12 },
+    ],
+    soloTestMode: false,
   },
 ];
 
@@ -163,7 +189,17 @@ export const CHARACTER_POSES = ['idle', 'happy', 'shocked', 'thinking'] as const
 
 export const EFFECT_OVERLAYS = ['pie_splat', 'smoke', 'confetti', 'crown'] as const;
 
-export const HOST_ACTIONS = ['pause', 'resume', 'skip', 'replay_audio', 'restart', 'quit'] as const;
+export const HOST_ACTIONS = ['pause', 'resume', 'skip', 'skip_round', 'replay_audio', 'restart', 'quit'] as const;
+
+export const STAGE3D_QUALITIES = ['low', 'medium', 'high'] as const;
+
+export const DEFAULT_TV_DISPLAY_STATE = {
+  stage3dEnabled: true,
+  quality: 'high' as const,
+  benchmark: false,
+  benchmarkRunId: 0,
+  showFps: false,
+} as const;
 
 export interface CharacterDescriptor {
   id: string;
@@ -173,14 +209,24 @@ export interface CharacterDescriptor {
 }
 
 export const DEFAULT_CHARACTERS: readonly CharacterDescriptor[] = [
-  { id: 'char-1', name: 'Mamie Punk', accentColor: '#F15BB5', tagline: 'Crête fluo & réflexes éclair' },
+  {
+    id: 'char-1',
+    name: 'Mamie Punk',
+    accentColor: '#F15BB5',
+    tagline: 'Crête fluo & réflexes éclair',
+  },
   { id: 'char-2', name: 'Rockeur', accentColor: '#FF5A5F', tagline: 'Solo de buzzer garanti' },
   { id: 'char-3', name: 'Astronaute', accentColor: '#00C2FF', tagline: 'La tête dans les étoiles' },
   { id: 'char-4', name: 'Pirate', accentColor: '#FF9F1C', tagline: 'Prêt à piller le score' },
   { id: 'char-5', name: 'Savant Fou', accentColor: '#06D6A0', tagline: 'Calculs à haute tension' },
   { id: 'char-6', name: 'Catcheur', accentColor: '#9B5DE5', tagline: 'Entrée fracassante' },
   { id: 'char-7', name: 'Détective', accentColor: '#FFD166', tagline: 'Démasque les pièges' },
-  { id: 'char-8', name: 'Chef Cuisto', accentColor: '#4CC9F0', tagline: 'As des tartes à la crème' },
+  {
+    id: 'char-8',
+    name: 'Chef Cuisto',
+    accentColor: '#4CC9F0',
+    tagline: 'As des tartes à la crème',
+  },
 ];
 
 export const SOCKET_EVENTS = {
@@ -208,7 +254,12 @@ export const SOCKET_EVENTS = {
   GAME_START: 'game:start',
   GAME_RESET: 'game:reset',
   PLAYER_SELECT_THEME: 'player:select_theme',
+  PLAYER_WAGER: 'player:wager',
   PLAYER_ANSWER: 'player:answer',
+  PLAYER_ACTION: 'player:action',
   AUDIO_REPLAY: 'audio:replay',
   TV_QUESTION_AUDIO_ENDED: 'tv:question_audio_ended',
+  TV_DISPLAY_STATE: 'tv:display_state',
+  ADMIN_UPDATE_TV_DISPLAY: 'admin:update_tv_display',
+  ADMIN_SET_HOST: 'admin:set_host',
 } as const;

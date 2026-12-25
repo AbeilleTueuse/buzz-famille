@@ -1,5 +1,6 @@
 import { SOCKET_EVENTS } from './constants.js';
 import type {
+  AdminSetHostPayload,
   AudioReplayPayload,
   ClientRegisterPayload,
   ClientRole,
@@ -14,7 +15,9 @@ import type {
   MenuNavigatePayload,
   MenuSelectViewPayload,
   PingPayload,
+  PlayerActionPayload,
   PlayerAnswerPayload,
+  PlayerWagerPayload,
   PlayerJoinPayload,
   PlayerReconnectPayload,
   PlayerSelectAvatarPayload,
@@ -24,6 +27,8 @@ import type {
   QrTogglePayload,
   SettingsUpdatePayload,
   SystemErrorPayload,
+  TvDisplayPatch,
+  TvDisplayState,
   TvQuestionAudioEndedPayload,
 } from './schemas.js';
 
@@ -48,8 +53,12 @@ export interface ClientToServerEvents {
   [SOCKET_EVENTS.GAME_START]: () => void;
   [SOCKET_EVENTS.GAME_RESET]: () => void;
   [SOCKET_EVENTS.PLAYER_SELECT_THEME]: (payload: PlayerSelectThemePayload) => void;
+  [SOCKET_EVENTS.PLAYER_WAGER]: (payload: PlayerWagerPayload) => void;
   [SOCKET_EVENTS.PLAYER_ANSWER]: (payload: PlayerAnswerPayload) => void;
+  [SOCKET_EVENTS.PLAYER_ACTION]: (payload: PlayerActionPayload) => void;
   [SOCKET_EVENTS.TV_QUESTION_AUDIO_ENDED]: (payload: TvQuestionAudioEndedPayload) => void;
+  [SOCKET_EVENTS.ADMIN_UPDATE_TV_DISPLAY]: (payload: TvDisplayPatch) => void;
+  [SOCKET_EVENTS.ADMIN_SET_HOST]: (payload: AdminSetHostPayload) => void;
 }
 
 export interface ServerToClientEvents {
@@ -58,6 +67,7 @@ export interface ServerToClientEvents {
   [SOCKET_EVENTS.GAME_STATE]: (snapshot: GameStateSnapshot) => void;
   [SOCKET_EVENTS.PLAYER_SESSION]: (payload: PlayerSessionPayload) => void;
   [SOCKET_EVENTS.AUDIO_REPLAY]: (payload: AudioReplayPayload) => void;
+  [SOCKET_EVENTS.TV_DISPLAY_STATE]: (payload: TvDisplayState) => void;
 }
 
 export type InterServerEvents = Record<string, never>;

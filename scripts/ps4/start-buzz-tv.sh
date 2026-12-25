@@ -34,6 +34,13 @@ elif command -v xdotool >/dev/null 2>&1; then
   xdotool mousemove 9999 9999 >/dev/null 2>&1 || true
 fi
 
+# Démarrer le micro-agent d'extinction propre PS4 s'il est installé et pas déjà lancé
+if [ -f "$HOME/buzz-power-agent.py" ] && command -v python3 >/dev/null 2>&1; then
+  if ! pgrep -f "buzz-power-agent.py" >/dev/null 2>&1; then
+    python3 "$HOME/buzz-power-agent.py" >/tmp/buzz-power-agent.log 2>&1 &
+  fi
+fi
+
 # Attendre que le Wi-Fi et le serveur Buzz Family soient prêts (max 45 s)
 if command -v curl >/dev/null 2>&1; then
   for _ in $(seq 1 45); do

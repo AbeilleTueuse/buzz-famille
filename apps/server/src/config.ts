@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Stage3DQualitySchema, type Stage3DQuality } from '@buzz/shared';
 import dotenv from 'dotenv';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
@@ -21,7 +22,17 @@ export interface ServerConfig {
   databasePath: string;
   ttsStorageDir: string;
   seedQuestionsPath: string;
+  ps4PowerUrl: string | null;
+  ps4PowerPort: number;
+  tvStage3dEnabled: boolean;
+  tvStage3dQuality: Stage3DQuality;
+  tvStage3dFps: boolean;
   logLevel: string;
+}
+
+function parseStage3DQualityEnv(rawValue: string | undefined): Stage3DQuality {
+  const parsed = Stage3DQualitySchema.safeParse(rawValue?.trim().toLowerCase());
+  return parsed.success ? parsed.data : 'high';
 }
 
 function parseBoolean(rawValue: string | undefined): boolean | undefined {
@@ -84,6 +95,16 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
       resolveProjectPath(process.env['TTS_STORAGE_DIR'] ?? '', 'storage/tts'),
     seedQuestionsPath:
       overrides.seedQuestionsPath ?? path.resolve(MONOREPO_ROOT, 'data/seed_questions.json'),
+    ps4PowerUrl:
+      overrides.ps4PowerUrl !== undefined
+        ? overrides.ps4PowerUrl
+        : process.env['PS4_POWER_URL']?.trim() || null,
+    ps4PowerPort: overrides.ps4PowerPort ?? parsePort(process.env['PS4_POWER_PORT'], 9999),
+    tvStage3dEnabled:
+      overrides.tvStage3dEnabled ?? parseBoolean(process.env['TV_STAGE3D_ENABLED']) ?? true,
+    tvStage3dQuality:
+      overrides.tvStage3dQuality ?? parseStage3DQualityEnv(process.env['TV_STAGE3D_QUALITY']),
+    tvStage3dFps: overrides.tvStage3dFps ?? parseBoolean(process.env['TV_STAGE3D_FPS']) ?? false,
     logLevel: overrides.logLevel ?? (process.env['LOG_LEVEL']?.trim() || 'info'),
   };
 }

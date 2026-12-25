@@ -4,15 +4,22 @@ import { CharacterAvatar } from './CharacterAvatar';
 interface QrPairingModalProps {
   networkInfo: NetworkInfo | null;
   controllers: readonly ControllerDevice[];
+  onClose?: () => void;
 }
 
-export function QrPairingModal({ networkInfo, controllers }: QrPairingModalProps) {
+export function QrPairingModal({ networkInfo, controllers, onClose }: QrPairingModalProps) {
   const readyControllers = controllers.filter((c) => c.status === 'ready');
   const identifyingCount = controllers.length - readyControllers.length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050A18]/92 p-6">
-      <div className="buzz-panel-surface relative flex w-full max-w-4xl flex-col items-center gap-6 rounded-3xl border-4 border-buzz-yellow p-8 text-center shadow-cartoon sm:p-10">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#050A18]/92 p-6"
+      onClick={onClose}
+    >
+      <div
+        className="tv-phase-card buzz-panel-surface relative flex w-full max-w-4xl flex-col items-center gap-6 rounded-3xl border-4 border-buzz-yellow p-8 text-center shadow-cartoon sm:p-10"
+        onClick={(e) => e.stopPropagation()}
+      >
         <h2 className="cartoon-outline text-4xl font-black text-white sm:text-5xl lg:text-6xl">
           Connectez vos <span className="text-buzz-yellow">téléphones</span>
         </h2>

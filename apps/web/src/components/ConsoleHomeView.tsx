@@ -28,35 +28,30 @@ const HOME_ITEMS_META = [
   {
     id: 'play',
     label: 'JOUER',
-    desc: 'Choisir une partie et lancer',
     color: 'bg-buzz-green text-buzz-navy',
     accentBorder: 'border-l-buzz-green',
   },
   {
     id: 'family',
-    label: 'LA FAMILLE',
-    desc: 'Profils et statistiques',
+    label: 'FAMILLE',
     color: 'bg-buzz-cyan text-buzz-navy',
     accentBorder: 'border-l-buzz-cyan',
   },
   {
     id: 'trophies',
     label: 'STATISTIQUES',
-    desc: 'Classement et records',
     color: 'bg-buzz-yellow text-buzz-navy',
     accentBorder: 'border-l-buzz-yellow',
   },
   {
     id: 'pair',
     label: 'APPAIRER',
-    desc: 'Ouvrir le QR Code',
     color: 'bg-buzz-violet text-white',
     accentBorder: 'border-l-buzz-violet',
   },
   {
     id: 'settings',
     label: 'PARAMÈTRES',
-    desc: 'QR Code et audio',
     color: 'bg-buzz-coral text-white',
     accentBorder: 'border-l-buzz-coral',
   },
@@ -121,9 +116,15 @@ export function ConsoleHomeView({
 
   if (menuState.activeView === 'HOME') {
     return (
-      <div className="tv-phase-card grid w-full max-w-[96rem] items-center gap-8 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)]">
+      <div
+        key="home-view"
+        className="tv-phase-card grid w-full max-w-[92rem] items-center gap-10 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)]"
+      >
         {/* Menu principal paginé 5 entrées à alternance de couleurs (0 scroll, GPU-only) */}
-        <div className="space-y-3.5" style={{ contain: 'layout paint' }}>
+        <div
+          className="w-full max-w-[30rem] justify-self-start space-y-4"
+          style={{ contain: 'layout paint' }}
+        >
           {HOME_ITEMS_META.map((item, idx) => {
             const focused = menuState.focusIndex === idx;
             return (
@@ -136,81 +137,116 @@ export function ConsoleHomeView({
                     onSelectView('HOME', idx);
                   }
                 }}
-                className={`buzz-bevel-card relative flex w-full items-center gap-4 rounded-2xl border-4 border-buzz-navy px-7 py-4.5 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
+                className={`buzz-bevel-card relative flex w-full items-center rounded-2xl border-4 border-buzz-navy px-8 py-5 text-left shadow-cartoon transition-[transform,opacity] duration-150 lg:py-6 ${
                   focused
                     ? `${item.color} scale-[1.03] border-white`
                     : `buzz-panel-surface border-l-[12px] ${item.accentBorder} text-white opacity-95 hover:opacity-100`
                 }`}
               >
-                <div className="min-w-0 flex-1 py-0.5">
-                  <div className="text-3xl font-black tracking-wide lg:text-4xl">{item.label}</div>
-                  <div className={`text-base font-bold lg:text-lg ${focused ? 'opacity-85' : 'text-white/75'}`}>
-                    {formatFrenchTypography(item.desc)}
-                  </div>
-                </div>
-                {focused && (
-                  <span className="text-2xl font-black" aria-hidden="true">
-                    ▶
-                  </span>
-                )}
+                <span className="min-w-0 flex-1 text-4xl font-black leading-none tracking-wide lg:text-5xl">
+                  {item.label}
+                </span>
               </button>
             );
           })}
         </div>
 
-        {/* Scène d'accueil : Rick Animateur + Champion en titre */}
-        <div className="buzz-panel-surface buzz-bevel-card flex flex-col items-center rounded-3xl border-4 border-buzz-navy px-8 pb-6 pt-7 text-center shadow-cartoon">
-          <span className="rounded-full border-2 border-buzz-navy bg-buzz-yellow px-5 py-1 text-sm font-black uppercase tracking-wider text-buzz-navy">
-            {reigningChampion ? 'Champion en titre' : 'Nouveau plateau'}
+        {/* Vitrine plateau TV premium : Champion en titre & appel aux challengers (GPU-safe PS4) */}
+        <div
+          className="relative flex flex-col items-center overflow-hidden rounded-3xl border-[3px] border-[#8ea8d8]/60 bg-gradient-to-b from-[#23355f] via-[#131e3b] to-[#0a1124] px-8 pb-6 pt-6 text-center shadow-[0_14px_30px_rgba(4,8,22,0.55)]"
+          style={{ contain: 'layout paint' }}
+        >
+          {/* Liseré lumineux supérieur façon plateau TV */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-transparent via-buzz-yellow to-transparent opacity-90"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-10 top-1.5 h-24 rounded-b-full bg-gradient-to-b from-buzz-yellow/10 to-transparent"
+          />
+
+          <span className="relative z-10 inline-flex items-center gap-2 rounded-full border-2 border-[#ffe680]/80 bg-gradient-to-r from-[#d99b08] via-[#ffd166] to-[#d99b08] px-5 py-1 text-xs font-black uppercase tracking-[0.16em] text-[#0c142b] lg:text-sm">
+            {reigningChampion ? '👑 Champion en titre' : '🎬 En direct du plateau'}
           </span>
 
-          <div className="mt-4 flex items-end justify-center gap-5">
-            <RickHost mood="celebrate" size={142} showPortal showDesk={false} />
-
-            {reigningChampion ? (
-              <div className="flex flex-col items-center">
+          {reigningChampion ? (
+            <div className="relative z-10 mt-5 flex flex-col items-center">
+              <div className="flex h-44 w-44 items-center justify-center rounded-full border-[5px] border-buzz-yellow bg-gradient-to-b from-[#2b3f73] via-[#17254a] to-[#0c142b] ring-4 ring-inset ring-white/20">
                 <CharacterAvatar
                   avatarId={reigningChampion.avatarId}
                   pose="happy"
                   effects={['crown']}
-                  size={132}
+                  size={148}
                 />
-                <div className="cartoon-outline mt-1 text-3xl font-black text-buzz-yellow">
-                  {reigningChampion.name}
+              </div>
+
+              <div className="mt-4 text-5xl font-black tracking-tight text-white lg:text-6xl">
+                {reigningChampion.name}
+              </div>
+
+              <div className="mt-3 flex items-center justify-center gap-3">
+                <div className="rounded-xl border border-buzz-yellow/50 bg-[#0b1329]/85 px-4 py-1.5">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-white/55">
+                    Score
+                  </div>
+                  <div className="text-2xl font-black tabular-nums text-buzz-yellow">
+                    {reigningChampion.score}
+                  </div>
                 </div>
-                <div className="text-sm font-bold text-buzz-cyan tabular-nums">
-                  {formatFrenchTypography(
-                    `${reigningChampion.score} pts · ${reigningChampion.wins} ${reigningChampion.wins > 1 ? 'victoires' : 'victoire'}`,
-                  )}
+                <div className="rounded-xl border border-buzz-cyan/50 bg-[#0b1329]/85 px-4 py-1.5">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-white/55">
+                    {reigningChampion.wins > 1 ? 'Victoires' : 'Victoire'}
+                  </div>
+                  <div className="text-2xl font-black tabular-nums text-buzz-cyan">
+                    {reigningChampion.wins}
+                  </div>
                 </div>
               </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2 pb-2">
+
+              <h2 className="mt-4 text-2xl font-black tracking-tight text-white/95 lg:text-3xl">
+                {formatFrenchTypography('Qui va le détrôner ?')}
+              </h2>
+            </div>
+          ) : (
+            <div className="relative z-10 mt-6 flex flex-col items-center">
+              <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
                 {DEFAULT_CHARACTERS.slice(0, 4).map((c) => (
-                  <CharacterAvatar key={c.id} avatarId={c.id} size={58} animated={false} />
+                  <div
+                    key={c.id}
+                    className="flex h-24 w-24 items-center justify-center rounded-2xl border-2 border-[#8ea8d8]/50 bg-gradient-to-b from-[#2b3f73] to-[#0f1833]"
+                  >
+                    <CharacterAvatar avatarId={c.id} size={78} animated={false} />
+                  </div>
                 ))}
               </div>
+              <h2 className="mt-6 text-3xl font-black tracking-tight text-white lg:text-4xl">
+                Qui décrochera le premier <span className="text-buzz-yellow">trophée</span>
+                {'\u00A0'}?
+              </h2>
+            </div>
+          )}
+
+          {/* Pied de carte sobre avec caméo de Rick */}
+          <div className="relative z-10 mt-5 flex w-full items-center justify-between gap-4 rounded-2xl border border-white/15 bg-[#091022]/80 px-4 py-2">
+            <div className="flex items-center gap-3">
+              <RickHost mood="celebrate" size={62} showPortal={false} showDesk={false} />
+              <div className="text-left">
+                <div className="text-xs font-black uppercase tracking-wider text-buzz-cyan">
+                  Rick
+                </div>
+                <div className="text-lg font-black text-white">
+                  {formatFrenchTypography('À vos buzzers !')}
+                </div>
+              </div>
+            </div>
+            {snapshot.connectedControllers.length > 0 && (
+              <span className="rounded-xl border border-buzz-green/50 bg-buzz-green/15 px-3.5 py-1.5 text-sm font-black tabular-nums text-buzz-green">
+                {snapshot.connectedControllers.length}{' '}
+                {snapshot.connectedControllers.length > 1 ? 'prêts' : 'prêt'}
+              </span>
             )}
           </div>
-
-          <h2 className="cartoon-outline mt-4 text-3xl font-black text-white lg:text-4xl">
-            {reigningChampion ? (
-              <>
-                Qui va détrôner <span className="text-buzz-yellow">{reigningChampion.name}</span>
-                {'\u00A0'}?
-              </>
-            ) : (
-              <>
-                Qui sera le premier <span className="text-buzz-yellow">champion</span>
-                {'\u00A0'}?
-              </>
-            )}
-          </h2>
-          <p className="mt-2 text-base font-semibold text-white/80 lg:text-lg">
-            {formatFrenchTypography(
-              'Accumul’ points · Rapid-O-Buzzer · Classique — avec Rick aux commandes !',
-            )}
-          </p>
         </div>
       </div>
     );
@@ -246,7 +282,10 @@ export function ConsoleHomeView({
     ];
 
     return (
-      <div className="tv-phase-card buzz-panel-surface w-full max-w-5xl rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon">
+      <div
+        key="settings-view"
+        className="tv-phase-card buzz-panel-surface w-full max-w-5xl rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
+      >
         <div className="mb-5 flex items-center justify-between gap-3">
           <h2 className="cartoon-outline text-4xl font-black text-buzz-yellow lg:text-5xl">
             Paramètres
@@ -401,12 +440,13 @@ export function ConsoleHomeView({
 
     return (
       <div
+        key="family-view"
         className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col gap-5 rounded-3xl border-4 border-buzz-navy p-8 shadow-cartoon"
         style={{ contain: 'layout paint' }}
       >
         <div className="flex items-center justify-between gap-4">
           <h2 className="cartoon-outline text-4xl font-black text-buzz-cyan lg:text-5xl">
-            La Famille
+            Famille
           </h2>
           {totalPages > 1 && (
             <div className="flex items-center gap-2 text-sm font-black">
@@ -517,6 +557,7 @@ export function ConsoleHomeView({
   // TROPHIES (layout fixe 1080p sans overflow-y-auto)
   return (
     <div
+      key="trophies-view"
       className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col gap-4 rounded-3xl border-4 border-buzz-navy p-7 shadow-cartoon"
       style={{ contain: 'layout paint' }}
     >

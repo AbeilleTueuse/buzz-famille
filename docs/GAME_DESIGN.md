@@ -1,88 +1,72 @@
-# Game Design Document — Buzz Famille
+# Game Design Document — Buzz Famille (`buzz-famille-lab`)
 
 ## Vision
 
-**Buzz Famille** est un jeu de quiz familial local (usage strictement personnel et non commercial), fortement inspiré de la série *Buzz!* avec une direction artistique **2D Cartoon** chaleureuse et expressive (façon *Jackbox*).
+**Buzz Famille** est un jeu de quiz familial local (usage strictement personnel et non commercial), inspiré de la série *Buzz! PS3* : un plateau TV survolté, des transitions fluides, des effets visuels nets lisibles depuis un canapé 65" et des buzzers smartphones instantanés.
 
-- **Écran principal (TV)** : navigateur plein écran sur la route `/tv`.
-- **Manettes / buzzers** : smartphones des joueurs sur la route `/play`, accessibles instantanément via un **QR Code** sur le Wi-Fi local (zéro application mobile à installer, zéro compte en ligne).
-- **Panneau hôte / admin** : route `/admin` pour la configuration, la santé du serveur et les contrôles discrets de partie.
+- **Écran principal (TV)** : `/tv` en kiosque plein écran 1080p @ 60 Hz sur **PS4 Fat Linux** (zéro souris requise en soirée).
+- **Manettes / buzzers** : `/play` sur smartphones via le QR Code Wi-Fi local (zéro app à installer, zéro compte en ligne, viewport verrouillé `100dvh`).
+- **Admin / diagnostic** : `/admin` pour l'état serveur, le RTT et les stats famille.
 
-## Joueurs & profils persistants sans mot de passe
+## Joueurs, profils & hôte unique
 
-- **2 à 8 joueurs** simultanés.
-  - Affichage TV optimisé pour **2 à 6 joueurs sur une seule ligne**.
-  - Disposition responsive automatique jusqu'à **8 joueurs**.
-- **Profils sans mot de passe & hôte unique** :
-  - À l'ouverture de `/play`, un nouveau téléphone choisit un profil familial existant ou saisit simplement son prénom (+ avatar cartoon, doublons autorisés — distingués sur la TV par la couleur du pupitre et le prénom).
-  - Un téléphone déjà reconnu affiche un accueil rapide en 1 tap (*« Rebonjour [Prénom] ! »* → **Valider** ou **Changer de profil / Modifier mon avatar**).
-  - **Hôte unique pour les menus** : le premier joueur qui valide son profil devient l'hôte (avec la télécommande et le badge **Hôte** sur la TV/QR/pupitre). Si son téléphone se déconnecte plus de 3 secondes, le rôle est transféré automatiquement au joueur suivant.
-  - Les joueurs **non-hôtes** voient un écran d'attente clair (*« En attente de l'hôte [Prénom] »*) dans les menus, un gros bouton **« Monter sur le plateau (Rejoindre) »** (puis **« Descendre du pupitre »**) dans le `LOBBY`, et les buzzers A/B/C/D normaux pendant la partie.
-  - Les prénoms sont normalisés (insensible à la casse et aux espaces en début/fin) pour éviter les doublons accidentels (`Léa` / `léa`).
-  - Une icône discrète **Profil** en haut à gauche de la barre joueur permet à tout moment de changer de profil ou d'avatar localement sans perturber la TV ni les autres joueurs.
-- **Statistiques à vie persistées en SQLite** :
-  - Parties jouées (`gamesPlayed`) et victoires (`wins`).
-  - Bonnes réponses (`correctAnswers`) et total de réponses (`totalAnswers`).
-  - Temps de réponse moyen (`avgResponseTimeMs`).
-  - Attaques/tartes envoyées (`attacksSent`) et reçues (`attacksReceived`).
-  - Précision par catégorie (`categoryStats`).
+- **2 à 8 joueurs** simultanés (disposition TV optimisée 2–6 joueurs en ligne, responsive jusqu'à 8).
+- **Identification 1 tap** : sélection d'un profil existant ou création par prénom + avatar (`char-1` à `char-8`, doublons d'avatar autorisés, distingués par couleur de pupitre).
+- **Hôte unique** : le 1ᵉʳ téléphone validé (`ready`) contrôle les menus via une télécommande dédiée (failover automatique après `3 s` de déconnexion).
+- **Extinction PS4 propre** : depuis le téléphone hôte (double confirmation), visible uniquement si l'agent `buzz-power-agent.py` est détecté sur la PS4 (masqué sur PC).
+- **Stats à vie SQLite** : parties jouées, victoires, bonnes/total réponses, temps moyen, attaques envoyées/reçues, précision par catégorie.
 
-## Rythme & contrôles hôte
+## Types de parties (menu épuré)
 
-- Le jeu est **100 % automatique** : lecture de la question, décompte, révélation de la réponse, phase d'action éventuelle, tableau des scores et manche suivante s'enchaînent sans animateur dédié.
-- Un **panneau de contrôle hôte discret** reste disponible (accessible depuis `/admin` ou discret sur `/tv`) avec trois actions clés :
-  1. **Pause / Reprendre** (gèle les timers côté serveur).
-  2. **Passer** (passe proprement à l'étape suivante).
-  3. **Relire l'audio** (relance le TTS local de la question en cours).
+| Mode | Contenu |
+| --- | --- |
+| **Partie courte (`short`)** | 2 manches + Sprint Final : *Accumul' points* → *L'Entartage* → *Sprint Final* |
+| **Partie longue (`long`)** | 4 manches + Sprint Final : *Accumul' points* → *L'Entartage* → *Rapid-O-Buzzer* → *Voleur de points* → *Sprint Final* |
+| **Partie personnalisée (`custom`)** | Sélection libre des manches à la carte (`CUSTOM_ROUNDS`) ; *Sprint Final* se place automatiquement à la fin si coché |
 
-## Création de partie personnalisable
+## Manches actives (implémentées)
 
-À la création d'une partie, l'hôte peut :
-- Sélectionner le nombre et l'ordre des manches depuis le catalogue de manches disponibles.
-- Ajuster le nombre de questions par manche et filtrer les catégories souhaitées.
-- Garantir l'absence de répétition : les questions déjà jouées sont tracées dans `played_questions`.
-
-## Catalogue cible de 10 manches (façon Buzz!)
-
-| ID (`RoundTypeId`) | Nom | Concept | Phase d'action |
+| ID (`RoundTypeId`) | Nom | Règles exactes | Phase d'action |
 | --- | --- | --- | --- |
-| `classic` | Classique | QCM 4 réponses, points fixes + bonus rapidité léger | Non |
-| `speed-buzzer` | Doigt le plus rapide | Le premier joueur à répondre juste rafle le maximum de points | Non |
-| `pie-fight` | Bataille de tartes | Une bonne réponse permet de lancer une tarte sur un adversaire (malus + effet cartoon) | Oui |
-| `pass-the-bomb` | Passe la bombe | Une bombe tourne entre les joueurs ; une bonne réponse la passe au joueur ciblé avant l'explosion | Oui |
-| `point-stealer` | Voleur de points | Les vainqueurs de la question volent des points au joueur de leur choix | Oui |
-| `high-stakes` | Mise de points | Chaque joueur mise une partie de ses points avant de voir les réponses | Non (mise) |
-| `stop-the-clock` | Chrono dégressif | Les points fondent au fil des secondes : il faut répondre vite sans se tromper | Non |
-| `true-or-false` | Vrai ou Faux express | Enchaînement rapide binaire pour faire monter la pression | Non |
-| `mystery-box` | Boîte mystère | Bonus/malus aléatoires cachés (x2, bouclier, inversion, tarte) | Oui |
-| `final-countdown` | Finale ascenseur | Manche finale où chaque bonne réponse fait monter son podium jusqu'au sommet | Non |
+| `point-builder` | *Accumul' points* | `+250 pts` par bonne réponse | Non |
+| `pie-fight` | *L'Entartage* | **2 vies**, `0 pt`/question, jusqu’à 60 questions. Le premier bon répondant arrête la roulette des joueurs vivants, lui compris (−1 vie). Bonus fin de manche (`1000 / 500 / 250 / 0` à 4j, adapté 2–8j) | Oui (`pie-throw`) |
+| `speed-buzzer` | *Rapid-O-Buzzer* | Barème vitesse décroissant : `500 / 350 / 250 / 175 / 125 / 100 / 75 / 50 pts` | Non |
+| `point-stealer` | *Voleur de points* | `0 pt`/question pour tout le monde. Le `#1` le plus rapide vole **`300 pts`** (victime perd jusqu'à `-300 pts` plancher `0`, voleur gagne toujours `+300 pts` avec complément banque) | Oui (`point-steal`) |
+| `stop-the-clock` | Stop Chrono | 100 à 500 points selon le temps restant | Non |
+| `pass-the-bomb` | Chaud devant | 3 bombes de 22 s par défaut, −300 au porteur à zéro | Non |
+| `high-stakes` | Faites vos jeux | Mise de 100, 250 ou 500 points | Non |
+| `final-countdown` | *Sprint Final · Or* | Tours élévatrices **proportionnelles au score cumulé** (`leader = 24 s`, plancher `3 s`), plateformes vertes (juste) / rouges (faux), dernier debout remporte la soirée | Non |
 
-## Personnages 2D Cartoon & calques d'effets
+### Variantes de la soirée
 
-- **8 personnages cartoon 2D** prévus dès le départ (`char-1` à `char-8`).
-- **4 poses par personnage** :
-  - `idle` (attente / neutral)
-  - `happy` (bonne réponse / victoire)
-  - `shocked` (mauvaise réponse / tarte / bombe)
-  - `thinking` (question en cours)
-- **Calques d'effets universels** applicables par-dessus n'importe quel personnage :
-  - `pie_splat` (tarte à la crème écrasée)
-  - `smoke` (explosion / bombe)
-  - `confetti` (victoire / série)
-  - `crown` (leader du classement)
-- **Extensibilité** : ajouter une caricature familiale personnalisée consistera simplement à déposer les 4 images dans `assets/characters/<id>/` avec un fichier de métadonnées.
+Sur `/play`, choisir un son dans le profil, toucher **Écouter**, puis **Valider**. Les huit signatures (klaxon, meuh, train, boïng, laser, cloche, pouet, sirène) sont synthétisées en Web Audio. La TV joue la signature au verrouillage, sans indiquer le verdict. Le volume des effets et le mode muet s’appliquent. La migration `0003_buzzer_sound` ajoute une préférence facultative. En mode Auto, le siège détermine le son.
 
-## Banque de questions & audio local
+**Entartage.** Le premier à répondre juste obtient un seul bouton. La cible tourne par siège vivant toutes les 450 ms, lanceur compris. La TV et le téléphone affichent une prévision synchronisée sur l’heure du serveur. L’instant de réception du buzz fait foi, sinon le serveur retient la cible à l’échéance. La latence Wi-Fi peut donc changer le résultat près d’une frontière. La pause suspend la roulette. Un retour de tarte coûte aussi une vie et peut éliminer le lanceur. Le vol reste un choix direct sans auto-vol.
 
-- Capacité cible : **50 000 questions** en base **SQLite** locale.
-- Chaque question possède :
-  - `text_screen` : version concise et lisible pour la TV.
-  - `text_tts` : version naturelle pour la synthèse vocale (sans abréviations ni symboles piégeux).
-  - `tts_filename` : nom du fichier MP3 stocké localement dans `storage/tts/` (hors Git).
-- Historique complet dans `played_questions` afin de **ne jamais rejouer deux fois la même question en famille** (tant que le stock non joué n'est pas épuisé).
+Les trois nouveautés sont accessibles en partie personnalisée et dans `/admin`. Les parties courte et longue conservent leur sélection.
 
-## Feuille de route
+- **Stop Chrono** crédite une réponse juste de `100 + arrondi(400 × temps restant / durée)` points. Le calcul utilise les millisecondes actives. Une erreur ou un silence vaut zéro.
+- **Chaud devant** réserve les quatre boutons au porteur. Les autres manettes affichent son prénom et la mèche. Le premier siège commence, puis le siège de départ tourne à chaque bombe. Une bonne réponse passe immédiatement la bombe au siège suivant, avec retour au premier après le dernier. Une erreur laisse la bombe au même joueur. Dans les deux cas, le serveur enchaîne une question sans relancer la mèche et rejette les réponses des tours précédents. À zéro, le porteur perd 300 points dans la limite de son solde. Une pause suspend la mèche et un saut anticipé désamorce la bombe. Le réglage `questionCount` compte les bombes et `timeLimitSec` fixe la durée de chacune (3 × 22 s par défaut). Le simulateur répond uniquement pour le bot porteur.
+- **Faites vos jeux** propose 100, 250 ou 500 points sur le téléphone. La mise revient à 100 à chaque question et reste modifiable pendant la lecture et jusqu’à la réponse. Le classement TV affiche les mises. Une bonne réponse rapporte la mise, une erreur ou un silence la fait perdre dans la limite du solde.
 
-1. **Étape 1 (actuelle)** : Fondations monorepo, documentation, schémas partagés, SQLite + Drizzle, `RoundRegistry` stub (`classic`), serveur Socket.IO + QR Code LAN, 3 routes squelettes, tests et CI locale `npm run check`.
-2. **V1 jouable** : Profils joueurs en lobby, boucle de jeu complète sur `classic` + `pie-fight` + `final-countdown`, animations GSAP de base, sons Howler et gestion de partie depuis `/tv`.
-3. **V2 complète** : Catalogue complet des 10 manches, 8 personnages cartoon + caricatures custom, import massif des 50 000 questions et génération/lecture des MP3 TTS locaux.
+### Lecture depuis le canapé
+
+Le statut réseau et le nombre de manettes connectées figurent sur `/play`. Sur la TV, la touche **Q** ouvre le QR code depuis le menu ou le salon. Les réponses se centrent dans quatre barres de couleur avec des repères géométriques. La taille du texte s’ajuste à la place disponible.
+
+En 3D, le Sprint utilise des colonnes graduées, dorées en jeu, vertes après un bonus ou un sauvetage et rouges en chute ou à trois secondes du sol. Les traces de crème sur un avatar Mixamo suivent séparément les os de la tête et du buste.
+
+## Catalogue futur (idées prêtes à brancher via `RoundPlugin`)
+
+| ID (`RoundTypeId`) | Nom | Concept |
+| --- | --- | --- |
+| `true-or-false` | Vrai ou Faux express | Enchaînement binaire à haute tension |
+| `mystery-box` | Boîte mystère | Bonus/malus aléatoires cachés (x2, bouclier, inversion, tarte) |
+
+## Direction artistique, audio & ton des commentaires
+
+- **Menus & accueil TV** : rideaux de théâtre en velours cramoisi (parallaxe 2 couches, galon brocart or, lambrequin supérieur), **désactivés sur le modal QR Code** (clic hors modal = retour).
+- **Questions & buzzers** : couleurs et design **100 % identiques** entre les 4 barres TV et les 4 boutons tactiles `/play` (`#FF5A5F`, `#00C2FF`, `#FFD166`, `#06D6A0`, `rounded-3xl`, `ring-white/30`, zéro assombrissement).
+- **Ambiance & réactions présentateur** : vannes **universelles** (drôles, taquines, cash ou subtiles — **zéro jargon Rick & Morty**). Le stinger *« FAAAAHHHHH ! »* est rare (cooldown de 5 questions + aléatoire, et occasionnel seulement sur élimination en *Entartage*).
+- **Plateau optionnel** — éclairage chaud et contre-jours cyan et magenta, gradins animés par instances et écran panoramique. Les modèles Mixamo locaux se chargent en medium et high avec personnages procéduraux de secours.
+- **Musique Sprint Final (à terme)** — la piste Web Audio actuelle est temporaire ; l’objectif pour la version finale est d’intégrer un thème musical plus proche de l’original de référence.
+- **Voix off d’introduction des manches (Rick)** — les répliques piquantes affichées pendant `ROUND_INTRO` sont centralisées dans `apps/web/src/stages/registry.ts` (`introHostLines`) afin de pouvoir être doublées ultérieurement avec la voix déjà retenue (aucune génération audio automatique).

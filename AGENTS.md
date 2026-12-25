@@ -77,3 +77,15 @@ Ce fichier définit les règles **strictes** à respecter par tout agent IA (et 
   - Éviter les émissions Socket.IO redondantes sur les interactions pointeur (ex. garde `if (!focused)` dans `onMouseEnter`).
 - **Lissage global GSAP** :
   - Conserver `gsap.ticker.lagSmoothing(120, 16)` dans `apps/web/src/main.tsx` pour absorber les micro-stalls CPU sur PS4.
+
+## 10. Environnement Lab isolé (`buzz-famille-lab`) & évolution 2.5D / 3D
+
+- **Isolation stricte** : ce dossier (`C:\Users\pierr\Desktop\PROJET\buzz-famille-lab`) est un clone autonome détaché de GitHub (`origin` supprimé, branche locale `lab/buzz-next-gen`). Ne **jamais** modifier le dépôt de référence `..\buzz-famille`.
+- **Environnement Windows** : utiliser Node.js `v22.24.0` (`C:\Users\pierr\AppData\Roaming\fnm\node-versions\v22.24.0\installation` pour ABI 127 de `better-sqlite3`), `npm.cmd`, et syntaxe PowerShell 5.1 (`;` au lieu de `&&`/`||`).
+- **Garde-fous WebGL / 3D (`3D · High` est le mode par défaut sur `/tv`)** :
+  - Moteur 3D unique piloté par les presets `low` / `medium` / `high` (par défaut **`high`**, validé à **59,5 FPS réels** sur PS4 Fat Linux 1080p ; `medium` à **59,9 FPS** reste disponible en 1 clic dans `/admin`).
+  - Cible matérielle inchangée : **PS4 Fat Linux (Fedora 38), CPU AMD Jaguar 1,6 GHz, GPU AMD Liverpool (Mesa GCN 1.0), Chrome kiosque 1920×1080 @ 60 Hz**.
+  - Capper `pixelRatio` à `1`, garder un faible nombre de draw calls (`< 50` en `medium`) et de triangles (`< 40k` en `medium`), éviter les shadow maps dynamiques multiples, le SSAO, le bloom lourd et les post-processings multi-passes.
+  - Découpler totalement la boucle de rendu `requestAnimationFrame` de React et de Socket.IO (lire l'état via `useRef`, zéro `setState` par frame).
+  - Libérer systématiquement les ressources GPU (`.dispose()` sur géométries, matériaux, textures, render targets) au démontage de chaque manche pour éviter les fuites RAM/VRAM.
+  - Conserver un fallback 2.5D/CSS automatique uniquement si WebGL échoue ou en cas de `webglcontextlost`, et valider la fluidité avec `?fps=1` (ou touche `F`).

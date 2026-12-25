@@ -32,9 +32,12 @@ function getCorrectIndex(connection: DatabaseConnection, questionId: string): nu
   return row.correct_index;
 }
 
-function makePlayer(overrides: Partial<PlayerInGame> & Pick<PlayerInGame, 'playerId' | 'name' | 'seatIndex'>): PlayerInGame {
+function makePlayer(
+  overrides: Partial<PlayerInGame> & Pick<PlayerInGame, 'playerId' | 'name' | 'seatIndex'>,
+): PlayerInGame {
   return {
     avatarId: 'char-1',
+    buzzerSoundId: 'train',
     podiumColor: '#00C2FF',
     score: 0,
     previousScore: 0,
@@ -73,18 +76,16 @@ describe('final-countdown (Sprint Final)', () => {
     connection.close();
   });
 
-  it('converts pre-round scores into proportional tower altitudes with floor and equal start at zero', () => {
+  it('converts pre-round scores into strictly proportional tower altitudes with floor and equal start at zero', () => {
     expect(computeInitialTowerAltitudeMs(0, 0)).toBe(FINAL_COUNTDOWN_CONFIG.DEFAULT_EQUAL_START_MS);
     expect(computeInitialTowerAltitudeMs(500, 0)).toBe(
       FINAL_COUNTDOWN_CONFIG.DEFAULT_EQUAL_START_MS,
     );
-    expect(computeInitialTowerAltitudeMs(2000, 2000)).toBe(FINAL_COUNTDOWN_CONFIG.LEADER_START_MS);
-    expect(computeInitialTowerAltitudeMs(0, 2000)).toBe(FINAL_COUNTDOWN_CONFIG.MIN_START_MS);
-
-    const mid = computeInitialTowerAltitudeMs(1000, 2000);
-    expect(mid).toBe(
-      Math.round((FINAL_COUNTDOWN_CONFIG.LEADER_START_MS + FINAL_COUNTDOWN_CONFIG.MIN_START_MS) / 2),
+    expect(computeInitialTowerAltitudeMs(5000, 5000)).toBe(FINAL_COUNTDOWN_CONFIG.LEADER_START_MS);
+    expect(computeInitialTowerAltitudeMs(2500, 5000)).toBe(
+      FINAL_COUNTDOWN_CONFIG.LEADER_START_MS / 2,
     );
+    expect(computeInitialTowerAltitudeMs(0, 5000)).toBe(FINAL_COUNTDOWN_CONFIG.ZERO_SCORE_FLOOR_MS);
   });
 
   it('handles plugin live drain, pause/resume exact freeze, boosts, drops, and elimination', () => {
@@ -96,7 +97,7 @@ describe('final-countdown (Sprint Final)', () => {
         playerId: 'p1',
         name: 'Alice',
         avatarId: 'char-1',
-        score: 2000,
+        score: 5000,
         seatIndex: 0,
         isHost: true,
       }),
@@ -104,7 +105,7 @@ describe('final-countdown (Sprint Final)', () => {
         playerId: 'p2',
         name: 'Bob',
         avatarId: 'char-2',
-        score: 0,
+        score: 2500,
         seatIndex: 1,
         isHost: false,
       }),
@@ -130,7 +131,7 @@ describe('final-countdown (Sprint Final)', () => {
     expect(state?.kind).toBe('final-countdown');
     if (state?.kind === 'final-countdown') {
       expect(state.towers[0]?.altitudeMs).toBe(FINAL_COUNTDOWN_CONFIG.LEADER_START_MS);
-      expect(state.towers[1]?.altitudeMs).toBe(FINAL_COUNTDOWN_CONFIG.MIN_START_MS);
+      expect(state.towers[1]?.altitudeMs).toBe(FINAL_COUNTDOWN_CONFIG.LEADER_START_MS / 2);
     }
 
     const startMs = Date.now();
@@ -150,21 +151,21 @@ describe('final-countdown (Sprint Final)', () => {
       },
     );
 
-    // After 2s live drain, pause freezes exact altitude
+    // After 2s live drain at 0.85x, pause freezes exact altitude
     vi.advanceTimersByTime(2000);
     plugin.onAnsweringPause?.(true, Date.now());
     state = plugin.getPublicRoundState?.();
-    const bobAfter2s =
-      state?.kind === 'final-countdown' ? (state.towers[1]?.altitudeMs ?? 0) : 0;
-    expect(bobAfter2s).toBe(FINAL_COUNTDOWN_CONFIG.MIN_START_MS - 2000);
+    const bobAfter2s = state?.kind === 'final-countdown' ? (state.towers[1]?.altitudeMs ?? 0) : 0;
+    expect(bobAfter2s).toBe(
+      FINAL_COUNTDOWN_CONFIG.LEADER_START_MS / 2 -
+        Math.round(2000 * FINAL_COUNTDOWN_CONFIG.BASE_DRAIN_RATE),
+    );
 
     // Waiting 5s while paused must NOT drain
     vi.advanceTimersByTime(5000);
     plugin.onAnsweringPause?.(false, Date.now());
     state = plugin.getPublicRoundState?.();
-    expect(
-      state?.kind === 'final-countdown' ? state.towers[1]?.altitudeMs : null,
-    ).toBe(bobAfter2s);
+    expect(state?.kind === 'final-countdown' ? state.towers[1]?.altitudeMs : null).toBe(bobAfter2s);
 
     // Alice answers quickly -> her tower freezes, drainStartedAtMs re-anchors to flush timestamp (no double-subtraction)
     plugin.onPlayerAnswerSubmitted?.('p1', 2100, Date.now());
@@ -270,8 +271,8 @@ describe('final-countdown (Sprint Final)', () => {
     );
     plugin.onPlayerAnswerSubmitted?.('p1', 100, Date.now());
 
-    // Advance enough for Bob (~2800ms left at 1.14x rate) to crash into the floor
-    vi.advanceTimersByTime(4000);
+    // Advance enough for Bob (~6350ms left at 0.97x rate) to crash into the floor
+    vi.advanceTimersByTime(8000);
     expect(plugin.canPlayerAnswer?.('p2')).toBe(false);
     expect(plugin.shouldEndRoundEarly?.()).toBe(true);
     expect(plugin.getFinalRankingOrder?.()).toEqual(['p1', 'p2']);
@@ -338,7 +339,7 @@ describe('final-countdown (Sprint Final)', () => {
     // Now Alice leads with 24s altitude, Bob trails with 11s altitude.
     // Let's eliminate Alice over several wrong answers while Bob answers correctly,
     // proving Bob wins #1 on survival!
-    for (let q = 0; q < 6; q++) {
+    for (let q = 0; q < 14; q++) {
       if (engine.getPhase() === 'PODIUM_FINAL') {
         break;
       }
@@ -398,7 +399,7 @@ describe('final-countdown (Sprint Final)', () => {
 
     engine.updateConfig(
       {
-        rounds: [{ roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 25 }],
+        rounds: [{ roundTypeId: 'final-countdown', questionCount: 15, timeLimitSec: 30 }],
         soloTestMode: false,
         selectedCategories: [],
       },
@@ -408,14 +409,14 @@ describe('final-countdown (Sprint Final)', () => {
     engine.handleHostControl('skip', true); // QUESTION_READING (skipThemeSelection)
     engine.handleHostControl('skip', true); // ANSWERING
 
-    // Everyone starts equal at 18s; Alice & Bob answer fast, Claire waits and drains to 0!
+    // Everyone starts equal at 18s; Alice & Bob answer fast, Claire waits and drains at 0.85x to 0 (~21.2s)!
     const q1 = engine.getSnapshot(CLIENTS).currentQuestion?.id ?? '';
     const q1Correct = getCorrectIndex(connection, q1);
     engine.submitAnswer('sock-a', q1Correct);
     engine.submitAnswer('sock-b', q1Correct);
 
-    // Advance 18.5s so Claire crashes live during ANSWERING, then early-advance transitions to REVEAL
-    vi.advanceTimersByTime(19500);
+    // Advance 22.5s so Claire crashes live during ANSWERING, then early-advance transitions to REVEAL
+    vi.advanceTimersByTime(22500);
     const snapMid = engine.getSnapshot(CLIENTS);
     expect(snapMid.phase).toBe('REVEAL');
     expect(snapMid.roundState?.kind).toBe('final-countdown');

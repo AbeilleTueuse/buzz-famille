@@ -1,3 +1,15 @@
+import { audioEngine } from '../lib/audio';
+import { BUZZER_SOUNDS, BuzzerSoundIdSchema, type BuzzerSoundId } from '@buzz/shared';
+const soundNames: Record<BuzzerSoundId, string> = {
+  klaxon: 'Klaxon',
+  cow: 'Meuh',
+  train: 'Train',
+  boing: 'Boïng',
+  laser: 'Laser',
+  bell: 'Cloche',
+  duck: 'Pouet',
+  siren: 'Sirène',
+};
 import {
   DEFAULT_CHARACTERS,
   formatFrenchTypography,
@@ -18,7 +30,12 @@ interface ProfileIdentifyViewProps {
   startInEditor?: boolean;
   allowCancel?: boolean;
   onCancel?: () => void;
-  onIdentify: (payload: { playerId?: string; name?: string; avatarId?: string }) => void;
+  onIdentify: (payload: {
+    playerId?: string;
+    name?: string;
+    avatarId?: string;
+    buzzerSoundId?: BuzzerSoundId | null;
+  }) => void;
 }
 
 export function ProfileIdentifyView({
@@ -32,6 +49,9 @@ export function ProfileIdentifyView({
   onCancel,
   onIdentify,
 }: ProfileIdentifyViewProps) {
+  const [sound, setSound] = useState<BuzzerSoundId | null>(
+    rememberedProfile?.buzzerSoundId ?? null,
+  );
   const [editing, setEditing] = useState(startInEditor || !rememberedProfile);
   const [activeCategory, setActiveCategory] = useState<ActiveCategory>(
     startInEditor && rememberedProfile ? 'existing' : 'none',
@@ -46,6 +66,7 @@ export function ProfileIdentifyView({
   );
 
   const resetSelection = useCallback((): void => {
+    setSound(null);
     setActiveCategory('none');
     setNameInput('');
     setCreateAvatarId(null);
@@ -55,6 +76,7 @@ export function ProfileIdentifyView({
 
   const selectExistingProfile = useCallback((profile: PlayerProfile): void => {
     setActiveCategory('existing');
+    setSound(profile.buzzerSoundId ?? null);
     setSelectedProfileId(profile.id);
     setExistingAvatarId(profile.avatarId);
     setNameInput('');
@@ -62,10 +84,11 @@ export function ProfileIdentifyView({
   }, []);
 
   const activateCreate = useCallback((): void => {
+    if (activeCategory === 'existing') setSound(null);
     setActiveCategory('create');
     setSelectedProfileId(null);
     setExistingAvatarId(null);
-  }, []);
+  }, [activeCategory]);
 
   useEffect(() => {
     if (startInEditor) {
@@ -166,6 +189,7 @@ export function ProfileIdentifyView({
       onIdentify({
         playerId: selectedProfileId,
         avatarId: existingAvatarId ?? undefined,
+        buzzerSoundId: sound,
       });
       return;
     }
@@ -174,7 +198,7 @@ export function ProfileIdentifyView({
       if (!trimmed || !createAvatarId) {
         return;
       }
-      onIdentify({ name: trimmed, avatarId: createAvatarId });
+      onIdentify({ name: trimmed, avatarId: createAvatarId, buzzerSoundId: sound });
     }
   };
 
@@ -360,6 +384,36 @@ export function ProfileIdentifyView({
         )}
       </div>
 
+      <div className="flex shrink-0 items-center gap-2 py-2 font-bold">
+        <label htmlFor="buzzer">Buzzer</label>
+        <select
+          id="buzzer"
+          value={sound ?? ''}
+          className="min-w-0 flex-1 rounded-xl bg-white px-2 py-3 text-buzz-navy"
+          onChange={(event) => {
+            const id = BuzzerSoundIdSchema.safeParse(event.target.value).data ?? null;
+            setSound(id);
+            if (id) audioEngine.playBuzzerLock(id);
+          }}
+        >
+          <option value="">Auto · siège</option>
+          {BUZZER_SOUNDS.map((id) => (
+            <option key={id} value={id}>
+              {soundNames[id]}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="rounded-xl bg-buzz-yellow px-3 py-3 text-buzz-navy disabled:opacity-40"
+          disabled={!sound}
+          onClick={() => {
+            if (sound) audioEngine.playBuzzerLock(sound);
+          }}
+        >
+          Écouter
+        </button>
+      </div>
       <div className={`mb-3 grid shrink-0 gap-2.5 ${canGoBack ? 'grid-cols-2' : 'grid-cols-1'}`}>
         {canGoBack && (
           <button

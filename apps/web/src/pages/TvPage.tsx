@@ -1,21 +1,26 @@
+import { compareStandings } from '../stage3d/roundFacts';
 import {
   GAME_PRESETS,
   formatFrenchTypography,
   type GamePresetDescriptor,
   type NetworkInfo,
 } from '@buzz/shared';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { BuzzStudioBackdrop, type StudioMood } from '../components/BuzzStudioBackdrop';
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { ConsoleHomeView } from '../components/ConsoleHomeView';
 import { QrPairingModal } from '../components/QrPairingModal';
 import { RickHost } from '../components/RickHost';
+import { TvActionPhaseStage } from '../components/TvActionPhaseStage';
 import { TvFxCanvas } from '../components/TvFxCanvas';
 import { loadAssetsManifest } from '../lib/assetsManifest';
 import { audioEngine } from '../lib/audio';
 import { tvFx } from '../lib/fxCanvas';
 import { useSocketConnection } from '../lib/socket';
+import { resolveEffectiveStage3DOptions } from '../stage3d/config';
 import { getTvRoundStageConfig } from '../stages/registry';
+
+const LazyStage3DExperience = lazy(() => import('../stage3d/Stage3DExperience'));
 
 const CHOICE_STYLES = [
   { key: 'A', bg: 'bg-buzz-coral', text: 'text-white' },
@@ -25,12 +30,13 @@ const CHOICE_STYLES = [
 ] as const;
 
 const PRESET_ACCENTS = [
+  { bg: 'bg-buzz-yellow text-buzz-navy', border: 'border-l-buzz-yellow' },
   { bg: 'bg-buzz-green text-buzz-navy', border: 'border-l-buzz-green' },
+  { bg: 'bg-pink-400 text-buzz-navy', border: 'border-l-pink-400' },
+  { bg: 'bg-amber-400 text-buzz-navy', border: 'border-l-amber-400' },
   { bg: 'bg-buzz-cyan text-buzz-navy', border: 'border-l-buzz-cyan' },
   { bg: 'bg-buzz-coral text-white', border: 'border-l-buzz-coral' },
-  { bg: 'bg-buzz-yellow text-buzz-navy', border: 'border-l-buzz-yellow' },
   { bg: 'bg-buzz-violet text-white', border: 'border-l-buzz-violet' },
-  { bg: 'bg-slate-200 text-buzz-navy', border: 'border-l-slate-200' },
 ] as const;
 
 function FpsDiagnosticBadge() {
@@ -48,8 +54,7 @@ function FpsDiagnosticBadge() {
         const fps = Math.round((frames * 1000) / elapsed);
         if (spanRef.current) {
           spanRef.current.textContent = `${fps} FPS`;
-          spanRef.current.style.color =
-            fps >= 55 ? '#06D6A0' : fps >= 40 ? '#FFD166' : '#FF5A5F';
+          spanRef.current.style.color = fps >= 55 ? '#06D6A0' : fps >= 40 ? '#FFD166' : '#FF5A5F';
         }
         frames = 0;
         lastTime = now;
@@ -77,12 +82,22 @@ export function TvPage() {
   const [muted, setMuted] = useState(() => audioEngine.isMuted());
   const [audioUnlocked, setAudioUnlocked] = useState(() => audioEngine.isAudioUnlocked());
   const [isHostSpeaking, setIsHostSpeaking] = useState(false);
-  const [showFpsHud, setShowFpsHud] = useState(() => {
-    if (typeof window === 'undefined') {
-      return false;
-    }
-    return new URLSearchParams(window.location.search).get('fps') === '1';
-  });
+  const stage3dOptions = useMemo(() => {
+    const search = typeof window === 'undefined' ? '' : window.location.search;
+    return resolveEffectiveStage3DOptions(search, connection.tvDisplay);
+  }, [connection.tvDisplay]);
+
+  const [webglFailed, setWebglFailed] = useState(false);
+  useEffect(() => {
+    setWebglFailed(false);
+  }, [stage3dOptions.enabled, stage3dOptions.quality]);
+
+  const live3D = stage3dOptions.enabled && !webglFailed;
+  const [localFpsOverride, setLocalFpsOverride] = useState<boolean | null>(null);
+  useEffect(() => {
+    setLocalFpsOverride(null);
+  }, [stage3dOptions.showFps]);
+  const showFpsHud = localFpsOverride ?? stage3dOptions.showFps;
 
   const lastPhaseRef = useRef<string | null>(null);
   const lastReadQuestionIdRef = useRef<string | null>(null);
@@ -103,6 +118,17 @@ export function TvPage() {
 
   const snapshot = connection.gameState;
   const phase = snapshot?.phase ?? 'HOME_MENU';
+  const menuSnap = snapshot;
+  const menuPhase = phase;
+  const menuControllers = useMemo(
+    () => menuSnap?.connectedControllers ?? [],
+    [menuSnap?.connectedControllers],
+  );
+  const menuReadyControllers = useMemo(
+    () => menuControllers.filter((c) => c.status === 'ready'),
+    [menuControllers],
+  );
+  const menuPlayers = useMemo(() => menuSnap?.players ?? [], [menuSnap?.players]);
   const connectedControllers = useMemo(
     () => snapshot?.connectedControllers ?? [],
     [snapshot?.connectedControllers],
@@ -111,22 +137,13 @@ export function TvPage() {
     () => connectedControllers.filter((c) => c.status === 'ready'),
     [connectedControllers],
   );
+  const gameplay = ['QUESTION_READING', 'ANSWERING', 'REVEAL', 'ACTION_PHASE'].includes(phase);
   const phaseGroup =
     phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL'
       ? 'QUESTION_STAGE'
       : phase;
   const players = useMemo(() => snapshot?.players ?? [], [snapshot?.players]);
-  const rankedPlayers = useMemo(
-    () =>
-      [...players].sort(
-        (a, b) =>
-          a.rank - b.rank ||
-          b.score - a.score ||
-          b.correctCount - a.correctCount ||
-          a.seatIndex - b.seatIndex,
-      ),
-    [players],
-  );
+  const rankedPlayers = useMemo(() => [...players].sort(compareStandings), [players]);
 
   const currentStageConfig = getTvRoundStageConfig(snapshot?.currentRound?.id);
 
@@ -200,12 +217,27 @@ export function TvPage() {
     }
   }, [snapshot]);
 
-  // Synchronisation de l'état audio (déblocage autoplay & mute)
+  // Synchronisation de l'état audio + tentative silencieuse d'autoplay (zéro bandeau intrusive)
   useEffect(() => {
-    return audioEngine.subscribe(() => {
+    const unsubscribe = audioEngine.subscribe(() => {
       setAudioUnlocked(audioEngine.isAudioUnlocked());
       setMuted(audioEngine.isMuted());
     });
+    void audioEngine.probeAutoplayUnlock();
+
+    const unlockOnce = (): void => {
+      if (!audioEngine.isAudioUnlocked()) {
+        audioEngine.unlockAudio();
+      }
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true, once: true });
+    window.addEventListener('keydown', unlockOnce, { passive: true, once: true });
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+    };
   }, []);
 
   // Musique de fond plateau TV (ambiance menu vs jeu vs Sprint Final, coupure propre au démontage)
@@ -236,6 +268,7 @@ export function TvPage() {
     if (!snapshot || snapshot.phase !== 'QUESTION_READING' || !snapshot.currentQuestion) {
       if (snapshot?.phase !== 'QUESTION_READING') {
         lastReadQuestionIdRef.current = null;
+        setIsHostSpeaking(false);
       }
       return;
     }
@@ -405,11 +438,19 @@ export function TvPage() {
         return;
       }
     }
-    if (prev.phase === 'LOBBY' && next.phase === 'LOBBY' && prev.lobbyFocusIndex !== next.lobbyFocusIndex) {
+    if (
+      prev.phase === 'LOBBY' &&
+      next.phase === 'LOBBY' &&
+      prev.lobbyFocusIndex !== next.lobbyFocusIndex
+    ) {
       audioEngine.playMenuMove();
       return;
     }
-    if (prev.phase === 'PODIUM_FINAL' && next.phase === 'PODIUM_FINAL' && prev.focusIndex !== next.focusIndex) {
+    if (
+      prev.phase === 'PODIUM_FINAL' &&
+      next.phase === 'PODIUM_FINAL' &&
+      prev.focusIndex !== next.focusIndex
+    ) {
       audioEngine.playMenuMove();
     }
   }, [snapshot]);
@@ -419,16 +460,14 @@ export function TvPage() {
     const onKeyDown = (event: KeyboardEvent): void => {
       const target = event.target as HTMLElement | null;
       const isTyping =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.isContentEditable;
+        target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
       if (isTyping) {
         return;
       }
 
       if (event.key === 'f' || event.key === 'F') {
         event.preventDefault();
-        setShowFpsHud((v) => !v);
+        setLocalFpsOverride((prev) => !(prev ?? stage3dOptions.showFps));
         return;
       }
 
@@ -472,7 +511,7 @@ export function TvPage() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [connection, phase, snapshot?.menuState.qrModalOpen]);
+  }, [connection, phase, snapshot?.menuState.qrModalOpen, stage3dOptions.showFps]);
 
   const handleUnlockAudio = (): void => {
     audioEngine.unlockAudio();
@@ -498,35 +537,79 @@ export function TvPage() {
     snapshot !== null &&
     players.length >= (snapshot.config.soloTestMode ? 1 : 2);
 
+  if (stage3dOptions.enabled && stage3dOptions.benchmark) {
+    return (
+      <div className="relative h-screen w-screen overflow-hidden bg-buzz-navy text-white">
+        <Suspense fallback={<BuzzStudioBackdrop mood="default" />}>
+          <LazyStage3DExperience
+            quality={stage3dOptions.quality}
+            benchmark
+            benchmarkRunId={stage3dOptions.benchmarkRunId}
+            showFps={showFpsHud}
+            snapshot={null}
+            studioMood="default"
+            isHostSpeaking={false}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-buzz-navy text-white">
-      {/* Décor studio 2.5D GPU-only (0 filter: blur) */}
-      <BuzzStudioBackdrop mood={studioMood} />
+      {/* Décor studio : 3D lazy-loadée uniquement si activée (?stage3d=1 ou /admin), sinon 2.5D GPU-only */}
+      {live3D ? (
+        <Suspense fallback={<BuzzStudioBackdrop mood={studioMood} />}>
+          <LazyStage3DExperience
+            quality={stage3dOptions.quality}
+            onFailure={setWebglFailed}
+            benchmark={false}
+            benchmarkRunId={stage3dOptions.benchmarkRunId}
+            showFps={showFpsHud}
+            snapshot={snapshot}
+            studioMood={studioMood}
+            isHostSpeaking={isHostSpeaking}
+          />
+        </Suspense>
+      ) : (
+        <BuzzStudioBackdrop mood={studioMood} />
+      )}
 
       {/* Unique canvas GPU plein écran pour confettis, étincelles & ondes clash */}
       <TvFxCanvas />
 
       {/* Bandeau supérieur */}
-      <header className="relative z-10 flex items-center justify-between px-6 py-3 md:px-14 xl:px-16">
+      <header
+        className={
+          gameplay
+            ? 'absolute inset-x-1 top-1 z-30 flex justify-between'
+            : 'relative z-10 flex items-center justify-between px-6 py-3 md:px-16 xl:px-24'
+        }
+      >
         <div className="flex items-center gap-3.5">
-          <div className="buzz-bevel-card rounded-2xl border-4 border-buzz-navy bg-gradient-to-r from-buzz-yellow via-amber-400 to-buzz-yellow px-5 py-1.5 shadow-cartoon">
-            <span className="cartoon-outline text-2xl font-black tracking-tight text-white md:text-3xl">
-              BUZZ FAMILY
-            </span>
-          </div>
-          {snapshot?.currentRound && (
-            <span
-              className={`rounded-xl border-2 border-buzz-navy px-4 py-1 text-sm font-black uppercase shadow-cartoon md:text-base ${currentStageConfig.badgeClass}`}
-            >
-              {snapshot.currentRound.name}
-            </span>
+          {!gameplay && (
+            <>
+              {' '}
+              <div className="buzz-bevel-card rounded-2xl border-4 border-buzz-navy bg-gradient-to-r from-buzz-yellow via-amber-400 to-buzz-yellow px-5 py-1.5 shadow-cartoon">
+                <span className="cartoon-outline text-2xl font-black tracking-tight text-white md:text-3xl">
+                  BUZZ FAMILY
+                </span>
+              </div>
+              {snapshot?.currentRound && (
+                <span
+                  className={`rounded-xl border-2 border-buzz-navy px-4 py-1 text-sm font-black uppercase shadow-cartoon md:text-base ${currentStageConfig.badgeClass}`}
+                >
+                  {snapshot.currentRound.name}
+                </span>
+              )}
+            </>
           )}
           {snapshot?.hostControls.paused && (
             <span className="rounded-xl border-2 border-buzz-navy bg-buzz-coral px-4 py-1 text-sm font-black uppercase shadow-cartoon md:text-base">
               PAUSE
             </span>
           )}
-          {isHostSpeaking && (
+          {!gameplay && isHostSpeaking && (
             <span className="flex items-center gap-2 rounded-xl border-2 border-buzz-navy bg-buzz-cyan px-3.5 py-1 text-sm font-black uppercase text-buzz-navy shadow-cartoon">
               <span>🎙️</span>
               <span className="hidden sm:inline">Rick</span>
@@ -547,54 +630,26 @@ export function TvPage() {
 
         {/* Barre d'outils discrète hôte + Appareils + QR */}
         <div className="flex items-center gap-3">
-          {snapshot?.hostPlayerName &&
-            (phase === 'HOME_MENU' || phase === 'LOBBY' || phase === 'PODIUM_FINAL') && (
-              <span className="flex items-center gap-2 rounded-xl border-2 border-buzz-yellow/50 bg-buzz-yellow/15 px-4 py-1.5 text-sm font-black text-buzz-yellow md:text-base">
-                <span>{formatFrenchTypography(`Hôte : ${snapshot.hostPlayerName}`)}</span>
-              </span>
-            )}
-
-          <button
-            type="button"
-            onClick={() => connection.toggleQrModal()}
-            disabled={phase !== 'HOME_MENU' && phase !== 'LOBBY'}
-            className="flex items-center gap-2 rounded-xl border-2 border-white/20 bg-black/40 px-4 py-1.5 text-sm font-bold hover:bg-white/15 disabled:opacity-50 md:text-base"
-            title="Ouvrir/fermer le QR Code (touche Q)"
-          >
-            <span>📱</span>
-            <span className="tabular-nums">
-              {connectedControllers.length} connecté{connectedControllers.length > 1 ? 's' : ''}
-            </span>
-          </button>
-
-          <span
-            className={`h-3.5 w-3.5 rounded-full ${
-              connection.status === 'connected' ? 'bg-buzz-green' : 'bg-buzz-coral'
-            }`}
-            title={`Socket.IO : ${connection.status}`}
-          />
+          {!audioUnlocked && !muted && (
+            <button
+              type="button"
+              onClick={handleUnlockAudio}
+              className="flex items-center gap-1.5 rounded-xl border-2 border-buzz-yellow bg-buzz-yellow/20 px-3 py-1.5 text-sm font-black text-buzz-yellow hover:bg-buzz-yellow/35"
+              title="Activer le son du plateau"
+            >
+              <span>🔇</span>
+              <span>Son</span>
+            </button>
+          )}
         </div>
       </header>
 
-      {/* Bandeau de déblocage Autoplay navigateur */}
-      {!audioUnlocked && !muted && (
-        <div className="relative z-20 flex justify-center px-4 pb-1.5">
-          <button
-            type="button"
-            onClick={handleUnlockAudio}
-            className="rounded-2xl border-4 border-buzz-navy bg-buzz-yellow px-7 py-2 text-base font-black text-buzz-navy shadow-cartoon transition-transform duration-150 hover:scale-105 md:text-xl"
-          >
-            Activer le son du plateau 🔊
-          </button>
-        </div>
-      )}
-
       {/* Zone centrale de plateau TV */}
-      <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-6 md:px-14 xl:px-16">
-        {phase === 'HOME_MENU' && snapshot && (
+      <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-6 md:px-16 xl:px-24">
+        {menuPhase === 'HOME_MENU' && menuSnap && (
           <ConsoleHomeView
             key="home-menu"
-            snapshot={snapshot}
+            snapshot={menuSnap}
             networkInfo={networkInfo}
             onSelectView={(view, focusIndex) => connection.selectMenuView({ view, focusIndex })}
             onEnterLobby={() => connection.selectMenuView({ enterLobby: true })}
@@ -605,12 +660,12 @@ export function TvPage() {
           />
         )}
 
-        {phase === 'LOBBY' &&
-          snapshot &&
+        {menuPhase === 'LOBBY' &&
+          menuSnap &&
           (() => {
-            const lobbyStep = snapshot.menuState.lobbyStep;
-            const lobbyFocus = snapshot.menuState.lobbyFocusIndex;
-            const selectedPresetId = snapshot.menuState.selectedPresetId;
+            const lobbyStep = menuSnap.menuState.lobbyStep;
+            const lobbyFocus = menuSnap.menuState.lobbyFocusIndex;
+            const selectedPresetId = menuSnap.menuState.selectedPresetId;
             const activePreset =
               GAME_PRESETS.find((preset) => preset.id === selectedPresetId) ?? GAME_PRESETS[0];
 
@@ -618,7 +673,7 @@ export function TvPage() {
               connection.updateConfig({
                 rounds: preset.rounds.map((round) => ({ ...round })),
                 soloTestMode: preset.soloTestMode,
-                selectedCategories: snapshot.config.selectedCategories,
+                selectedCategories: menuSnap.config.selectedCategories,
               });
             };
 
@@ -635,23 +690,30 @@ export function TvPage() {
                   <div className="flex flex-col gap-3">
                     {GAME_PRESETS.map((preset, idx) => {
                       const focused = lobbyFocus === idx;
-                      const accent = PRESET_ACCENTS[idx % PRESET_ACCENTS.length] ?? PRESET_ACCENTS[0];
+                      const accent =
+                        PRESET_ACCENTS[idx % PRESET_ACCENTS.length] ?? PRESET_ACCENTS[0];
                       return (
                         <button
                           key={preset.id}
                           type="button"
-                          onClick={() => selectPreset(preset)}
-                          className={`buzz-bevel-card flex w-full items-center justify-between gap-6 rounded-2xl border-4 border-buzz-navy px-8 py-4.5 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
+                          onClick={() => {
+                            if (preset.id === 'custom') {
+                              connection.selectMenuView({ openCustomRounds: true });
+                            } else {
+                              selectPreset(preset);
+                            }
+                          }}
+                          className={`buzz-bevel-card flex w-full items-center justify-between gap-6 rounded-2xl border-4 border-buzz-navy px-8 py-4 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
                             focused
                               ? `scale-[1.03] border-white ${accent.bg}`
                               : `border-l-[12px] ${accent.border} bg-black/35 text-white opacity-90 hover:opacity-100`
                           }`}
                         >
-                          <span className="py-1 text-3xl font-black lg:text-4xl">
+                          <span className="py-0.5 text-2xl font-black lg:text-3xl">
                             {preset.label}
                           </span>
                           <span
-                            className={`text-lg font-bold lg:text-xl ${
+                            className={`text-base font-bold lg:text-lg ${
                               focused ? 'opacity-85' : 'text-buzz-yellow'
                             }`}
                           >
@@ -665,8 +727,85 @@ export function TvPage() {
               );
             }
 
-            const seatedIds = new Set(players.map((p) => p.playerId));
-            const waitingControllers = readyControllers.filter(
+            if (lobbyStep === 'CUSTOM_ROUNDS') {
+              const selectableRounds = menuSnap.availableRounds.filter((r) => r.id !== 'classic');
+              const selectedIds = menuSnap.menuState.customRoundIds;
+              const validateFocused = lobbyFocus === selectableRounds.length;
+
+              return (
+                <div
+                  key="lobby-custom-rounds"
+                  className="tv-phase-card buzz-panel-surface flex w-full max-w-4xl flex-col gap-4 rounded-3xl border-4 border-buzz-navy p-7 shadow-cartoon"
+                >
+                  <div className="text-center">
+                    <h1 className="cartoon-outline text-4xl font-black text-white lg:text-5xl">
+                      Partie <span className="text-buzz-yellow">personnalisée</span>
+                    </h1>
+                    <p className="mt-1 text-base font-bold text-buzz-cyan lg:text-lg">
+                      {formatFrenchTypography('Choisis les manches de ta soirée')}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {selectableRounds.map((round, idx) => {
+                      const focused = lobbyFocus === idx;
+                      const checked = selectedIds.includes(round.id);
+                      const accent =
+                        PRESET_ACCENTS[idx % PRESET_ACCENTS.length] ?? PRESET_ACCENTS[0];
+                      return (
+                        <button
+                          key={round.id}
+                          type="button"
+                          onClick={() => connection.selectMenuView({ toggleCustomRound: round.id })}
+                          className={`buzz-bevel-card flex w-full items-center gap-4 rounded-2xl border-4 px-6 py-3 text-left shadow-cartoon transition-[transform,opacity] duration-150 ${
+                            focused
+                              ? `scale-[1.02] border-white ${accent.bg}`
+                              : checked
+                                ? `border-buzz-yellow bg-black/45 text-white`
+                                : `border-buzz-navy bg-black/25 text-white/65 opacity-80 hover:opacity-100`
+                          }`}
+                        >
+                          <span
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-buzz-navy text-lg font-black ${
+                              checked
+                                ? 'bg-buzz-green text-buzz-navy'
+                                : 'bg-black/40 text-transparent'
+                            }`}
+                          >
+                            ✓
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xl font-black lg:text-2xl">{round.name}</div>
+                            <div
+                              className={`truncate text-sm font-semibold ${
+                                focused ? 'opacity-85' : 'text-white/75'
+                              }`}
+                            >
+                              {formatFrenchTypography(round.shortDescription)}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => connection.selectMenuView({ confirmCustomRounds: true })}
+                    className={`buzz-bevel-card mt-1 w-full rounded-2xl border-4 border-buzz-navy bg-buzz-green px-6 py-4 text-center text-2xl font-black uppercase text-buzz-navy shadow-cartoon transition-transform duration-150 ${
+                      validateFocused ? 'scale-[1.03] border-white' : 'opacity-90'
+                    }`}
+                  >
+                    {`Valider et ouvrir le salon (${selectedIds.length} ${
+                      selectedIds.length > 1 ? 'manches' : 'manche'
+                    })`}
+                  </button>
+                </div>
+              );
+            }
+
+            const seatedIds = new Set(menuPlayers.map((p) => p.playerId));
+            const waitingControllers = menuReadyControllers.filter(
               (c) => c.playerId && !seatedIds.has(c.playerId),
             );
 
@@ -687,7 +826,7 @@ export function TvPage() {
                     )}
                   </div>
                   <span className="rounded-xl border-2 border-white/15 bg-black/35 px-5 py-2 text-xl font-black tabular-nums text-buzz-cyan">
-                    {players.length} / 8 joueurs
+                    {menuPlayers.length} / 8 joueurs
                   </span>
                 </div>
 
@@ -731,42 +870,103 @@ export function TvPage() {
             );
           })()}
 
-        {phase === 'ROUND_INTRO' && snapshot?.currentRound && (
-          <div
-            key={`round-intro-${snapshot.roundIndex}`}
-            className="tv-phase-card buzz-bevel-card flex items-center gap-10 rounded-3xl border-4 border-buzz-navy bg-gradient-to-br from-buzz-violet to-indigo-950 px-14 py-10 text-left shadow-cartoon"
-          >
-            <RickHost mood="celebrate" size={185} showPortal showDesk={false} />
-            <div className="flex flex-col items-start">
-              <span
-                className={`rounded-full border-2 border-buzz-navy px-5 py-1 text-lg font-black uppercase ${currentStageConfig.badgeClass}`}
-              >
-                Manche {snapshot.roundIndex + 1} / {snapshot.totalRounds}
-              </span>
-              <h1 className="cartoon-outline mt-4 text-pretty text-6xl font-black text-white lg:text-7xl">
-                {formatFrenchTypography(snapshot.currentRound.name)}
-              </h1>
-              <p className="mt-3 max-w-xl text-pretty text-2xl font-bold text-buzz-yellow">
-                {formatFrenchTypography(currentStageConfig.introTagline)}
-              </p>
-              <p className="mt-2 max-w-xl text-pretty text-lg font-semibold text-white/85">
-                {formatFrenchTypography(snapshot.currentRound.shortDescription)}
-              </p>
-              {currentStageConfig.showSpeedLadder && currentStageConfig.speedTierPoints && (
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {currentStageConfig.speedTierPoints.slice(0, 4).map((pts, i) => (
-                    <span
-                      key={pts}
-                      className="rounded-xl border-2 border-buzz-navy bg-black/35 px-4 py-1.5 text-lg font-black tabular-nums text-buzz-cyan"
-                    >
-                      #{i + 1} : {pts} pts
-                    </span>
-                  ))}
+        {phase === 'ROUND_INTRO' && snapshot?.currentRound && (() => {
+          const introDurationMs = Math.max(
+            1000,
+            (snapshot.phaseEndsAt ?? snapshot.phaseStartedAt + 5200) - snapshot.phaseStartedAt,
+          );
+          const hostLine =
+            currentStageConfig.introHostLines[
+              (snapshot.roundIndex + snapshot.players.length) %
+                Math.max(1, currentStageConfig.introHostLines.length)
+            ] ?? currentStageConfig.introTagline;
+          return (
+            <div
+              key={`round-intro-${snapshot.roundIndex}`}
+              className="tv-phase-card relative w-full max-w-5xl overflow-hidden rounded-3xl border-[3px] bg-gradient-to-b from-[#23355f]/95 via-[#131e3b]/95 to-[#0a1124]/95 shadow-[0_18px_40px_rgba(4,8,22,0.65)]"
+              style={{ borderColor: currentStageConfig.introAccentHex }}
+            >
+              {/* Liseré néon supérieur aux couleurs de la manche */}
+              <div
+                aria-hidden="true"
+                className="h-2 w-full"
+                style={{ backgroundColor: currentStageConfig.introAccentHex }}
+              />
+
+              <div className="flex flex-col items-center gap-7 px-10 pb-8 pt-7 text-left md:flex-row md:items-center md:px-12">
+                {/* Rick présentateur */}
+                <div className="flex shrink-0 flex-col items-center">
+                  <div
+                    className="flex h-44 w-44 items-center justify-center rounded-full border-4 bg-gradient-to-b from-[#2b3f73] to-[#0c142b]"
+                    style={{ borderColor: currentStageConfig.introAccentHex }}
+                  >
+                    <RickHost mood="speaking" speaking size={142} showPortal={false} showDesk={false} />
+                  </div>
+                  <span className="mt-2 rounded-full bg-black/50 px-3.5 py-0.5 text-xs font-black uppercase tracking-widest text-buzz-cyan">
+                    Rick
+                  </span>
                 </div>
-              )}
+
+                {/* Bandeau titre & réplique piquante prête pour doublage */}
+                <div className="flex min-w-0 flex-1 flex-col items-center text-center md:items-start md:text-left">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span
+                      className="rounded-full px-4 py-1 text-sm font-black uppercase tracking-wider text-[#0c142b]"
+                      style={{ backgroundColor: currentStageConfig.introAccentHex }}
+                    >
+                      Manche {snapshot.roundIndex + 1} / {snapshot.totalRounds}
+                    </span>
+                    <span className="text-2xl" aria-hidden="true">
+                      {currentStageConfig.introIcon}
+                    </span>
+                  </div>
+
+                  <h1 className="mt-3 text-pretty text-5xl font-black uppercase tracking-tight text-white lg:text-6xl">
+                    {formatFrenchTypography(snapshot.currentRound.name)}
+                  </h1>
+
+                  {/* Bulle piquante de Rick */}
+                  <p className="mt-3 max-w-2xl rounded-2xl border border-white/15 bg-[#091022]/85 px-5 py-3 text-pretty text-xl font-bold leading-snug text-buzz-yellow lg:text-2xl">
+                    « {formatFrenchTypography(hostLine)} »
+                  </p>
+
+                  {/* Puces de règles ultra lisibles à 3 mètres */}
+                  <div className="mt-4 flex flex-wrap justify-center gap-2 md:justify-start">
+                    {currentStageConfig.introRulesPills.map((pill) => (
+                      <span
+                        key={pill}
+                        className="rounded-xl border border-white/20 bg-white/10 px-4 py-1.5 text-base font-black text-white"
+                      >
+                        {formatFrenchTypography(pill)}
+                      </span>
+                    ))}
+                    {currentStageConfig.showSpeedLadder &&
+                      currentStageConfig.speedTierPoints &&
+                      currentStageConfig.speedTierPoints.slice(0, 3).map((pts, i) => (
+                        <span
+                          key={pts}
+                          className="rounded-xl border border-buzz-cyan/40 bg-buzz-cyan/15 px-3.5 py-1.5 text-base font-black tabular-nums text-buzz-cyan"
+                        >
+                          #{i + 1} · {pts}
+                        </span>
+                      ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Barre temporelle GPU (scaleX) annonçant le départ de la manche */}
+              <div className="h-2 w-full bg-white/10">
+                <div
+                  className="round-intro-progress h-full w-full origin-left"
+                  style={{
+                    backgroundColor: currentStageConfig.introAccentHex,
+                    animationDuration: `${introDurationMs}ms`,
+                  }}
+                />
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {phase === 'THEME_SELECT' && snapshot?.themeSelection && (
           <div
@@ -789,9 +989,7 @@ export function TvPage() {
                   </>
                 ) : (
                   <>
-                    <span className="text-buzz-yellow">
-                      {snapshot.themeSelection.chooserName}
-                    </span>{' '}
+                    <span className="text-buzz-yellow">{snapshot.themeSelection.chooserName}</span>{' '}
                     choisit le thème !
                   </>
                 )}
@@ -824,10 +1022,26 @@ export function TvPage() {
           </div>
         )}
 
-        {phaseGroup === 'QUESTION_STAGE' && snapshot && (() => {
-          const StageComponent = currentStageConfig.QuestionStageComponent;
-          return <StageComponent snapshot={snapshot} isHostSpeaking={isHostSpeaking} />;
-        })()}
+        {phaseGroup === 'QUESTION_STAGE' &&
+          snapshot &&
+          (() => {
+            const StageComponent = currentStageConfig.QuestionStageComponent;
+            return (
+              <StageComponent
+                snapshot={snapshot}
+                isHostSpeaking={isHostSpeaking}
+                stage3dOverlay={live3D}
+              />
+            );
+          })()}
+
+        {phase === 'ACTION_PHASE' && snapshot?.actionPhase && (
+          <TvActionPhaseStage
+            key={`action-${snapshot.roundIndex}-${snapshot.questionIndex}`}
+            snapshot={snapshot}
+            stage3dOverlay={live3D}
+          />
+        )}
 
         {phase === 'SCOREBOARD' && (
           <div
@@ -838,34 +1052,58 @@ export function TvPage() {
               Classement intermédiaire
             </h2>
             <div className="mt-6 space-y-3">
-              {rankedPlayers.map((player, idx) => (
-                <div
-                  key={player.playerId}
-                  className={`flex items-center gap-5 rounded-2xl border-2 border-l-8 bg-black/35 px-6 py-2.5 ${
-                    idx === 0
-                      ? 'border-buzz-yellow border-l-buzz-yellow'
-                      : idx === 1
-                        ? 'border-white/15 border-l-buzz-cyan'
-                        : idx === 2
-                          ? 'border-white/15 border-l-buzz-green'
-                          : 'border-white/15 border-l-buzz-violet'
-                  }`}
-                >
-                  <span className="w-12 text-center text-3xl font-black tabular-nums text-buzz-cyan">
-                    #{player.rank}
-                  </span>
-                  <CharacterAvatar
-                    avatarId={player.avatarId}
-                    pose={player.rank === 1 ? 'happy' : 'idle'}
-                    size={58}
-                    animated={false}
-                  />
-                  <span className="flex-1 text-2xl font-black md:text-3xl">{player.name}</span>
-                  <span className="rounded-xl bg-buzz-yellow px-5 py-1.5 text-2xl font-black tabular-nums text-buzz-navy md:text-3xl">
-                    {player.score} pts
-                  </span>
-                </div>
-              ))}
+              {rankedPlayers.map((player, idx) => {
+                const pieBonus =
+                  snapshot?.roundState?.kind === 'pie-fight'
+                    ? (snapshot.roundState.players.find((p) => p.playerId === player.playerId)
+                        ?.placementBonus ?? null)
+                    : null;
+                return (
+                  <div
+                    key={player.playerId}
+                    className={`flex items-center gap-5 rounded-2xl border-2 border-l-8 bg-black/35 px-6 py-2.5 ${
+                      idx === 0
+                        ? 'border-buzz-yellow border-l-buzz-yellow'
+                        : idx === 1
+                          ? 'border-white/15 border-l-buzz-cyan'
+                          : idx === 2
+                            ? 'border-white/15 border-l-buzz-green'
+                            : 'border-white/15 border-l-buzz-violet'
+                    }`}
+                  >
+                    <span className="w-12 text-center text-3xl font-black tabular-nums text-buzz-cyan">
+                      #{player.rank}
+                    </span>
+                    <CharacterAvatar
+                      avatarId={player.avatarId}
+                      pose={player.rank === 1 ? 'happy' : 'idle'}
+                      size={58}
+                      animated={false}
+                    />
+                    <span className="flex-1 text-2xl font-black md:text-3xl">{player.name}</span>
+                    {pieBonus !== null && (
+                      <span
+                        className={`rounded-xl border-2 border-buzz-navy px-3.5 py-1 text-base font-black tabular-nums ${
+                          pieBonus >= 1000
+                            ? 'bg-buzz-yellow text-buzz-navy'
+                            : pieBonus > 0
+                              ? 'bg-pink-400 text-buzz-navy'
+                              : 'bg-white/15 text-white/75'
+                        }`}
+                      >
+                        {pieBonus >= 1000
+                          ? `🏆 +${pieBonus} pts`
+                          : pieBonus > 0
+                            ? `+${pieBonus} pts`
+                            : '0 pt'}
+                      </span>
+                    )}
+                    <span className="rounded-xl bg-buzz-yellow px-5 py-1.5 text-2xl font-black tabular-nums text-buzz-navy md:text-3xl">
+                      {player.score} pts
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -873,76 +1111,95 @@ export function TvPage() {
         {phase === 'PODIUM_FINAL' && (
           <div
             key="podium-final"
-            className="tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col items-center gap-5 rounded-3xl border-4 border-buzz-navy p-7 shadow-cartoon"
+            className={
+              live3D
+                ? 'tv-phase-card flex h-full w-full flex-col items-center justify-between py-4'
+                : 'tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col items-center gap-5 rounded-3xl border-4 border-buzz-navy p-7 shadow-cartoon'
+            }
           >
-            <div className="flex items-center justify-center gap-6">
-              <RickHost mood="celebrate" size={118} showPortal showDesk={false} />
-              <h1 className="cartoon-outline text-center text-6xl font-black text-buzz-yellow">
-                🏆 Podium Final 🏆
-              </h1>
-            </div>
-
-            <div className="flex w-full items-end justify-center gap-6 pt-2">
-              {[rankedPlayers[1], rankedPlayers[0], rankedPlayers[2]]
-                .filter((p): p is NonNullable<typeof p> => Boolean(p))
-                .map((player) => {
-                  const isFirst = player.rank === 1;
-                  const isSecond = player.rank === 2;
-                  const heightClass = isFirst ? 'h-40' : isSecond ? 'h-28' : 'h-20';
-                  const medal = isFirst ? '🥇' : isSecond ? '🥈' : '🥉';
-                  const barColor = isFirst
-                    ? 'bg-buzz-yellow text-buzz-navy'
-                    : isSecond
-                      ? 'bg-slate-200 text-buzz-navy'
-                      : 'bg-amber-600 text-white';
-
-                  return (
-                    <div key={player.playerId} className="flex w-56 flex-col items-center">
-                      <CharacterAvatar
-                        avatarId={player.avatarId}
-                        pose={isFirst ? 'happy' : 'idle'}
-                        effects={isFirst ? ['crown'] : []}
-                        size={isFirst ? 120 : 96}
-                      />
-                      <span className="mt-1 truncate text-2xl font-black">{player.name}</span>
-                      <div
-                        className={`buzz-bevel-card mt-2 flex w-full flex-col items-center justify-center rounded-t-2xl border-4 border-b-0 border-buzz-navy shadow-cartoon ${heightClass} ${barColor}`}
-                      >
-                        <span className="text-4xl">{medal}</span>
-                        <span className="text-2xl font-black tabular-nums">{player.score} pts</span>
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-
-            {snapshot && snapshot.awards.length > 0 && (
-              <div className="grid w-full gap-4 sm:grid-cols-3">
-                {snapshot.awards.map((award) => (
-                  <div
-                    key={award.id}
-                    className="flex items-center gap-4 rounded-2xl border-2 border-buzz-yellow/40 bg-black/35 p-3.5"
-                  >
-                    <CharacterAvatar
-                      avatarId={award.avatarId}
-                      pose="happy"
-                      size={56}
-                      animated={false}
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-black uppercase text-buzz-yellow">
-                        {award.title}
-                      </div>
-                      <div className="truncate text-xl font-black">{award.playerName}</div>
-                      <div className="text-base font-bold tabular-nums text-buzz-cyan">
-                        {award.valueLabel}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+            {live3D ? (
+              <div className="rounded-3xl bg-buzz-navy/95 px-8 py-3 text-center font-black">
+                <h1 className="text-4xl text-buzz-yellow">🏆 {rankedPlayers[0]?.name}</h1>
+                <p className="text-xl">
+                  {rankedPlayers
+                    .slice(0, 3)
+                    .map((p) => '#' + p.rank + ' ' + p.name + ' · ' + p.score + ' pts')
+                    .join('   /   ')}
+                </p>
               </div>
-            )}
+            ) : (
+              <>
+                <div className="flex items-center justify-center gap-6">
+                  <RickHost mood="celebrate" size={118} showPortal showDesk={false} />
+                  <h1 className="cartoon-outline text-center text-6xl font-black text-buzz-yellow">
+                    🏆 Podium Final 🏆
+                  </h1>
+                </div>
 
+                <div className="flex w-full items-end justify-center gap-6 pt-2">
+                  {[rankedPlayers[1], rankedPlayers[0], rankedPlayers[2]]
+                    .filter((p): p is NonNullable<typeof p> => Boolean(p))
+                    .map((player) => {
+                      const isFirst = player.rank === 1;
+                      const isSecond = player.rank === 2;
+                      const heightClass = isFirst ? 'h-40' : isSecond ? 'h-28' : 'h-20';
+                      const medal = isFirst ? '🥇' : isSecond ? '🥈' : '🥉';
+                      const barColor = isFirst
+                        ? 'bg-buzz-yellow text-buzz-navy'
+                        : isSecond
+                          ? 'bg-slate-200 text-buzz-navy'
+                          : 'bg-amber-600 text-white';
+
+                      return (
+                        <div key={player.playerId} className="flex w-56 flex-col items-center">
+                          <CharacterAvatar
+                            avatarId={player.avatarId}
+                            pose={isFirst ? 'happy' : 'idle'}
+                            effects={isFirst ? ['crown'] : []}
+                            size={isFirst ? 120 : 96}
+                          />
+                          <span className="mt-1 truncate text-2xl font-black">{player.name}</span>
+                          <div
+                            className={`buzz-bevel-card mt-2 flex w-full flex-col items-center justify-center rounded-t-2xl border-4 border-b-0 border-buzz-navy shadow-cartoon ${heightClass} ${barColor}`}
+                          >
+                            <span className="text-4xl">{medal}</span>
+                            <span className="text-2xl font-black tabular-nums">
+                              {player.score} pts
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+
+                {snapshot && snapshot.awards.length > 0 && (
+                  <div className="grid w-full gap-4 sm:grid-cols-3">
+                    {snapshot.awards.map((award) => (
+                      <div
+                        key={award.id}
+                        className="flex items-center gap-4 rounded-2xl border-2 border-buzz-yellow/40 bg-black/35 p-3.5"
+                      >
+                        <CharacterAvatar
+                          avatarId={award.avatarId}
+                          pose="happy"
+                          size={56}
+                          animated={false}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-black uppercase text-buzz-yellow">
+                            {award.title}
+                          </div>
+                          <div className="truncate text-xl font-black">{award.playerName}</div>
+                          <div className="text-base font-bold tabular-nums text-buzz-cyan">
+                            {award.valueLabel}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
             <div className="flex flex-wrap justify-center gap-4">
               <button
                 type="button"
@@ -967,10 +1224,12 @@ export function TvPage() {
         )}
       </main>
 
-      {/* Rangée des pupitres joueurs (masquée dans HOME_MENU, QUESTION_STAGE et SELECT_PRESET) */}
-      {phase !== 'HOME_MENU' &&
+      {/* Rangée des pupitres joueurs (masquée dans HOME_MENU, QUESTION_STAGE, ACTION_PHASE, SELECT_PRESET et mode 3D) */}
+      {!live3D &&
+        menuPhase !== 'HOME_MENU' &&
         phaseGroup !== 'QUESTION_STAGE' &&
-        !(phase === 'LOBBY' && snapshot?.menuState.lobbyStep === 'SELECT_PRESET') && (
+        phase !== 'ACTION_PHASE' &&
+        !(menuPhase === 'LOBBY' && menuSnap?.menuState.lobbyStep === 'SELECT_PRESET') && (
           <footer className="relative z-10 px-4 pb-2 pt-1.5 md:px-14 xl:px-16">
             {players.length > 0 ? (
               <div className={`grid gap-2.5 md:gap-3 ${gridColsClass}`}>
@@ -1044,13 +1303,17 @@ export function TvPage() {
           </div>
         )}
 
-      {/* Modal QR Code d'appairage */}
+      {/* Modal QR Code d'appairage (instantané, sans rideaux ; clic extérieur = retour) */}
       {snapshot?.menuState.qrModalOpen && (phase === 'HOME_MENU' || phase === 'LOBBY') && (
-        <QrPairingModal networkInfo={networkInfo} controllers={connectedControllers} />
+        <QrPairingModal
+          networkInfo={networkInfo}
+          controllers={connectedControllers}
+          onClose={() => connection.toggleQrModal(false)}
+        />
       )}
 
-      {/* HUD diagnostic FPS optionnel (désactivé par défaut = 0 % CPU ; touche F ou ?fps=1) */}
-      {showFpsHud && <FpsDiagnosticBadge />}
+      {/* HUD diagnostic FPS optionnel en 2.5D (en mode 3D, Stage3DTelemetryHud prend le relais) */}
+      {showFpsHud && !live3D && <FpsDiagnosticBadge />}
     </div>
   );
 }

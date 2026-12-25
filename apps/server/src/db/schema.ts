@@ -5,6 +5,7 @@ export const players = sqliteTable(
   {
     id: text('id').primaryKey(),
     name: text('name').notNull(),
+    buzzerSoundId: text('buzzer_sound_id'),
     nameNormalized: text('name_normalized').notNull(),
     avatarId: text('avatar_id').notNull(),
     gamesPlayed: integer('games_played').notNull().default(0),

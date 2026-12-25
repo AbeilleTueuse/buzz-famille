@@ -1,4 +1,4 @@
-import type { AppSettings } from '@buzz/shared';
+import type { AppSettings, BuzzerSoundId } from '@buzz/shared';
 import { Howl, Howler } from 'howler';
 import { listAssets, loadAssetsManifest } from './assetsManifest';
 
@@ -14,7 +14,6 @@ export interface PlayTtsCallbacks {
 export type BgMusicMode = 'off' | 'menu' | 'game' | 'final';
 
 export type SfxKey =
-  | 'buzz'
   | 'correct'
   | 'wrong'
   | 'whoosh'
@@ -24,10 +23,11 @@ export type SfxKey =
   | 'clash_fahh'
   | 'tower_boost'
   | 'tower_drop'
-  | 'tower_eliminated';
+  | 'tower_eliminated'
+  | 'pie_splat'
+  | 'point_steal';
 
 const SFX_MATCHERS: Record<SfxKey, RegExp> = {
-  buzz: /^buzz(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
   correct: /^correct(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
   wrong: /^wrong(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
   whoosh: /^(?:whoosh|rank[-_]?whoosh)(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
@@ -38,6 +38,8 @@ const SFX_MATCHERS: Record<SfxKey, RegExp> = {
   tower_boost: /^tower[-_]?boost(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
   tower_drop: /^tower[-_]?drop(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
   tower_eliminated: /^tower[-_]?eliminated(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  pie_splat: /^pie[-_]?splat(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
+  point_steal: /^point[-_]?steal(?:[-_].+)?\.(mp3|ogg|wav|m4a)$/i,
 };
 
 /** Compensation de niveau : les MP3 TTS sont normalisés à -16 LUFS, les oscillateurs WebAudio sont plus bas. */
@@ -105,6 +107,39 @@ class AudioEngine {
 
   isAudioUnlocked(): boolean {
     return this.unlocked;
+  }
+
+  /**
+   * Tente de débloquer silencieusement l'AudioContext dès le chargement (réussit sans clic
+   * sur PS4 Chrome kiosque avec --autoplay-policy=no-user-gesture-required).
+   */
+  async probeAutoplayUnlock(): Promise<boolean> {
+    if (this.unlocked) {
+      return true;
+    }
+    try {
+      const ctx = this.getOrCreateAudioContext();
+      if (!ctx) {
+        return false;
+      }
+      if (ctx.state === 'suspended') {
+        await Promise.race([
+          ctx.resume().catch(() => {}),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 250)),
+        ]);
+      }
+      if (ctx.state === 'running') {
+        this.unlocked = true;
+        this.syncBackgroundGain(true);
+        this.ensureBackgroundLoop();
+        void this.preloadSfxBuffers();
+        this.notifyListeners();
+        return true;
+      }
+    } catch {
+      // autoplay requires a gesture on this browser
+    }
+    return false;
   }
 
   unlockAudio(): void {
@@ -286,7 +321,10 @@ class AudioEngine {
       if (slideToFreq !== undefined) {
         osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideToFreq), now + durationSec);
       }
-      const boostedGain = Math.min(0.55, Math.max(0.0001, gainLevel * SFX_GAIN_BOOST * this.sfxVolume));
+      const boostedGain = Math.min(
+        0.55,
+        Math.max(0.0001, gainLevel * SFX_GAIN_BOOST * this.sfxVolume),
+      );
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.exponentialRampToValueAtTime(boostedGain, now + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
@@ -408,7 +446,7 @@ class AudioEngine {
     if (this.bgTimerId !== null) {
       return;
     }
-    const stepMs = this.bgMode === 'final' ? 205 : this.bgMode === 'game' ? 260 : 285;
+    const stepMs = this.bgMode === 'final' ? 175 : this.bgMode === 'game' ? 260 : 285;
     this.playBackgroundStep();
     this.bgTimerId = window.setInterval(() => {
       this.playBackgroundStep();
@@ -475,16 +513,31 @@ class AudioEngine {
     const root = bassRoots[bar] ?? 130.81;
     const triad = chordTriads[bar] ?? chordTriads[0];
 
-    // Mode Sprint Final : basse mineure tendue et tempo rapide façon finale Buzz!
+    // Mode Sprint Final : pulsation mineure tendue + tic-tac rythmique + accords dramatiques (100 % Web Audio original)
     if (this.bgMode === 'final') {
       const finalRoots = [110.0, 87.31, 98.0, 82.41]; // A2, F2, G2, E2
       const finalRoot = finalRoots[bar] ?? 110.0;
-      if (beatInBar % 2 === 0) {
-        const pulse = beatInBar === 4 ? finalRoot * 1.5 : finalRoot;
-        this.playBgVoice(ctx, master, pulse, 0.17, 'sawtooth', 0.24, 520);
-      }
-      if (beatInBar === 0 || beatInBar === 3 || beatInBar === 6) {
-        this.playBgVoice(ctx, master, finalRoot * 4, 0.12, 'triangle', 0.11, 1600);
+      // Basse staccato pulsante sur chaque croche
+      const pulse =
+        beatInBar === 4 ? finalRoot * 1.5 : beatInBar === 7 ? finalRoot * 1.189 : finalRoot;
+      this.playBgVoice(ctx, master, pulse, 0.14, 'sawtooth', beatInBar % 2 === 0 ? 0.28 : 0.16, 640);
+      // Tic-tac tendu aigu sur contre-temps
+      this.playBgVoice(
+        ctx,
+        master,
+        beatInBar % 2 === 0 ? 1760 : 2093,
+        0.04,
+        'square',
+        beatInBar % 2 === 0 ? 0.045 : 0.03,
+        2400,
+      );
+      // Nappe / accords ascendants dramatiques en début de mesure
+      if (beatInBar === 0) {
+        this.playBgVoice(ctx, master, finalRoot * 2, 0.72, 'triangle', 0.14, 1200);
+        this.playBgVoice(ctx, master, finalRoot * 2.378, 0.72, 'triangle', 0.12, 1300);
+        this.playBgVoice(ctx, master, finalRoot * 3, 0.72, 'sine', 0.11, 1600);
+      } else if (beatInBar === 3 || beatInBar === 6) {
+        this.playBgVoice(ctx, master, finalRoot * 4, 0.12, 'triangle', 0.13, 1800);
       }
       return;
     }
@@ -593,7 +646,7 @@ class AudioEngine {
     const safeName = encodeURIComponent(filename);
     let settled = false;
     const finishOnce = (cb?: () => void): void => {
-      if (settled) {
+      if (settled || this.currentTts !== howl) {
         return;
       }
       settled = true;
@@ -620,6 +673,7 @@ class AudioEngine {
     howl.off('playerror');
 
     howl.once('play', () => {
+      if (this.currentTts !== howl) return;
       this.unlocked = true;
       this.notifyListeners();
       this.duckBackground(true);
@@ -628,6 +682,7 @@ class AudioEngine {
     howl.once('end', () => finishOnce(callbacks.onEnd));
     howl.once('loaderror', () => finishOnce(callbacks.onUnavailable));
     howl.once('playerror', () => {
+      if (this.currentTts !== howl) return;
       this.markBlocked();
       finishOnce(callbacks.onAutoplayBlocked ?? callbacks.onUnavailable);
     });
@@ -661,9 +716,10 @@ class AudioEngine {
   stopTts(): void {
     this.ttsPaused = false;
     if (this.currentTts) {
-      this.currentTts.stop();
-      this.currentTts.unload();
+      const interrupted = this.currentTts;
       this.currentTts = null;
+      interrupted.stop();
+      interrupted.unload();
     }
     this.duckBackground(false);
   }
@@ -676,13 +732,53 @@ class AudioEngine {
     this.playTone(880, 0.045, 'square', 0.045);
   }
 
-  playBuzzerLock(order = 1): void {
-    const pitchScale = 1 + Math.min(order - 1, 7) * 0.06;
-    if (this.playSfxBuffer('buzz', 0.75, pitchScale)) {
-      return;
+  playBuzzerLock(sound: BuzzerSoundId): void {
+    if (this.muted || !this.sfxVolume) return;
+    const tone = (
+      from: number,
+      to: number,
+      length: number,
+      offset = 0,
+      wave: OscillatorType = 'triangle',
+      gain = 0.07,
+    ) => this.playTone(from, length, wave, gain, offset, to);
+    switch (sound) {
+      case 'klaxon':
+        tone(342, 330, 0.24, 0, 'sawtooth', 0.045);
+        tone(431, 416, 0.24);
+        break;
+      case 'cow':
+        tone(96, 164, 0.18);
+        tone(164, 92, 0.42, 0.13);
+        tone(328, 184, 0.42, 0.13, 'sine', 0.04);
+        break;
+      case 'train':
+        for (const offset of [0, 0.16]) {
+          tone(640, 610, 0.16, offset, 'sine');
+          tone(817, 775, 0.16, offset, 'sine');
+        }
+        break;
+      case 'boing':
+        tone(95, 740, 0.12);
+        tone(740, 152, 0.27, 0.09);
+        break;
+      case 'laser':
+        tone(1750, 70, 0.26, 0, 'sawtooth', 0.038);
+        break;
+      case 'bell':
+        tone(850, 850, 0.55, 0, 'sine');
+        tone(1830, 1830, 0.32, 0, 'sine', 0.036);
+        tone(2915, 2915, 0.16, 0, 'sine', 0.02);
+        break;
+      case 'duck':
+        tone(410, 710, 0.07, 0, 'square', 0.035);
+        tone(690, 340, 0.16, 0.045, 'sawtooth', 0.045);
+        break;
+      case 'siren':
+        tone(475, 975, 0.24);
+        tone(975, 475, 0.23, 0.2);
+        break;
     }
-    this.playTone(440 * pitchScale, 0.07, 'triangle', 0.13, 0, 720 * pitchScale);
-    this.playTone(660 * pitchScale, 0.09, 'sine', 0.1, 0.04, 880 * pitchScale);
   }
 
   playScoreTick(): void {
@@ -899,6 +995,26 @@ class AudioEngine {
     this.playTone(190, 0.52, 'sawtooth', 0.16, 0, 52);
     this.playTone(142, 0.6, 'square', 0.1, 0.04, 44);
     this.playTone(95, 0.55, 'triangle', 0.18, 0.12, 38);
+  }
+
+  playPieSplat(): void {
+    this.temporaryDuck(800);
+    if (this.playSfxBuffer('pie_splat', 0.95)) {
+      return;
+    }
+    this.playTone(260, 0.09, 'sawtooth', 0.14, 0, 88);
+    this.playTone(150, 0.18, 'square', 0.11, 0.04, 58);
+    this.playTone(420, 0.14, 'triangle', 0.09, 0.02, 110);
+  }
+
+  playPointSteal(): void {
+    this.temporaryDuck(800);
+    if (this.playSfxBuffer('point_steal', 0.9)) {
+      return;
+    }
+    this.playTone(587.33, 0.09, 'triangle', 0.14, 0, 880);
+    this.playTone(783.99, 0.11, 'triangle', 0.15, 0.08, 1046.5);
+    this.playTone(1046.5, 0.22, 'sine', 0.16, 0.16, 1318.5);
   }
 }
 
