@@ -72,6 +72,8 @@ export interface RoundPlugin {
   readonly definition: RoundDefinition;
   onRoundStart?(context: RoundRuntimeContext): void;
   readonly waitForDeadline?: boolean;
+  /** La manche se termine sur les réponses ou les éliminations du plugin. */
+  readonly noQuestionDeadline?: boolean;
   setWager?(playerId: string, amount: Wager): void;
   // Tours successifs sur une même échéance, sans passer par REVEAL entre les réponses.
   readonly timedTurns?: {

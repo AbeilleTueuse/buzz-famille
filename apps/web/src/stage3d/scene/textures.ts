@@ -357,6 +357,7 @@ export function redrawPanoramicScreen(
 }
 
 export interface DeskPlateHandle {
+  liftTo?: (height: number) => void;
   texture: THREE.CanvasTexture;
   row: number;
   ctx: CanvasRenderingContext2D;
@@ -379,8 +380,9 @@ export function redrawDeskPlate(
   maxLives: number | null,
   eliminated: boolean,
   revealVerdict: 'none' | 'correct' | 'wrong',
+  rank?: number,
 ): void {
-  const key = `${name}|${colorHex}|${score}|${lives ?? 'n'}|${maxLives ?? 'n'}|${eliminated}|${revealVerdict}`;
+  const key = `${name}|${colorHex}|${score}|${lives ?? 'n'}|${maxLives ?? 'n'}|${eliminated}|${revealVerdict}|${rank}`;
   if (handle.lastKey === key) {
     return;
   }
@@ -405,7 +407,12 @@ export function redrawDeskPlate(
   ctx.textBaseline = 'middle';
   ctx.font = 'bold 46px "Segoe UI", sans-serif';
   ctx.fillStyle = eliminated ? '#94a3b8' : '#fff';
-  ctx.fillText(name, w / 2, h / 2, w - 18);
+  ctx.fillText(name, w / 2, rank ? 35 : h / 2, w - 18);
+  if (rank) {
+    ctx.fillStyle = rank === 1 ? '#ffe477' : '#a6efff';
+    ctx.font = 'bold 44px "Segoe UI",sans-serif';
+    ctx.fillText('#' + rank + '   ' + score, w / 2, 91, w - 12);
+  }
   ctx.restore();
   handle.texture.needsUpdate = true;
 }

@@ -110,6 +110,18 @@ export function buildDeskPlates(root: THREE.Group, count: number): DeskPlateHand
   const merged = mergeGeometries(planes);
   if (!merged) throw Error('Fusion des plaques impossible');
   const labels = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ map: handles[0]!.texture }));
+  const vertices = merged.getAttribute('position');
+  for (const handle of handles) {
+    const start = handle.row * 4;
+    const y = Array.from({ length: 4 }, (_, i) => vertices.getY(start + i));
+    let last = 0;
+    handle.liftTo = (height) => {
+      if (height === last) return;
+      last = height;
+      for (let j = 0; j < 4; j++) vertices.setY(start + j, y[j]! + height);
+      vertices.needsUpdate = true;
+    };
+  }
   labels.userData['furniture'] = true;
   root.add(labels);
   return handles;
@@ -264,6 +276,7 @@ export function buildDesk3D(
   const tempPos = new THREE.Vector3();
 
   const update = (timeSec: number, seat: Stage3DSeatViewModel, showReadyPie: boolean): void => {
+    plateHandle.liftTo?.(seat.lift ?? 0);
     redrawDeskPlate(
       plateHandle,
       seat.name,
@@ -273,6 +286,7 @@ export function buildDesk3D(
       seat.maxLives,
       seat.eliminated,
       seat.revealVerdict,
+      seat.lift !== undefined ? seat.rank : undefined,
     );
 
     // Enfoncement physique du buzzer quand le joueur verrouille son choix

@@ -21,16 +21,11 @@ interface InternalTower {
   lastOutcome: FinalCountdownTowerOutcome;
 }
 
-export function computeInitialTowerAltitudeMs(
-  score: number,
-  maxScore: number,
-): number {
+export function computeInitialTowerAltitudeMs(score: number, maxScore: number): number {
   if (maxScore <= 0) {
     return FINAL_COUNTDOWN_CONFIG.DEFAULT_EQUAL_START_MS;
   }
-  const raw = Math.round(
-    (Math.max(0, score) / maxScore) * FINAL_COUNTDOWN_CONFIG.LEADER_START_MS,
-  );
+  const raw = Math.round((Math.max(0, score) / maxScore) * FINAL_COUNTDOWN_CONFIG.LEADER_START_MS);
   return Math.max(
     FINAL_COUNTDOWN_CONFIG.ZERO_SCORE_FLOOR_MS,
     Math.min(FINAL_COUNTDOWN_CONFIG.MAX_ALTITUDE_MS, raw),
@@ -221,6 +216,7 @@ export function createFinalCountdownRoundPlugin(): RoundPlugin {
   };
 
   const plugin: RoundPlugin = {
+    noQuestionDeadline: true,
     definition: {
       id: 'final-countdown',
       name: 'Sprint Final',

@@ -169,6 +169,18 @@ export function PlayPage() {
     setLocalChoiceIndex(null);
   }, [snapshot?.currentQuestion?.id, bomb?.turnId]);
 
+  // Réarmer une saisie locale jamais confirmée si le réseau coupe pendant le tap.
+  useEffect(() => {
+    if (connection.status !== 'connected' || snapshot?.hostControls.paused) {
+      if (!me?.hasAnswered) setLocalChoiceIndex(null);
+      if (!snapshot?.actionPhase?.resolvedTargetId) setLocalActionTargetId(null);
+    }
+  }, [
+    connection.status,
+    snapshot?.hostControls.paused,
+    me?.hasAnswered,
+    snapshot?.actionPhase?.resolvedTargetId,
+  ]);
   // Reset du choix d'action à chaque nouvelle phase d'action ou résolution
   useEffect(() => {
     setLocalActionTargetId(null);
@@ -250,7 +262,13 @@ export function PlayPage() {
   };
 
   const handleAnswer = (choiceIndex: number): void => {
-    if (localChoiceIndex !== null || me?.hasAnswered || phase !== 'ANSWERING') {
+    if (
+      connection.status !== 'connected' ||
+      snapshot?.hostControls.paused ||
+      localChoiceIndex !== null ||
+      me?.hasAnswered ||
+      phase !== 'ANSWERING'
+    ) {
       return;
     }
     navigator.vibrate?.(35);
@@ -1029,6 +1047,12 @@ export function PlayPage() {
             Connexion au plateau TV…
           </p>
         </section>
+      ) : me &&
+        (snapshot.hostControls.waitingForReconnect || connection.status !== 'connected') &&
+        !isRemoteMode ? (
+        <div className="m-auto text-center text-2xl font-black text-buzz-yellow" role="status">
+          Pause · Reconnexion en cours…
+        </div>
       ) : showIdentifyScreen ? (
         /* EXCEPTION UNIQUE : Écran d'identification / édition de profil */
         <ProfileIdentifyView
@@ -1280,7 +1304,9 @@ export function PlayPage() {
               <span className="font-mono text-buzz-yellow tabular-nums">
                 {myTower.status === 'frozen'
                   ? '🛡️ Figé'
-                  : `${(myTower.altitudeMs / 1000).toFixed(1).replace('.', ',')} s`}
+                  : myTower.status === 'eliminated'
+                    ? 'Éliminé'
+                    : 'En descente'}
               </span>
             </div>
           )}

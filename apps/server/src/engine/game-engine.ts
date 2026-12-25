@@ -95,7 +95,7 @@ export interface GameEngineTimings {
 const DEFAULT_TIMINGS: GameEngineTimings = {
   playerIntroStepMinMs: 3600,
   hostCueTailBufferMs: 450,
-  roundIntroMs: 5200,
+  roundIntroMs: 7200,
   themeSelectMs: 12000,
   themePickedDelayMs: 1200,
   questionReadingMinMs: 2500,
@@ -106,7 +106,7 @@ const DEFAULT_TIMINGS: GameEngineTimings = {
   revealMs: 4800,
   actionSelectMs: 12000,
   actionResolvedMs: 2800,
-  scoreboardMs: 4800,
+  scoreboardMs: 7200,
   allAnsweredDelayMs: 450,
   qrDisconnectGraceMs: 3000,
   hostDisconnectGraceMs: 3000,
@@ -248,8 +248,14 @@ export class GameEngine {
   private usedQuestionIdsInMatch = new Set<string>();
 
   private paused = false;
+  private waitingForReconnect = false;
+  private answerClockStartedAt = 0;
+  private answerElapsedMs = 0;
   private pausedBy: string | null = null;
   private phaseStartedAt = Date.now();
+  private readonly roundStart = new Map<string, { score: number; rank: number }>();
+  private readonly scoreboardOverride: number | undefined;
+  private stageSequence: GameStateSnapshot['stageSequence'];
   private phaseEndsAt: number | null = null;
   private remainingMsWhenPaused: number | null = null;
   private audioReplayCounter = 0;
@@ -273,6 +279,7 @@ export class GameEngine {
     this.onStateChange = options.onStateChange;
     this.onAudioReplay = options.onAudioReplay;
     this.timings = { ...DEFAULT_TIMINGS, ...options.timings };
+    this.scoreboardOverride = options.timings?.scoreboardMs;
     this.hostCommentary = options.hostCommentary ?? null;
     this.enablePlayerIntro = options.enablePlayerIntro ?? Boolean(options.hostCommentary);
 
@@ -444,7 +451,9 @@ export class GameEngine {
     }
 
     const candidatePlayerId = target.playerId ?? matchedCtrl?.playerId ?? null;
-    const matchedPlayer = candidatePlayerId ? (this.playersById.get(candidatePlayerId) ?? null) : null;
+    const matchedPlayer = candidatePlayerId
+      ? (this.playersById.get(candidatePlayerId) ?? null)
+      : null;
 
     if (!matchedCtrl && !matchedPlayer) {
       throw new GameEngineError('HOST_TARGET_NOT_FOUND', 'Joueur cible introuvable ou non prêt.');
@@ -575,6 +584,7 @@ export class GameEngine {
         if (seatedPlayer) {
           seatedPlayer.socketId = socketId;
           seatedPlayer.connected = true;
+          this.resumeIfReconnected();
         }
       }
       this.onStateChange();
@@ -605,6 +615,7 @@ export class GameEngine {
       if (seatedPlayer) {
         seatedPlayer.socketId = socketId;
         seatedPlayer.connected = true;
+        this.resumeIfReconnected();
       }
     }
 
@@ -646,7 +657,7 @@ export class GameEngine {
       updatePlayerBuzzer(this.db, profile.id, payload.buzzerSoundId);
       profile.buzzerSoundId = payload.buzzerSoundId ?? undefined;
     }
-    let finalAvatarId = profile.avatarId;
+    let finalAvatarId = this.resolveAvatarId(profile.avatarId);
     if (payload.avatarId && payload.avatarId !== profile.avatarId) {
       updatePlayerAvatar(this.db, profile.id, payload.avatarId);
       finalAvatarId = payload.avatarId;
@@ -719,6 +730,7 @@ export class GameEngine {
         seated.name = profile.name;
         seated.socketId = socketId;
         seated.connected = true;
+        this.resumeIfReconnected();
         seated.podiumColor = ctrl.color;
       }
     }
@@ -798,6 +810,7 @@ export class GameEngine {
     this.usedThemesInMatch = [];
     this.themeChooserHistory = [];
     this.usedQuestionIdsInMatch.clear();
+    this.waitingForReconnect = false;
     this.paused = false;
     this.pausedBy = null;
     this.remainingMsWhenPaused = null;
@@ -1395,6 +1408,7 @@ export class GameEngine {
         if (player) {
           player.socketId = socketId;
           player.connected = true;
+          this.resumeIfReconnected();
           return player.playerId;
         }
         this.tokenToPlayerId.delete(sessionToken);
@@ -1408,6 +1422,7 @@ export class GameEngine {
       if (seated) {
         seated.socketId = socketId;
         seated.connected = true;
+        this.resumeIfReconnected();
         return seated.playerId;
       }
     }
@@ -1562,6 +1577,7 @@ export class GameEngine {
     if (existing) {
       existing.socketId = socketId;
       existing.connected = true;
+      this.resumeIfReconnected();
       this.onStateChange();
       return {
         sessionToken: existing.sessionToken,
@@ -1654,6 +1670,7 @@ export class GameEngine {
 
     player.socketId = socketId;
     player.connected = true;
+    this.resumeIfReconnected();
     const deviceId = this.socketToDeviceId.get(socketId);
     if (deviceId) {
       const ctrl = this.controllersByDeviceId.get(deviceId);
@@ -1698,11 +1715,25 @@ export class GameEngine {
     } else {
       player.socketId = null;
       player.connected = false;
+      this.pauseForDisconnect();
     }
 
     this.onStateChange();
   }
 
+  private pauseForDisconnect(): void {
+    if (this.paused || !['QUESTION_READING', 'ANSWERING', 'ACTION_PHASE'].includes(this.phase))
+      return;
+    this.waitingForReconnect = true;
+    this.handleHostControl('pause', true);
+  }
+  private resumeIfReconnected(): void {
+    if (
+      this.waitingForReconnect &&
+      [...this.playersById.values()].every((player) => player.connected)
+    )
+      this.handleHostControl('resume', true);
+  }
   handleDisconnect(socketId: string): void {
     let changed = false;
 
@@ -1733,6 +1764,7 @@ export class GameEngine {
       if (player) {
         player.socketId = null;
         player.connected = false;
+        this.pauseForDisconnect();
         changed = true;
       }
     }
@@ -1871,6 +1903,7 @@ export class GameEngine {
     this.usedThemesInMatch = [];
     this.themeChooserHistory = [];
     this.usedQuestionIdsInMatch.clear();
+    this.waitingForReconnect = false;
     this.paused = false;
     this.pausedBy = null;
     this.remainingMsWhenPaused = null;
@@ -2028,6 +2061,15 @@ export class GameEngine {
     }
 
     const plugin = this.roundRegistry.get(roundConfig.roundTypeId);
+    const initialRanks = this.computeRanksMap();
+    this.roundStart.clear();
+    for (const p of this.playersById.values())
+      this.roundStart.set(p.playerId, { score: p.score, rank: initialRanks.get(p.playerId) ?? 1 });
+    this.stageSequence = {
+      variant: 'intro',
+      durationMs: this.timings.roundIntroMs,
+      cueOffsetMs: 0,
+    };
     plugin?.onRoundStart?.(this.buildRuntimeContext());
 
     this.phase = 'ROUND_INTRO';
@@ -2265,6 +2307,7 @@ export class GameEngine {
 
     this.phaseStartedAt = Date.now();
     this.schedulePhaseAdvance(fallbackReadingMs, () => this.enterAnswering());
+    if ([...this.playersById.values()].some((p) => !p.connected)) this.pauseForDisconnect();
     this.onStateChange();
   }
 
@@ -2277,8 +2320,14 @@ export class GameEngine {
 
     this.phase = 'ANSWERING';
     this.phaseStartedAt = Date.now();
-    this.schedulePhaseAdvance(roundConfig.timeLimitSec * 1000, () => this.enterReveal());
     const plugin = this.roundRegistry.get(roundConfig.roundTypeId);
+    this.answerClockStartedAt = this.phaseStartedAt;
+    this.answerElapsedMs = 0;
+    if (plugin?.noQuestionDeadline) {
+      this.clearTimers();
+      this.phaseToken++;
+      this.phaseEndsAt = null;
+    } else this.schedulePhaseAdvance(roundConfig.timeLimitSec * 1000, () => this.enterReveal());
     plugin?.onAnsweringStart?.(this.buildRuntimeContext(), {
       startedAtMs: this.phaseStartedAt,
       onLiveStateChange: (signal) => this.handlePluginLiveUpdate(signal),
@@ -2392,7 +2441,7 @@ export class GameEngine {
     sessionToken?: string,
     turnId?: string,
   ): void {
-    if (this.phase !== 'ANSWERING' || this.paused) {
+    if (this.phase !== 'ANSWERING') {
       throw new GameEngineError('NOT_ANSWERING', 'Impossible de répondre à ce moment.');
     }
 
@@ -2401,6 +2450,7 @@ export class GameEngine {
       throw new GameEngineError('NOT_JOINED', 'Vous devez rejoindre la partie.');
     }
 
+    if (this.paused) throw new GameEngineError('NOT_ANSWERING', 'Partie en pause.');
     if (this.pendingAnswers.has(playerId)) {
       return;
     }
@@ -2414,11 +2464,10 @@ export class GameEngine {
     }
 
     const nowMs = Date.now();
-    if (this.phaseEndsAt === null || nowMs >= this.phaseEndsAt)
+    if (this.phaseEndsAt !== null && nowMs >= this.phaseEndsAt)
       throw new GameEngineError('NOT_ANSWERING', 'Temps écoulé.');
     // Le temps de pause ne fait pas partie du délai de réponse.
-    const duration = (this.getCurrentRoundConfig()?.timeLimitSec ?? 0) * 1000;
-    const responseTimeMs = Math.max(0, duration - (this.phaseEndsAt - nowMs));
+    const responseTimeMs = Math.max(0, this.answerElapsedMs + nowMs - this.answerClockStartedAt);
     if (turns) {
       const question = this.getCurrentQuestionInternal()!;
       const player = this.playersById.get(playerId)!;
@@ -2834,6 +2883,7 @@ export class GameEngine {
     this.phase = 'ACTION_PHASE';
     this.phaseStartedAt = Date.now();
     this.schedulePhaseAdvance(this.timings.actionSelectMs, () => this.autoResolveCurrentAction());
+    if ([...this.playersById.values()].some((p) => !p.connected)) this.pauseForDisconnect();
     this.onStateChange();
   }
 
@@ -3066,14 +3116,35 @@ export class GameEngine {
     for (const player of this.playersById.values()) {
       player.tempEffect = null;
     }
+    const ranks = this.computeRanksMap();
+    let variant: 'steady' | 'change' | 'turnaround' = 'steady';
+    for (const p of this.playersById.values()) {
+      const start = this.roundStart.get(p.playerId);
+      const rank = ranks.get(p.playerId) ?? 1;
+      if (!start) continue;
+      p.previousScore = start.score;
+      p.previousRank = start.rank;
+      if ((rank === 1 && start.rank > 1) || start.rank - rank >= 3) variant = 'turnaround';
+      else if (variant === 'steady' && start.rank !== rank) variant = 'change';
+    }
     const scoreboardCue =
       this.hostCommentary?.buildScoreboardCue(this.buildPlayerSnapshots()) ?? null;
     this.currentHostAudioCue = scoreboardCue;
     this.phaseStartedAt = Date.now();
-    const scoreboardDurationMs = this.computeDurationWithHostCue(
-      this.timings.scoreboardMs,
-      scoreboardCue,
-    );
+    const nominal =
+      this.scoreboardOverride ??
+      (variant === 'turnaround' ? 15200 : variant === 'change' ? 11500 : this.timings.scoreboardMs);
+    const cueOffsetMs = scoreboardCue
+      ? Math.round(
+          nominal *
+            (scoreboardCue.targetPlayerId && ranks.get(scoreboardCue.targetPlayerId) === 1
+              ? 0.59
+              : 0.31),
+        )
+      : 0;
+    const scoreboardDurationMs =
+      cueOffsetMs + this.computeDurationWithHostCue(nominal - cueOffsetMs, scoreboardCue);
+    this.stageSequence = { variant, durationMs: scoreboardDurationMs, cueOffsetMs };
     this.schedulePhaseAdvance(scoreboardDurationMs, () => this.advanceAfterScoreboard());
     this.onStateChange();
   }
@@ -3094,6 +3165,7 @@ export class GameEngine {
     this.phaseStartedAt = Date.now();
     this.phaseEndsAt = null;
     this.remainingMsWhenPaused = null;
+    this.waitingForReconnect = false;
     this.paused = false;
     this.pausedBy = null;
     this.awards = this.computeAwards();
@@ -3271,6 +3343,7 @@ export class GameEngine {
         this.remainingMsWhenPaused = Math.max(0, this.phaseEndsAt - Date.now());
       }
       if (this.phase === 'ANSWERING') {
+        this.answerElapsedMs += Date.now() - this.answerClockStartedAt;
         this.getActiveRoundPlugin()?.onAnsweringPause?.(true, Date.now());
       }
       this.clearTimers();
@@ -3283,6 +3356,7 @@ export class GameEngine {
       if (!this.paused) {
         return;
       }
+      this.waitingForReconnect = false;
       this.paused = false;
       this.pausedBy = null;
       const advanceHandler = this.getAdvanceHandlerForCurrentPhase();
@@ -3297,17 +3371,23 @@ export class GameEngine {
       }
       const remaining = this.remainingMsWhenPaused ?? 1000;
       this.remainingMsWhenPaused = null;
-      if (advanceHandler) {
+      if (
+        advanceHandler &&
+        !(this.phase === 'ANSWERING' && this.getActiveRoundPlugin()?.noQuestionDeadline)
+      ) {
         this.schedulePhaseAdvance(remaining, advanceHandler);
       }
       if (this.phase === 'ANSWERING') {
-        this.getActiveRoundPlugin()?.onAnsweringPause?.(false, Date.now());
+        this.answerClockStartedAt = Date.now();
+        this.getActiveRoundPlugin()?.onAnsweringPause?.(false, this.answerClockStartedAt);
+        this.checkAllEligiblePlayersAnswered();
       }
       this.onStateChange();
       return;
     }
 
     if (action === 'skip') {
+      this.waitingForReconnect = false;
       this.paused = false;
       this.pausedBy = null;
       this.remainingMsWhenPaused = null;
@@ -3318,14 +3398,11 @@ export class GameEngine {
     }
 
     if (action === 'skip_round') {
-      if (
-        this.phase === 'HOME_MENU' ||
-        this.phase === 'LOBBY' ||
-        this.phase === 'PODIUM_FINAL'
-      ) {
+      if (this.phase === 'HOME_MENU' || this.phase === 'LOBBY' || this.phase === 'PODIUM_FINAL') {
         return;
       }
       const wasScoreboard = this.phase === 'SCOREBOARD';
+      this.waitingForReconnect = false;
       this.paused = false;
       this.pausedBy = null;
       this.remainingMsWhenPaused = null;
@@ -3414,6 +3491,7 @@ export class GameEngine {
     this.usedThemesInMatch = [];
     this.themeChooserHistory = [];
     this.usedQuestionIdsInMatch.clear();
+    this.waitingForReconnect = false;
     this.paused = false;
     this.pausedBy = null;
     this.remainingMsWhenPaused = null;
@@ -3654,6 +3732,9 @@ export class GameEngine {
       reveal: this.phase === 'REVEAL' ? this.currentReveal : null,
       hostAudioCue: this.currentHostAudioCue,
       playerIntro: this.phase === 'PLAYER_INTRO' ? this.currentPlayerIntro : null,
+      ...(this.phase === 'SCOREBOARD' || this.phase === 'ROUND_INTRO'
+        ? { stageSequence: this.stageSequence }
+        : {}),
       phaseStartedAt: this.phaseStartedAt,
       phaseEndsAt: this.paused ? null : this.phaseEndsAt,
       remainingMsWhenPaused: this.paused ? this.remainingMsWhenPaused : null,
@@ -3671,6 +3752,7 @@ export class GameEngine {
       hostControls: {
         paused: this.paused,
         pausedBy: this.paused ? this.pausedBy : null,
+        waitingForReconnect: this.waitingForReconnect,
         canSkip,
         canReplayAudio,
       },

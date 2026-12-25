@@ -523,7 +523,15 @@ class AudioEngine {
       // Basse staccato pulsante sur chaque croche
       const pulse =
         beatInBar === 4 ? finalRoot * 1.5 : beatInBar === 7 ? finalRoot * 1.189 : finalRoot;
-      this.playBgVoice(ctx, master, pulse, 0.14, 'sawtooth', beatInBar % 2 === 0 ? 0.28 : 0.16, 640);
+      this.playBgVoice(
+        ctx,
+        master,
+        pulse,
+        0.14,
+        'sawtooth',
+        beatInBar % 2 === 0 ? 0.28 : 0.16,
+        640,
+      );
       // Tic-tac tendu aigu sur contre-temps
       this.playBgVoice(
         ctx,
@@ -696,7 +704,11 @@ class AudioEngine {
     howl.play();
   }
 
-  playHostSequence(clips: readonly HostAudioClip[], callbacks: PlayTtsCallbacks = {}): void {
+  playHostSequence(
+    clips: readonly HostAudioClip[],
+    callbacks: PlayTtsCallbacks = {},
+    elapsedMs = 0,
+  ): void {
     this.stopTts();
     this.ttsPaused = false;
     if (clips.length === 0) {
@@ -799,10 +811,25 @@ class AudioEngine {
         finishSequence(callbacks.onAutoplayBlocked ?? callbacks.onUnavailable);
       });
 
+      if (elapsedMs > 0) {
+        howl.seek(elapsedMs / 1000);
+        elapsedMs = 0;
+      }
       howl.play();
     };
 
-    playIndex(0);
+    let index = 0;
+    for (const clip of clips) {
+      if (elapsedMs <= 0 || elapsedMs < clip.durationMs) break;
+      elapsedMs -= clip.durationMs + (clip.gapAfterMs ?? 0);
+      index++;
+    }
+    if (elapsedMs < 0) {
+      this.sequenceTimerId = window.setTimeout(() => {
+        this.sequenceTimerId = null;
+        playIndex(index);
+      }, -elapsedMs);
+    } else playIndex(index);
   }
 
   pauseTts(): boolean {

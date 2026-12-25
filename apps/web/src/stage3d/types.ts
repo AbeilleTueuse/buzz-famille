@@ -37,12 +37,7 @@ export interface Stage3DPieEvent {
 }
 
 export type Stage3DTowerVisualState =
-  | 'draining'
-  | 'frozen'
-  | 'correct'
-  | 'wrong'
-  | 'stabilized'
-  | 'eliminated';
+  'draining' | 'frozen' | 'correct' | 'wrong' | 'stabilized' | 'eliminated';
 
 export interface Stage3DSeatViewModel {
   seatIndex: number;
@@ -52,6 +47,7 @@ export interface Stage3DSeatViewModel {
   podiumColor: string;
   score: number;
   podiumSlot?: number;
+  lift?: number;
   rank: number;
   hasAnswered: boolean;
   buzzPressed: boolean;
@@ -117,6 +113,9 @@ export interface Stage3DSceneState {
     progress: number;
   };
   podium?: boolean;
+  show?: ReturnType<typeof import('./sequence').director>;
+  introProgress?: number;
+  closingProgress?: number;
   paused?: boolean;
   aliveCount?: number;
   phaseAgeSec?: number;

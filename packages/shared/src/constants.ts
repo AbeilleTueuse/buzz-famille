@@ -215,21 +215,27 @@ export interface CharacterDescriptor {
 export const DEFAULT_CHARACTERS: readonly CharacterDescriptor[] = [
   {
     id: 'char-1',
-    name: 'Mamie Punk',
-    accentColor: '#F15BB5',
-    tagline: 'Crête fluo & réflexes éclair',
-  },
-  { id: 'char-2', name: 'Rockeur', accentColor: '#FF5A5F', tagline: 'Solo de buzzer garanti' },
-  { id: 'char-3', name: 'Astronaute', accentColor: '#00C2FF', tagline: 'La tête dans les étoiles' },
-  { id: 'char-4', name: 'Pirate', accentColor: '#FF9F1C', tagline: 'Prêt à piller le score' },
-  { id: 'char-5', name: 'Savant Fou', accentColor: '#06D6A0', tagline: 'Calculs à haute tension' },
-  { id: 'char-6', name: 'Catcheur', accentColor: '#9B5DE5', tagline: 'Entrée fracassante' },
-  { id: 'char-7', name: 'Détective', accentColor: '#FFD166', tagline: 'Démasque les pièges' },
-  {
-    id: 'char-8',
-    name: 'Chef Cuisto',
+    name: 'Bébé',
     accentColor: '#4CC9F0',
-    tagline: 'As des tartes à la crème',
+    tagline: 'Mini format, maxi réflexes',
+  },
+  {
+    id: 'char-2',
+    name: 'Alien',
+    accentColor: '#06D6A0',
+    tagline: "Venu d'ailleurs pour buzzer",
+  },
+  {
+    id: 'char-3',
+    name: 'Prof de Sport',
+    accentColor: '#FF5A5F',
+    tagline: 'Prêt pour le sprint final',
+  },
+  {
+    id: 'char-4',
+    name: 'Croco',
+    accentColor: '#FFD166',
+    tagline: 'Croque les points à pleines dents',
   },
 ];
 

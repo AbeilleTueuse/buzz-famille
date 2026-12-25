@@ -179,7 +179,7 @@ export function instanceParts(
   };
 }
 
-export function instanceSeats(root: THREE.Group): () => void {
+export function instanceSeats(root: THREE.Group): (lifted: boolean) => void {
   const groups = new Map<THREE.BufferGeometry, THREE.Mesh[]>();
   root.traverse((obj) => {
     if (
@@ -194,6 +194,7 @@ export function instanceSeats(root: THREE.Group): () => void {
   });
   root.updateMatrixWorld();
   const updates: Array<() => void> = [];
+  const furniture: Array<() => void> = [];
   for (const list of groups.values()) {
     const first = list[0];
     if (!first || list.length < 2) continue;
@@ -202,11 +203,17 @@ export function instanceSeats(root: THREE.Group): () => void {
       list,
       list.some((m) => m.material !== first.material),
     );
-    if (first.userData['fixedSeatPart']) update();
+    if (first.userData['fixedSeatPart']) furniture.push(update);
     else updates.push(update);
   }
-  return () => {
+  // Les pupitres restent fixes entre les bilans. Restaurer les matrices après la descente.
+  let wasLifted = true;
+  return (lifted) => {
     root.updateMatrixWorld();
+    if (lifted || wasLifted) {
+      for (const update of furniture) update();
+    }
+    wasLifted = lifted;
     for (const update of updates) update();
   };
 }

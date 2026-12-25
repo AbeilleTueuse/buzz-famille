@@ -186,7 +186,8 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
 
   const submitAnswer = useCallback((choiceIndex: number, turnId?: string) => {
     const sessionToken = sessionRef.current?.sessionToken ?? readStoredSessionToken() ?? undefined;
-    socketRef.current?.emit(SOCKET_EVENTS.PLAYER_ANSWER, { choiceIndex, sessionToken, turnId });
+    if (socketRef.current?.connected)
+      socketRef.current.emit(SOCKET_EVENTS.PLAYER_ANSWER, { choiceIndex, sessionToken, turnId });
   }, []);
 
   const submitAction = useCallback((targetPlayerId?: string) => {

@@ -1,3 +1,4 @@
+import { closingTime } from '../stage3d/sequence';
 import { FitText, QuizPanels } from './TvChoice';
 import { CHOICE_STYLES, rankRows } from './choiceLabels';
 import { type GameStateSnapshot, type PlayerAnswerSummary } from '@buzz/shared';
@@ -22,7 +23,6 @@ export function TvQuestionStage({
 }: TvQuestionStageProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const rankCardElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
-  const scoreSpanElsRef = useRef<Map<string, HTMLSpanElement>>(new Map());
   const prevTopsRef = useRef<Map<string, number>>(new Map());
   const prevAnsweredIdsRef = useRef<Set<string>>(new Set());
   const revealTriggeredKeyRef = useRef<string | null>(null);
@@ -134,10 +134,6 @@ export function TvQuestionStage({
       setUseNewOrder(true);
       setScoreCounting(false);
       prevTopsRef.current.clear();
-      for (const r of activeReveal.playerResults) {
-        const span = scoreSpanElsRef.current.get(r.playerId);
-        if (span) span.textContent = String(r.score);
-      }
     };
     if (paused) pausedReveal.current = revealKey;
     if (
@@ -186,24 +182,7 @@ export function TvQuestionStage({
         [],
         0.7,
       );
-      for (const r of activeReveal.playerResults) {
-        const span = scoreSpanElsRef.current.get(r.playerId);
-        if (!span || r.score === r.previousScore) continue;
-        const counter = { value: r.previousScore };
-        tl.to(
-          counter,
-          {
-            value: r.score,
-            duration: 0.52,
-            overwrite: 'auto',
-            ease: 'power2.out',
-            onUpdate: () => {
-              span.textContent = String(Math.round(counter.value));
-            },
-          },
-          0.7,
-        );
-      }
+
       tl.call(
         () => {
           const tops = new Map<string, number>();
@@ -282,6 +261,11 @@ export function TvQuestionStage({
     };
   }, [useNewOrder, revealKey, paused, reduced]);
 
+  // Conserver le délai entre deux snapshots, sinon la sortie est rejouée à chaque vote.
+  const endIn = useMemo(
+    () => (revealKey ? closingTime(timing.current, timing.current.serverTimestamp) : null),
+    [revealKey],
+  );
   if (!question) {
     return null;
   }
@@ -291,7 +275,18 @@ export function TvQuestionStage({
   const speed = ['speed-buzzer', 'stop-the-clock'].includes(snapshot.currentRound?.id ?? '');
   const verdict = !!reveal && revealStage >= 1;
   return (
-    <div ref={rootRef} className="quiz-stage">
+    <div
+      ref={rootRef}
+      className={endIn === null ? 'quiz-stage' : 'quiz-stage closing-round'}
+      style={
+        endIn === null
+          ? undefined
+          : ({
+              '--exit-in': endIn - 1400 + 'ms',
+              animationPlayState: paused ? 'paused' : 'running',
+            } as React.CSSProperties)
+      }
+    >
       <QuizPanels snapshot={snapshot} verdict={verdict} />
       {!stage3dOverlay && (
         <div className="absolute bottom-[13%] left-1/2 -translate-x-1/2">
@@ -380,14 +375,8 @@ export function TvQuestionStage({
                 <span
                   className="flex h-1/2 items-center justify-center tabular-nums"
                   data-counting={scoreCounting}
-                  ref={(el) => {
-                    if (el) scoreSpanElsRef.current.set(id, el);
-                    else scoreSpanElsRef.current.delete(id);
-                  }}
                 >
-                  {isReveal && revealStage < 3
-                    ? (r?.previousScore ?? player.previousScore)
-                    : player.score}
+                  {player.score}
                 </span>
               </div>
               <div className="quiz-portrait" style={{ borderColor: tint }}>
