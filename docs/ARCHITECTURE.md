@@ -1,127 +1,212 @@
-# Architecture Technique — Buzz Famille
+# Architecture Technique — Buzz Famille (`buzz-famille-lab`)
 
 ## 1. Vue d'ensemble du monorepo
 
-Le dépôt est un monorepo TypeScript strict géré avec `npm workspaces` :
+Monorepo TypeScript strict géré avec `npm workspaces` (`strict: true`, `noUncheckedIndexedAccess: true`, zéro `any`).
 
 ```text
-buzz-famille/
+buzz-famille-lab/
 ├── packages/
-│   └── shared/          # @buzz/shared — types, schémas Zod, constantes, contrats Socket.IO
+│   └── shared/                      # @buzz/shared — constantes, schémas Zod, contrats Socket.IO, typographie FR
 ├── apps/
-│   ├── server/          # @buzz/server — Fastify + Socket.IO + SQLite (Drizzle) + RoundRegistry
-│   └── web/             # @buzz/web — React + Vite + Tailwind + GSAP + Howler + Canvas Confetti
-├── data/
-│   └── seed_questions.json   # 15 questions françaises de démonstration
-├── assets/
-│   ├── characters/      # Sprites 2D cartoon & futures caricatures familiales
-│   └── sfx/             # Effets sonores locaux (buzz, tarte, bombe, applaudissements)
-├── storage/             # (hors Git) SQLite local + storage/tts/*.mp3
-├── docs/
-│   ├── GAME_DESIGN.md
-│   └── ARCHITECTURE.md
+│   ├── server/                      # @buzz/server — Fastify + Socket.IO + SQLite/Drizzle + GameEngine + RoundRegistry
+│   │   └── src/
+│   │       ├── app.ts               # Endpoints REST, service statique SPA, cache no-store, webBuildId, proxy poweroff PS4
+│   │       ├── config.ts            # Chargement .env et surcharges
+│   │       ├── network.ts           # Détection IPv4 LAN + QR Code PNG/SVG
+│   │       ├── db/                  # Schéma Drizzle, migrations, players/questions/games/settings, seed
+│   │       ├── engine/
+│   │       │   ├── game-engine.ts   # Machine à états autoritaire serveur
+│   │       │   └── host-reactions.ts# Répliques universelles taquines/cash + cooldown FAAAAHHHHH
+│   │       ├── rounds/
+│   │       │   ├── registry.ts      # RoundRegistry + createDefaultRoundRegistry()
+│   │       │   ├── types.ts         # Interface RoundPlugin & hooks
+│   │       │   └── plugins/         # point-builder, pie-fight, speed-buzzer, point-stealer, classic, final-countdown
+│   │       └── scripts/             # import-openquizzdb.ts, generate-tts.ts, tts-batch.ts, sim-bots.ts
+│   └── web/                         # @buzz/web — React 18 + Vite 6 + Tailwind + GSAP + Howler
+│       └── src/
+│           ├── pages/               # HomePage, TvPage, PlayPage, AdminPage
+│           ├── stages/              # registry.ts, types.ts (registre modulaire des scènes TV par manche)
+│           ├── components/
+│           │   ├── BuzzStudioBackdrop.tsx     # Décor plateau 2.5D GPU-only (0 blur)
+│           │   ├── TvCurtains.tsx             # Rideaux théâtre velours parallaxe 2 couches + galon or + lambrequin
+│           │   ├── TvFxCanvas.tsx             # Unique <canvas> plein écran pour confettis/étincelles/ondes clash
+│           │   ├── BuzzCountdownTimer.tsx     # Chrono radial 60 FPS canvas
+│           │   ├── TvQuestionStage.tsx        # Scène question 3 colonnes + classement FLIP GPU
+│           │   ├── TvActionPhaseStage.tsx     # Scène dédiée L'Entartage & Voleur de points
+│           │   ├── TvFinalCountdownStage.tsx  # Scène Sprint Final · Or (tours élévatrices 2.5D)
+│           │   ├── ConsoleHomeView.tsx        # Menu d'accueil TV style console
+│           │   ├── QrPairingModal.tsx         # Modal QR Code instantané (sans rideaux, clic extérieur = retour)
+│           │   ├── RickHost.tsx               # Animateur SVG / sprites optionnels
+│           │   ├── CharacterAvatar.tsx        # Avatars cartoon SVG / sprites optionnels
+│           │   ├── FamilyStatsPanel.tsx       # Profils & statistiques famille
+│           │   ├── LobbyConfigurator.tsx      # Config avancée admin
+│           │   ├── ProfileIdentifyView.tsx    # Identification téléphone en 1 tap
+│           │   ├── RemoteControllerView.tsx   # Télécommande hôte mobile
+│           │   └── WaitingHostView.tsx        # Écran d'attente / bouton monter sur le pupitre
+│           └── lib/
+│               ├── socket.ts                  # Hook useSocketConnection + auto-reload PWA si webBuildId change
+│               ├── audio.ts                   # Moteur Web Audio / Howler + probe autoplay silencieux + TTS
+│               ├── fxCanvas.ts                # Moteur particules canvas poolé (zéro alloc DOM en boucle)
+│               ├── assetsManifest.ts          # Chargement manifeste sprites/SFX (zéro 404)
+│               ├── playBackNavigation.ts      # Logique bouton retour matériel mobile
+│               ├── useFullscreen.ts           # Plein écran mobile
+│               └── useWakeLock.ts             # Wake lock écran mobile
+├── scripts/ps4/
+│   ├── buzz-power-agent.py          # Micro-agent HTTP local (port 9999) pour extinction propre PS4
+│   ├── start-buzz-tv.sh             # Lanceur Chrome kiosque 1080p60 + flags Mesa validés
+│   └── install-ps4-kiosk.sh         # Installateur autostart + sudoers poweroff
+├── data/seed_questions.json         # 40 questions françaises de démo versionnées
+├── assets/                          # Sprites et SFX optionnels (fallback SVG/Web Audio)
+├── storage/                         # (hors Git) SQLite local + storage/tts/*.mp3
+├── docs/                            # GAME_DESIGN.md, ARCHITECTURE.md, HANDOFF_CHATGPT_PROMPT.md
 └── AGENTS.md
 ```
 
-## 2. Machine à états autoritaire du serveur
+## 2. Machine à états autoritaire du serveur (`GameEngine`)
 
-Le serveur pilote exclusivement les transitions d'état et diffuse un `GameStateSnapshot` immuable à tous les clients connectés (`/tv`, `/play`, `/admin`).
+Le serveur (`apps/server/src/engine/game-engine.ts`) est la **seule source de vérité** et diffuse un `GameStateSnapshot` immuable via Socket.IO. `correctIndex` n'est jamais exposé avant `REVEAL`.
 
 ```mermaid
 stateDiagram-v2
     [*] --> HOME_MENU
     HOME_MENU --> LOBBY : Menu JOUER
     LOBBY --> HOME_MENU : Retour
+    state LOBBY {
+        [*] --> SELECT_PRESET
+        SELECT_PRESET --> CUSTOM_ROUNDS : Partie personnalisée
+        CUSTOM_ROUNDS --> SELECT_PRESET : Retour
+        CUSTOM_ROUNDS --> SEATING : Valider
+        SELECT_PRESET --> SEATING : Partie courte / longue
+        SEATING --> SELECT_PRESET : Retour
+    }
     LOBBY --> ROUND_INTRO : Démarrer la partie
-    ROUND_INTRO --> THEME_SELECT : Fin intro manche
+    ROUND_INTRO --> THEME_SELECT : Manche avec choix de thème
+    ROUND_INTRO --> QUESTION_READING : skipThemeSelection (pie-fight, final-countdown)
     THEME_SELECT --> QUESTION_READING : Thème choisi (ou chrono)
-    QUESTION_READING --> ANSWERING : Fin lecture TTS / délai
-    ANSWERING --> REVEAL : Tous ont répondu ou timer écoulé
-    REVEAL --> ACTION_PHASE : Manche avec action (ex. tarte, bombe, vol)
-    REVEAL --> SCOREBOARD : Fin question sans action (ou dernière question)
-    ACTION_PHASE --> QUESTION_READING : Question suivante dans la manche
-    ACTION_PHASE --> SCOREBOARD : Dernière question de la manche
+    QUESTION_READING --> ANSWERING : Fin lecture TTS / délai sécurité
+    ANSWERING --> REVEAL : Tous les éligibles ont répondu ou timer écoulé
+    REVEAL --> ACTION_PHASE : hasActionPhase & acteur #1 le plus rapide
+    REVEAL --> QUESTION_READING : Question suivante (sans action)
+    REVEAL --> SCOREBOARD : Fin de manche (sans action)
+    ACTION_PHASE --> QUESTION_READING : Question suivante (ou refill si unlimitedUntilWinner)
+    ACTION_PHASE --> SCOREBOARD : Fin de manche (ou 1 seul survivant pie-fight)
     SCOREBOARD --> ROUND_INTRO : Manche suivante
     SCOREBOARD --> PODIUM_FINAL : Toutes les manches terminées
     PODIUM_FINAL --> LOBBY : Nouvelle partie
     PODIUM_FINAL --> HOME_MENU : Menu principal
 ```
 
-### Contrôles hôte transversaux
-- `pause` / `resume` : suspend et reprend les compteurs actifs côté serveur.
-- `skip` : force la transition propre vers la phase suivante.
-- `replay_audio` : rediffuse la lecture TTS sur le client `/tv`.
+### Contrôles transversaux
+- `pause` / `resume` : suspend et reprend les timers serveur (y compris le drain d'altitude du *Sprint Final*).
+- `skip` : force proprement la transition vers la phase suivante.
+- `replay_audio` : rediffuse la voix TTS sur `/tv`.
+- `restart` / `quit` : retour propre au `LOBBY` ou `HOME_MENU` avec `dispose()` des plugins.
 
 ## 3. Système modulaire `RoundRegistry` / `RoundPlugin`
 
-Pour accueillir une dizaine de manches sans complexifier la boucle principale, chaque manche implémente l'interface `RoundPlugin` (`apps/server/src/rounds/types.ts`) et s'enregistre dans `RoundRegistry` (`apps/server/src/rounds/registry.ts`).
+Aucune logique spécifique à une manche ne vit dans `GameEngine` : tout passe par `RoundPlugin` (`apps/server/src/rounds/types.ts`) et `RoundRegistry` (`apps/server/src/rounds/registry.ts`).
 
 ### Métadonnées (`RoundDefinition` dans `@buzz/shared`)
-- `id` (`RoundTypeId`), `name`, `shortDescription`
-- `minPlayers`, `maxPlayers`
-- `defaultQuestionCount`, `defaultTimeLimitSec`
+- `id`, `name`, `shortDescription`
+- `minPlayers`, `maxPlayers`, `defaultQuestionCount`, `defaultTimeLimitSec`
 - `hasActionPhase`, `supportsWager`
+- `skipThemeSelection?` (`pie-fight`, `final-countdown`)
+- `unlimitedUntilWinner?` (`pie-fight` : recharge dynamique par paquets de 10 questions, plafond de sécurité `60`)
 
-### Hooks de cycle de vie
-- `onRoundStart(context)` : initialisation de l'état privé de la manche.
-- `onQuestionStart(context)` : préparation d'une question (ex. attribution de la bombe).
-- `onAnswer(context, input)` : validation et calcul du score / effets déclenchés.
-- `onReveal(context)` : calcul des résultats de révélation.
-- `onAction(context, input)` : résolution d'une action joueur (ex. lancer de tarte, vol de points).
-- `onRoundEnd(context)` : nettoyage et résumé de fin de manche.
+### Hooks `RoundPlugin`
+- Cycle de vie : `onRoundStart`, `onQuestionStart`, `onAnsweringStart`, `onAnsweringPause`, `onPlayerAnswerSubmitted`, `onReveal`, `onRoundEnd`, `dispose`
+- Éligibilité & scoring : `canPlayerAnswer(playerId)`, `onAnswer(context, input)`
+- Phases d'action génériques (`ACTION_PHASE`) : `createActionPrompt(context, reveal)`, `resolveAction(context, actorId, targetId)`
+- Survie & classement final : `shouldEndRoundEarly()`, `getPublicRoundState()`, `getFinalRankingOrder()`, `getRecentlyEliminatedPlayerIds()`, `getRoundEndPointBonuses(context)`
 
-En phase de fondation, seule la manche `classic` est enregistrée en stub propre.
+### Plugins enregistrés (6)
+1. `point-builder` (`+250 pts` / bonne réponse)
+2. `pie-fight` (factory `createPieFightRoundPlugin()` — 2 vies, `0 pt`/question, élimination, bonus `1000..0`)
+3. `speed-buzzer` (`500 / 350 / 250 / 175 / 125 / 100 / 75 / 50`)
+4. `point-stealer` (`0 pt`/question, `#1` vole `300 pts`)
+5. `classic` (socle historique, masqué de la sélection personnalisée par défaut)
+6. `final-countdown` (factory `createFinalCountdownRoundPlugin()` — tours élévatrices proportionnelles au score)
 
-## 4. Contrats temps réel Socket.IO
+### Côté frontend (`/tv`)
+`apps/web/src/stages/registry.ts` mappe chaque `RoundTypeId` vers sa configuration visuelle (`badgeLabel`, `badgeClass`, `studioMood`, `musicMode`, `introTagline`, `QuestionStageComponent`, `formatBuzzPill`, `formatRevealPoints`, `triggerRevealFx`).
 
-Tous les événements transitent par les constantes `SOCKET_EVENTS` et les types `ClientToServerEvents` / `ServerToClientEvents` de `@buzz/shared` :
+## 4. Contrats temps réel Socket.IO (`@buzz/shared`)
 
 | Événement | Direction | Rôle |
 | --- | --- | --- |
-| `client:register` | Client → Serveur | Enregistre le rôle du socket (`tv`, `player`, `admin`) et met à jour les compteurs |
-| `controller:register` | Téléphone → Serveur | Enregistre la manette (`deviceId`, `rememberedPlayerId?`) en statut `identifying` (ou `ready` si déjà assise en partie active) |
-| `controller:identify` | Téléphone → Serveur | Associe un profil validé (`playerId` ou `name`, `avatarId?`) à la manette (`status: 'ready'`, doublons d'avatar autorisés, doublons de `playerId` bloqués) ; le 1ᵉʳ joueur `ready` devient **Hôte unique** |
-| `menu:navigate` | Hôte / TV → Serveur | Navigation télécommande / clavier (`up`, `down`, `left`, `right`, `ok`, `back`, anti-spam 120 ms) : réservée strictement à l'hôte unique ou à `/tv` |
-| `lobby:toggle_seat` | Téléphone `ready` → Serveur | Permet à tout joueur validé (hôte ou non-hôte) de monter/descendre de son pupitre dans le `LOBBY` sans contrôler les options ni le lancement |
-| `menu:select_view` | Hôte / TV → Serveur | Accès direct à une vue (`HOME`, `FAMILY`, `TROPHIES`, `SETTINGS`), entrée en `LOBBY` ou retour `HOME_MENU` (filtré côté serveur pour l'hôte unique) |
-| `qr:toggle` | Hôte / TV → Serveur | Ouvre ou ferme explicitement le modal QR Code (délai de grâce 3 s à la déconnexion du dernier appareil en menu) |
-| `settings:update` | Hôte / TV → Serveur | Met à jour et persiste `app_settings` (`autoOpenQrOnLaunch`, volumes, `muted`) |
-| `system:ping` | Client → Serveur | Mesure de latence et preuve de connectivité temps réel |
-| `system:pong` | Serveur → Client | Réponse horodatée permettant le calcul du RTT côté client |
-| `game:state` | Serveur → Tous | Diffusion du `GameStateSnapshot` autoritaire (`hostControllerId`, `hostPlayerName`, `menuState`, `settings`, `connectedControllers`, `reigningChampion`) |
-| `host:control` | Hôte / Admin / TV → Serveur | Intention hôte (`pause`, `resume`, `skip`, `replay_audio`) |
-| `player:select_theme` | Joueur désigné → Serveur | Sélectionne la catégorie de la manche pendant `THEME_SELECT` |
-| `system:error` | Serveur → Client | Notification d'erreur validée (payload invalide, action refusée) |
+| `client:register` | Client → Serveur | Enregistre le rôle (`tv`, `player`, `admin`) |
+| `controller:register` | Téléphone → Serveur | Enregistre la manette (`deviceId`, `rememberedPlayerId?`) et resynchronise `seatedPlayer.socketId` en cas de reconnexion en partie |
+| `controller:identify` | Téléphone → Serveur | Associe un profil validé ; le 1ᵉʳ appareil `ready` devient hôte unique (`hostControllerId`) |
+| `menu:navigate` | Hôte / TV → Serveur | Navigation télécommande (`up/down/left/right/ok/back`, anti-spam `120 ms`) |
+| `menu:select_view` | Hôte / TV → Serveur | Changement de vue, entrée/sortie `LOBBY`, `openCustomRounds`, `toggleCustomRound`, `confirmCustomRounds` |
+| `qr:toggle` | Hôte / TV → Serveur | Ouverture/fermeture explicite du modal QR Code (zéro rideau sur `/tv`) |
+| `settings:update` | Hôte / TV → Serveur | Mise à jour persistante `app_settings` (`muted` autorisé en partie par tout joueur assis) |
+| `family:delete_profile` / `family:update_avatar` | Hôte / TV → Serveur | Gestion des profils famille |
+| `lobby:toggle_seat` | Téléphone `ready` → Serveur | Monter/descendre du pupitre en étape `SEATING` |
+| `lobby:update_config` | Hôte / TV → Serveur | Met à jour `GameConfig` |
+| `game:start` / `game:reset` | Hôte / TV → Serveur | Démarrer ou réinitialiser une partie |
+| `player:select_theme` | Joueur désigné → Serveur | Choisit la catégorie pendant `THEME_SELECT` |
+| `player:answer` | Joueur → Serveur | Envoie `choiceIndex` (0..3) |
+| `player:action` | Acteur `#1` → Serveur | Envoie `targetPlayerId` pendant `ACTION_PHASE` |
+| `tv:question_audio_ended` | TV → Serveur | Signale la fin exacte du MP3 TTS (déclenche la micro-pause puis `ANSWERING`) |
+| `host:control` | Hôte / Joueur actif / TV → Serveur | `pause`, `resume`, `skip`, `replay_audio`, `restart`, `quit` |
+| `game:state` | Serveur → Tous | `GameStateSnapshot` complet (inclut `roundState` sur `ROUND_INTRO`, `QUESTION_READING`, `ANSWERING`, `REVEAL`, `ACTION_PHASE`, `SCOREBOARD`, `PODIUM_FINAL`) |
+| `player:session` | Serveur → Téléphone | Jeton de reconnexion (`sessionToken`) |
+| `audio:replay` | Serveur → TV | Ordre de relecture TTS |
+| `system:ping` / `system:pong` | Bidirectional | Mesure RTT |
+| `system:error` | Serveur → Client | Erreur métier validée |
 
-### Hôte unique & transfert automatique (failover)
-- Le serveur conserve `hostControllerId` (premier appareil passé en `status: 'ready'`) et expose `hostPlayerName` ainsi que `isHost` sur chaque `ControllerDevice`.
-- En cas de déconnexion du téléphone hôte, un **délai de grâce de 3 secondes** absorbe les rafraîchissements de page ; si l'hôte ne revient pas, le rôle est automatiquement transféré au joueur `ready` connecté depuis le plus longtemps (ou remis à `null` s'il n'y a plus personne).
+### Résilience reconnexion mobile
+`resolvePlayerIdForSocket()` vérifie dans l'ordre :
+1. `socketId` direct,
+2. `sessionToken` (`tokenToPlayerId`),
+3. Fallback `socketToDeviceId -> controllersByDeviceId` (si `status === 'ready'`), ce qui évite les erreurs `NOT_JOINED` après micro-coupure Wi-Fi mobile.
 
-## 5. Schéma SQLite (Drizzle ORM)
+## 5. Production statique, auto-reload PWA & extinction PS4
 
-La base locale (`storage/buzz-famille.db`) utilise `better-sqlite3` en mode `WAL` avec `foreign_keys = ON`.
+- Fastify (`apps/server/src/app.ts`) sert `apps/web/dist` avec :
+  - `/static/*` en `Cache-Control: public, max-age=31536000, immutable`
+  - `index.html` et fallback SPA en `Cache-Control: no-store, no-cache, must-revalidate`
+  - `webBuildId` (nom `/static/index-*.js`) retourné dans `GET /api/health`
+- `apps/web/src/lib/socket.ts` compare automatiquement `webBuildId` à son script `<script type="module" src="/static/index-*.js">` à chaque reconnexion Socket.IO et recharge la page une fois (`sessionStorage` anti-boucle) si le serveur a changé de build.
+- Extinction PS4 : `GET /api/system/power-status` et `POST /api/system/poweroff` (protégé hôte) appellent `scripts/ps4/buzz-power-agent.py` (port `9999`) via `PS4_POWER_URL` ou auto-détection de l'IP du client Socket.IO TV. Le bouton mobile est masqué automatiquement sur PC.
 
-| Table | Rôle | Index notables |
-| --- | --- | --- |
-| `players` | Profils familiaux sans mot de passe + stats à vie cumulées | `name_normalized` (unique) |
-| `games` | Historique des parties, statut, config JSON, vainqueur | PK `id` |
-| `game_players` | Participation d'un joueur à une partie (siège, avatar, score, stats partie) | unique `(game_id, player_id)` |
-| `questions` | Banque de questions (cible 50 000 lignes) avec `text_screen`, `text_tts`, `choices_json`, `correct_index`, `tts_filename` | `category`, `difficulty`, `(category, difficulty)` |
-| `played_questions` | Journal des questions déjà jouées pour empêcher les répétitions | `question_id`, `played_at` |
-| `round_events` | Journal fin des événements (réponses, tartes, vols, temps de réponse) | `game_id`, `(game_id, round_index)` |
-| `app_settings` | Paramètres globaux persistants (clé/valeur JSON : QR auto, volumes, mute) | PK `key` |
+## 6. Architecture Graphique 2.5D actuelle & Guide d'évolution 3D (PS4 Fat Linux 60 FPS)
 
-### Performance pour 50 000 questions
-La sélection de questions non jouées repose sur un `NOT EXISTS` indexé sur `played_questions.question_id` combiné aux filtres indexés `(category, difficulty)`.
+### Matériel cible validé
+- **PS4 Fat jailbreakée sous Linux (Fedora 38)**
+- CPU : AMD Jaguar 8 cœurs @ **1,6 GHz** (très faible perf mono-cœur)
+- GPU : AMD Liverpool (**GCN 1.0**), pilotes open-source **Mesa**, RAM unifiée partagée
+- Navigateur : **Google Chrome kiosque 1920×1080 @ 60 Hz**, flags validés :
+  `--ignore-gpu-blocklist --enable-gpu-rasterization --use-gl=angle --use-angle=gl`
+- **Aucune souris ni manette câblée en salon** : tout se pilote depuis `/play`.
 
-## 6. Réseau local (LAN), QR Code & proxy Vite
+### Pipeline 2.5D actuel (60 FPS constants validés)
+- **Zéro** `filter: blur()`, `backdrop-filter`, `filter: drop-shadow()`, ni `box-shadow` animé sur `/tv`.
+- **Décor 2.5D** (`BuzzStudioBackdrop.tsx`) : perspective CSS, grilles et projecteurs en `transform: translate3d` / `rotate`.
+- **Rideaux théâtre** (`TvCurtains.tsx`) : 2 couches parallaxe velours cramoisi + galon or + lambrequin, `translate3d` + `scaleX` (`will-change: transform`, `backface-visibility: hidden`, `contain: strict`), **pas de rideaux sur le modal QR**.
+- **FX** (`TvFxCanvas.tsx` / `fxCanvas.ts`) : unique `<canvas>` plein écran avec pool d'objets pré-alloué (confettis, étincelles, ondes de choc) — zéro création DOM par particule.
+- **Animations GSAP** (`TvQuestionStage.tsx`, `TvFinalCountdownStage.tsx`) : `useLayoutEffect`, `gsap.fromTo`, dépendances primitives uniquement, `overwrite: 'auto'`, `gsap.ticker.lagSmoothing(120, 16)`.
 
-- `apps/server/src/network.ts` détecte automatiquement l'adresse IPv4 LAN principale en écartant les interfaces virtuelles (`vEthernet`, `WSL`, `Docker`, `Hyper-V`, `Loopback`) et link-local (`169.254.x.x`).
-- `GET /api/network-info` retourne `lanIp`, les URLs (`joinUrl`, `tvUrl`, `adminUrl`) ainsi que le QR Code au format DataURL PNG et SVG.
-- En développement, Vite (`apps/web/vite.config.ts`) écoute sur `0.0.0.0:5173` et proxifie `/api`, `/audio` et `/socket.io` (WebSocket) vers le serveur local `127.0.0.1:3001` : les téléphones n'accèdent qu'à un seul port sur le Wi-Fi familial.
+### Garde-fous pour passer en vrai 2.5D / 3D WebGL (ex. Three.js) sur PS4 Fat Mesa
+1. **Résolution & pixel ratio** : forcer `renderer.setPixelRatio(1)` (jamais `window.devicePixelRatio > 1`) et désactiver l'anti-aliasing coûteux si la scène devient chargée (`antialias: false` ou test comparatif sur PS4).
+2. **Budget géométrie & draw calls** : viser `< 35–50` draw calls par frame, `< 40k` triangles visibles, privilégier `InstancedMesh` et textures atlas pré-cuites (lightmaps / gradients au lieu d'éclairage dynamique multiple).
+3. **Shaders & lumières** : `MeshBasicMaterial` / `MeshLambertMaterial` / shaders custom simples (cel-shading / toon léger). Éviter `PCFSoftShadowMap`, les ombres dynamiques temps réel multiples, le SSAO, le `Bloom` multi-passes et les `EnvironmentMap` HDR lourdes.
+4. **Séparation stricte** : le moteur de rendu 3D lit le `GameStateSnapshot` via des `ref` (zéro `setState` React par frame dans `requestAnimationFrame`). La boucle `rAF` 60 FPS ne doit jamais bloquer la réception Socket.IO des buzz.
+5. **Gestion mémoire VRAM partagée** : chaque scène de manche doit impérativement appeler `.dispose()` sur ses géométries, matériaux, textures et render targets lors du démontage afin d'éviter toute fuite mémoire sur une longue soirée.
+6. **Mesure réelle** : utiliser `?fps=1` ou la touche `F` sur `/tv` pour vérifier les FPS avant toute intégration, et prévoir un fallback 2.5D propre si le contexte WebGL est perdu (`webglcontextlost`).
 
-## 7. Architecture Audio (Howler.js + TTS local)
+## 7. Base de données SQLite (Drizzle ORM)
 
-- Les fichiers MP3 TTS sont stockés hors Git dans `storage/tts/` (créé automatiquement au démarrage du serveur).
-- Fastify expose ce dossier en lecture statique via `@fastify/static` sur `/audio/tts/`.
-- Le client `/tv` pilote la lecture via un wrapper `AudioEngine` basé sur **Howler.js** (`apps/web/src/lib/audio.ts`), permettant d'enchaîner musique de fond, bruitages cartoon (`assets/sfx/`) et voix TTS. Si un fichier MP3 n'est pas encore généré, le moteur échouera proprement sans bloquer la boucle de jeu (fallback futur vers timer visuel ou synthèse navigateur).
+Base locale (`storage/buzz-famille.db`), `better-sqlite3` en mode `WAL` + `foreign_keys = ON`.
+
+| Table | Rôle |
+| --- | --- |
+| `players` | Profils familiaux (`name_normalized` unique) + stats cumulées à vie |
+| `games` | Historique des parties, config JSON, vainqueur |
+| `game_players` | Participation par joueur (siège, avatar, score, stats partie) |
+| `questions` | Banque cible 50 000 questions (`text_screen`, `text_tts`, `choices_json`, `correct_index`, `tts_filename`, `tts_duration_ms`) |
+| `played_questions` | Historique des questions déjà jouées (`NOT EXISTS` indexé anti-répétition) |
+| `round_events` | Journal des événements (`ANSWER_*`, `PIE_THROW`, `POINT_STEAL`, `ROUND_PLACEMENT_BONUS`, temps de réponse) |
+| `app_settings` | Paramètres persistants (QR auto, volumes, mute) |
