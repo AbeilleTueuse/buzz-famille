@@ -239,11 +239,15 @@ Copie `.env.example` vers `.env` (ne jamais commiter `.env`). Ce clone Lab conti
 ### Autoplay audio silencieux sur `/tv`
 Aucun bandeau intrusif « Activer le son » n'est affiché par défaut : `/tv` sonde l'autoplay silencieusement (`audioEngine.probeAutoplayUnlock()`), débloque au premier geste utilisateur, et n'affiche une pastille discrète `🔇 Son` dans l'en-tête que si l'autoplay est effectivement bloqué.
 
-### Génération des MP3 (`tts:generate` & `tts:batch`)
+### Génération des MP3 (`tts:generate`, `tts:batch` & `tts:host`)
 ```powershell
 npm.cmd run tts:generate                         # Génère les questions manquantes (idempotent, 5,5 s entre appels)
 npm.cmd run tts:generate -- --limit 1            # Test sur 1 seule question
 npm.cmd run tts:generate -- --force              # Régénère même si déjà présent
+
+npm.cmd run tts:host                             # Génère les MP3 de toutes les répliques de l'animateur (data/host_lines.json -> storage/tts/host/)
+npm.cmd run tts:host -- --limit 10               # Test sur 10 répliques animateur
+npm.cmd run tts:host -- --force                  # Régénère les répliques animateur
 
 npm.cmd run tts:batch -- --limit 1000 --chunk-size 250 --submit-only
 npm.cmd run tts:batch -- --status
@@ -252,6 +256,7 @@ npm.cmd run tts:batch -- --watch
 ```
 
 Flags `tts:generate` : `--limit N`, `--force`, `--model <nom>`, `--voice <nom>`.
+Flags `tts:host` : mode **Gemini Batch par défaut** (rapide, −50 % coût, conversion parallèle), `--resume <batchName>`, `--standard` (séquentiel), `--limit N`, `--force`, `--poll-interval <s>`, `--concurrency N`, `--delay <ms>`, `--model <nom>`, `--voice <nom>`. Les prénoms des joueurs (3 tons : `hype`, `tease`, `question`) sont synthétisés automatiquement en temps réel dans `storage/tts/names/` dès la création d'un profil ou l'identification dans le salon (si `GEMINI_API_KEY` est configurée). Lors de l'ajout d'une nouvelle grande catégorie dans `openquizzdb`, ajouter ses répliques `theme.<slug>` dans `data/host_lines.json` puis relancer `npm.cmd run tts:host` (idempotent).
 Flags `tts:batch` : `--limit N`, `--chunk-size N` (défaut `250`), `--submit-only`, `--collect`, `--watch`, `--status`, `--poll-interval N` (défaut `15`), `--concurrency N` (défaut `4`), `--force`, `--model <nom>`, `--voice <nom>`.
 
 ---

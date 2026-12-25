@@ -55,10 +55,11 @@ Ce fichier définit les règles **strictes** à respecter par tout agent IA (et 
 - Ne jamais fusionner dans `main` sans test réel et feu vert explicite de l'utilisateur.
 - Pousser la branche dédiée sur `origin` une fois `npm run check` au vert et les vérifications manuelles ou simulées passées.
 
-## 8. Documentation vivante (`README.md`)
+## 8. Documentation vivante (`README.md`) & commentaires animateur (`data/host_lines.json`)
 
 - **À chaque ajout, renommage ou modification d'un script npm, d'une variable `.env` ou d'une option CLI**, l'agent doit obligatoirement mettre à jour [README.md](./README.md) dans la même branche.
 - Ne documenter dans `README.md` que des commandes, variables et options réellement présentes et vérifiées dans le dépôt.
+- **À chaque ajout d'une nouvelle grande catégorie de questions** (colonne 2 de `storage/openquizzdb/category/category.csv` / premier tag dans `questions.tags_json`), ajouter 3 à 5 répliques `theme.<slug>` dans `data/host_lines.json` puis lancer `npm run tts:host` (mode Gemini Batch) pour générer les MP3 correspondants. Sans cela, l'animateur bascule automatiquement sur `theme.generic`.
 
 ## 9. Animations UI & performances cible PS4 Linux (`apps/web`)
 

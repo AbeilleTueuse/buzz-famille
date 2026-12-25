@@ -67,6 +67,8 @@ function makeBaseSnapshot(overrides: Partial<GameStateSnapshot> = {}): GameState
     questionIndex: 0,
     currentQuestion: null,
     reveal: null,
+    hostAudioCue: null,
+    playerIntro: null,
     phaseStartedAt: 1000,
     phaseEndsAt: 16000,
     remainingMsWhenPaused: null,

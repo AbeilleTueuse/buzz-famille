@@ -1,4 +1,4 @@
-import type { AppSettings, BuzzerSoundId } from '@buzz/shared';
+import type { AppSettings, BuzzerSoundId, HostAudioClip } from '@buzz/shared';
 import { Howl, Howler } from 'howler';
 import { listAssets, loadAssetsManifest } from './assetsManifest';
 
@@ -49,6 +49,9 @@ const BG_MUSIC_BASE_GAIN = 0.22;
 class AudioEngine {
   private currentTts: Howl | null = null;
   private ttsPaused = false;
+  private sequenceTimerId: number | null = null;
+  private sequenceRunId = 0;
+  private sequenceHowls: Howl[] = [];
   private preloadedCache = new Map<string, Howl>();
   private fallbackAudioContext: AudioContext | null = null;
   private sfxBuffers = new Map<SfxKey, AudioBuffer[]>();
@@ -693,6 +696,115 @@ class AudioEngine {
     howl.play();
   }
 
+  playHostSequence(clips: readonly HostAudioClip[], callbacks: PlayTtsCallbacks = {}): void {
+    this.stopTts();
+    this.ttsPaused = false;
+    if (clips.length === 0) {
+      callbacks.onUnavailable?.();
+      return;
+    }
+
+    const runId = ++this.sequenceRunId;
+    const howls = clips.map(
+      (clip) =>
+        new Howl({
+          src: [clip.url],
+          preload: true,
+          html5: false,
+          volume: this.hostVolume,
+        }),
+    );
+    this.sequenceHowls = howls;
+
+    let started = false;
+    let settled = false;
+
+    const finishSequence = (cb?: () => void): void => {
+      if (settled || this.sequenceRunId !== runId) {
+        return;
+      }
+      settled = true;
+      this.currentTts = null;
+      this.duckBackground(false);
+      for (const h of howls) {
+        h.stop();
+        h.unload();
+      }
+      if (this.sequenceHowls === howls) {
+        this.sequenceHowls = [];
+      }
+      cb?.();
+    };
+
+    const playIndex = (idx: number): void => {
+      if (this.sequenceRunId !== runId) {
+        return;
+      }
+      const howl = howls[idx];
+      const clip = clips[idx];
+      if (!howl || !clip) {
+        finishSequence(callbacks.onEnd);
+        return;
+      }
+
+      this.currentTts = howl;
+      howl.volume(this.hostVolume);
+      howl.off('play');
+      howl.off('end');
+      howl.off('loaderror');
+      howl.off('playerror');
+
+      howl.once('play', () => {
+        if (this.sequenceRunId !== runId) return;
+        this.unlocked = true;
+        this.notifyListeners();
+        this.duckBackground(true);
+        if (!started) {
+          started = true;
+          callbacks.onStart?.();
+        }
+      });
+
+      howl.once('end', () => {
+        if (this.sequenceRunId !== runId) return;
+        const nextIdx = idx + 1;
+        if (nextIdx >= howls.length) {
+          finishSequence(callbacks.onEnd);
+          return;
+        }
+        const gapMs = Math.max(0, clip.gapAfterMs ?? 0);
+        if (gapMs > 0) {
+          this.sequenceTimerId = window.setTimeout(() => {
+            this.sequenceTimerId = null;
+            playIndex(nextIdx);
+          }, gapMs);
+        } else {
+          playIndex(nextIdx);
+        }
+      });
+
+      howl.once('loaderror', () => {
+        if (this.sequenceRunId !== runId) return;
+        const nextIdx = idx + 1;
+        if (nextIdx < howls.length) {
+          playIndex(nextIdx);
+        } else {
+          finishSequence(started ? callbacks.onEnd : callbacks.onUnavailable);
+        }
+      });
+
+      howl.once('playerror', () => {
+        if (this.sequenceRunId !== runId) return;
+        this.markBlocked();
+        finishSequence(callbacks.onAutoplayBlocked ?? callbacks.onUnavailable);
+      });
+
+      howl.play();
+    };
+
+    playIndex(0);
+  }
+
   pauseTts(): boolean {
     if (this.currentTts && this.currentTts.playing()) {
       this.currentTts.pause();
@@ -715,6 +827,19 @@ class AudioEngine {
 
   stopTts(): void {
     this.ttsPaused = false;
+    this.sequenceRunId += 1;
+    if (this.sequenceTimerId !== null) {
+      window.clearTimeout(this.sequenceTimerId);
+      this.sequenceTimerId = null;
+    }
+    if (this.sequenceHowls.length > 0) {
+      const toDispose = this.sequenceHowls;
+      this.sequenceHowls = [];
+      for (const h of toDispose) {
+        h.stop();
+        h.unload();
+      }
+    }
     if (this.currentTts) {
       const interrupted = this.currentTts;
       this.currentTts = null;

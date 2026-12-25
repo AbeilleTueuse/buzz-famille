@@ -19,6 +19,7 @@ export const OPTIMAL_SINGLE_ROW_PLAYERS = 6;
 export const GAME_PHASES = [
   'HOME_MENU',
   'LOBBY',
+  'PLAYER_INTRO',
   'ROUND_INTRO',
   'THEME_SELECT',
   'QUESTION_READING',
@@ -91,6 +92,9 @@ export const HOST_MOODS = [
 ] as const;
 
 export const HOST_STINGERS = ['none', 'fahh', 'new_leader', 'sweep', 'speed_king'] as const;
+
+export const HOST_NAME_TONES = ['hype', 'tease', 'question'] as const;
+export const HOST_NAME_SLOTS = ['none', 'prefix', 'suffix'] as const;
 
 export interface PresetRoundSpec {
   roundTypeId: (typeof ROUND_TYPE_IDS)[number];

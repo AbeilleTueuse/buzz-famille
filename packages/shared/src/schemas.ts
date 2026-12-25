@@ -12,6 +12,8 @@ import {
   GAME_PRESET_IDS,
   HOST_ACTIONS,
   HOST_MOODS,
+  HOST_NAME_SLOTS,
+  HOST_NAME_TONES,
   HOST_STINGERS,
   HOME_MENU_ITEMS,
   LOBBY_MENU_ITEMS,
@@ -239,6 +241,68 @@ export type HostMood = z.infer<typeof HostMoodSchema>;
 
 export const HostStingerSchema = z.enum(HOST_STINGERS);
 export type HostStinger = z.infer<typeof HostStingerSchema>;
+
+export const HostNameToneSchema = z.enum(HOST_NAME_TONES);
+export type HostNameTone = z.infer<typeof HostNameToneSchema>;
+
+export const HostNameSlotSchema = z.enum(HOST_NAME_SLOTS);
+export type HostNameSlot = z.infer<typeof HostNameSlotSchema>;
+
+export const HostLineEntrySchema = z.object({
+  id: z.string().min(1),
+  context: z.string().min(1),
+  mood: HostMoodSchema,
+  nameSlot: HostNameSlotSchema,
+  nameTone: HostNameToneSchema.nullable(),
+  textScreen: z.string().min(1),
+  textTts: z.string().min(1),
+  ttsStyle: z.string().min(1),
+});
+export type HostLineEntry = z.infer<typeof HostLineEntrySchema>;
+
+export const HostNameToneConfigSchema = z.object({
+  template: z.string().min(1),
+  ttsStyle: z.string().min(1),
+});
+export type HostNameToneConfig = z.infer<typeof HostNameToneConfigSchema>;
+
+export const HostLinesCatalogSchema = z.object({
+  version: z.number().int().min(1),
+  model: z.string().min(1),
+  voice: z.string().min(1),
+  nameTones: z.record(HostNameToneSchema, HostNameToneConfigSchema),
+  lines: z.array(HostLineEntrySchema).min(1),
+});
+export type HostLinesCatalog = z.infer<typeof HostLinesCatalogSchema>;
+
+export const HostAudioClipSchema = z.object({
+  url: z.string().min(1),
+  durationMs: z.number().int().positive(),
+  gapAfterMs: z.number().int().min(0).default(130),
+});
+export type HostAudioClip = z.infer<typeof HostAudioClipSchema>;
+
+export const HostAudioCueSchema = z.object({
+  id: z.string().min(1),
+  lineId: z.string().min(1),
+  mood: HostMoodSchema,
+  textScreen: z.string().min(1),
+  targetPlayerId: z.string().min(1).nullable().default(null),
+  clips: z.array(HostAudioClipSchema),
+  totalDurationMs: z.number().int().min(0),
+});
+export type HostAudioCue = z.infer<typeof HostAudioCueSchema>;
+
+export const PlayerIntroStateSchema = z.object({
+  stepIndex: z.number().int().min(0),
+  totalSteps: z.number().int().min(1),
+  currentPlayerId: z.string().min(1).nullable(),
+  currentPlayerName: z.string().min(1).nullable(),
+  currentPlayerAvatarId: z.string().min(1).nullable(),
+  archetypeLabel: z.string().min(1).nullable(),
+  statHighlights: z.array(z.string()).default([]),
+});
+export type PlayerIntroState = z.infer<typeof PlayerIntroStateSchema>;
 
 export const HostReactionSchema = z.object({
   mood: HostMoodSchema,
@@ -489,6 +553,8 @@ export const GameStateSnapshotSchema = z.object({
   questionIndex: z.number().int().min(0),
   currentQuestion: PublicQuestionSchema.nullable(),
   reveal: QuestionRevealSchema.nullable(),
+  hostAudioCue: HostAudioCueSchema.nullable().default(null),
+  playerIntro: PlayerIntroStateSchema.nullable().default(null),
   phaseStartedAt: z.number().int().positive(),
   phaseEndsAt: z.number().int().positive().nullable(),
   remainingMsWhenPaused: z.number().int().min(0).nullable(),

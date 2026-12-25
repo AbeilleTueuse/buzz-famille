@@ -14,7 +14,8 @@
     "db:import-csv": "tsx src/scripts/import-openquizzdb.ts",
     "sim:bots": "tsx src/scripts/sim-bots.ts",
     "tts:generate": "tsx src/scripts/generate-tts.ts",
-    "tts:batch": "tsx src/scripts/tts-batch.ts"
+    "tts:batch": "tsx src/scripts/tts-batch.ts",
+    "tts:host": "tsx src/scripts/generate-host-tts.ts"
   },
   "dependencies": {
     "@buzz/shared": "*",
