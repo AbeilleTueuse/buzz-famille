@@ -20,7 +20,7 @@ const DEFAULT_DEMO_SEATS: readonly {
   { id: 'demo-seat-0', name: 'Joueur 1', avatarId: 'char-1', color: '#FF5A5F' },
   { id: 'demo-seat-1', name: 'Joueur 2', avatarId: 'char-2', color: '#00C2FF' },
   { id: 'demo-seat-2', name: 'Joueur 3', avatarId: 'char-3', color: '#FFD166' },
-  { id: 'demo-seat-3', name: 'Joueur 4', avatarId: 'char-8', color: '#06D6A0' },
+  { id: 'demo-seat-3', name: 'Joueur 4', avatarId: 'char-4', color: '#06D6A0' },
 ];
 
 const PIE_FLIGHT_START_SEC = 0.25;

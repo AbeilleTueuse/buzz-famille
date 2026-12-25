@@ -25,7 +25,7 @@ describe('SQLite database, players, and question seeding', () => {
 
   it('creates passwordless players, deduplicates case-insensitively, and initializes lifetime stats', () => {
     const created = createOrGetPlayer(connection.db, { name: 'Léa', avatarId: 'char-2' });
-    const duplicate = createOrGetPlayer(connection.db, { name: '  léa  ', avatarId: 'char-5' });
+    const duplicate = createOrGetPlayer(connection.db, { name: '  léa  ', avatarId: 'char-3' });
 
     expect(duplicate.id).toBe(created.id);
     expect(created.name).toBe('Léa');

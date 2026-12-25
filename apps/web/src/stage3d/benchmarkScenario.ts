@@ -61,7 +61,7 @@ const BENCH_PLAYERS: readonly BenchPlayerSeed[] = [
   {
     playerId: 'bench-4',
     name: 'Hugo',
-    avatarId: 'char-8',
+    avatarId: 'char-4',
     podiumColor: '#06D6A0',
     baseScore: 750,
     choiceIndex: 0,

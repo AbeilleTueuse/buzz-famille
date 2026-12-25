@@ -657,7 +657,7 @@ export class GameEngine {
       updatePlayerBuzzer(this.db, profile.id, payload.buzzerSoundId);
       profile.buzzerSoundId = payload.buzzerSoundId ?? undefined;
     }
-    let finalAvatarId = profile.avatarId;
+    let finalAvatarId = this.resolveAvatarId(profile.avatarId);
     if (payload.avatarId && payload.avatarId !== profile.avatarId) {
       updatePlayerAvatar(this.db, profile.id, payload.avatarId);
       finalAvatarId = payload.avatarId;

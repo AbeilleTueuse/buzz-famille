@@ -45,7 +45,7 @@ describe('@buzz/shared schemas', () => {
 
     expect(profile.name).toBe('Camille');
     expect(profile.stats.categoryStats['Sciences']?.correct).toBe(5);
-    expect(DEFAULT_CHARACTERS).toHaveLength(8);
+    expect(DEFAULT_CHARACTERS).toHaveLength(4);
     expect(() => CreatePlayerInputSchema.parse({ name: '   ' })).toThrow();
     expect(() => PlayerJoinPayloadSchema.parse({})).toThrow();
     expect(PlayerJoinPayloadSchema.parse({ name: 'Léa' }).name).toBe('Léa');
