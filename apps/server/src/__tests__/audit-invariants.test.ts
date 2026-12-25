@@ -43,6 +43,9 @@ describe('Audit P0 — moteur et plugins réels', () => {
     expect(engine.getPhase()).toBe('QUESTION_READING');
   }
   function start(count: number, ...rounds: RoundTypeId[]) {
+    return startMatch(count, 1, rounds);
+  }
+  function startMatch(count: number, questionCount: number, rounds: RoundTypeId[]) {
     const sessions = Array.from({ length: count }, (_, i) =>
       engine.joinPlayer(String(i), { name: 'Joueur ' + i, avatarId: 'char-' + (i + 1) }),
     );
@@ -50,7 +53,7 @@ describe('Audit P0 — moteur et plugins réels', () => {
       {
         rounds: rounds.map((roundTypeId) => ({
           roundTypeId,
-          questionCount: roundTypeId === 'final-countdown' ? 15 : 1,
+          questionCount: roundTypeId === 'final-countdown' ? 15 : questionCount,
           timeLimitSec: 12,
         })),
         soloTestMode: false,
@@ -93,6 +96,71 @@ describe('Audit P0 — moteur et plugins réels', () => {
     vi.advanceTimersByTime(18000);
     expect(snapshot().remainingMsWhenPaused).toBe(remaining);
     expect(engine.getPhase()).toBe('SCOREBOARD');
+  });
+  it('suspend la lecture puis les réponses pour chaque téléphone absent, sans oublier un vote', () => {
+    const sessions = start(2, 'point-builder');
+    engine.handleDisconnect('1');
+    expect(snapshot().hostControls.waitingForReconnect).toBe(true);
+    vi.advanceTimersByTime(60000);
+    expect(engine.getPhase()).toBe('QUESTION_READING');
+    engine.reconnectPlayer('b', sessions[1]!.sessionToken);
+    expect(snapshot().hostControls.paused).toBe(false);
+    const c = answering();
+    play('0', c);
+    engine.handleDisconnect('b');
+    engine.handleDisconnect('0');
+    vi.advanceTimersByTime(30000);
+    engine.reconnectPlayer('bb', sessions[1]!.sessionToken);
+    expect(() => play('bb', c)).toThrow(/pause/);
+    engine.reconnectPlayer('a', sessions[0]!.sessionToken);
+    expect(snapshot().players[0]?.hasAnswered).toBe(true);
+    play('bb', c);
+    reveal();
+    expect(scores()).toEqual([250, 250]);
+  });
+  it('une reconnexion respecte la pause manuelle et ne relance pas le chrono', () => {
+    const sessions = start(2, 'point-builder');
+    answering();
+    engine.handleHostControl('pause', true);
+    engine.handleDisconnect('1');
+    engine.reconnectPlayer('b', sessions[1]!.sessionToken);
+    expect(snapshot().hostControls.paused).toBe(true);
+    expect(snapshot().hostControls.waitingForReconnect).toBe(false);
+  });
+  it('Sprint sans échéance globale après reconnexion, une tour non figée tombe', () => {
+    const sessions = start(2, 'final-countdown');
+    const c = answering();
+    play('0', c);
+    expect(snapshot().phaseEndsAt).toBeNull();
+    engine.handleDisconnect('1');
+    const frozen = heights();
+    vi.advanceTimersByTime(30000);
+    expect(heights()).toEqual(frozen);
+    engine.reconnectPlayer('b', sessions[1]!.sessionToken);
+    expect(snapshot().phaseEndsAt).toBeNull();
+    vi.advanceTimersByTime(12500);
+    expect(engine.getPhase()).toBe('ANSWERING');
+    const sprint = snapshot().roundState;
+    if (sprint?.kind !== 'final-countdown') throw Error('Tours absentes');
+    vi.advanceTimersByTime(Math.ceil(frozen[1]! / sprint.drainRate) - 12500 + 10);
+    expect(engine.getPhase()).toBe('REVEAL');
+  });
+  it('Accumul Points conserve les totaux des deux révélations jusqu’au bilan', () => {
+    startMatch(2, 2, ['point-builder']);
+    const first = answering();
+    play('0', first);
+    play('1', (first + 1) % 4);
+    reveal();
+    expect(scores()).toEqual([250, 0]);
+    skip();
+    expect(scores()).toEqual([250, 0]);
+    const next = answering();
+    play('0', next);
+    play('1', next);
+    reveal();
+    expect(scores()).toEqual([500, 250]);
+    skip();
+    expect(scores()).toEqual([500, 250]);
   });
   function turnId() {
     const state = snapshot().roundState;
@@ -518,7 +586,7 @@ describe('Audit P0 — moteur et plugins réels', () => {
       const [left, right] = heights();
       expect(left).toEqual(right);
       const untilGround = Math.ceil(left! / state.drainRate) + 10;
-      vi.advanceTimersByTime(Math.min(12000, untilGround));
+      vi.advanceTimersByTime(untilGround);
       expect(engine.getPhase()).toBe('REVEAL');
       if (heights().every((h) => h === 0)) break;
       skip();

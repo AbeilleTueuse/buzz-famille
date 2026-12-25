@@ -46,11 +46,6 @@ function getPillarBgColor(
   return '#FFD166';
 }
 
-function formatAltitudeSec(ms: number): string {
-  const sec = Math.max(0, ms) / 1000;
-  return `${sec.toFixed(1).replace('.', ',')}s`;
-}
-
 function getSprintState(snapshot: GameStateSnapshot): FinalCountdownRoundState | null {
   return snapshot.roundState?.kind === 'final-countdown' ? snapshot.roundState : null;
 }
@@ -70,7 +65,6 @@ export function TvFinalCountdownStage({
   const shaftWrapRef = useRef<HTMLDivElement | null>(null);
   const pillarElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const headElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
-  const timeElsRef = useRef<Map<string, HTMLSpanElement>>(new Map());
   const trackHeightRef = useRef<number>(360);
   const prevAnsweredIdsRef = useRef<Set<string>>(new Set());
   const seenEliminatedRef = useRef<Set<string>>(new Set());
@@ -139,11 +133,6 @@ export function TvFinalCountdownStage({
       const head = headElsRef.current.get(playerId);
       if (head) {
         head.style.transform = `translate3d(0, ${yPx}px, 0)`;
-      }
-
-      const label = timeElsRef.current.get(playerId);
-      if (label) {
-        label.textContent = tower.status === 'eliminated' ? 'OUT' : formatAltitudeSec(altitudeMs);
       }
     },
     [],
@@ -253,7 +242,11 @@ export function TvFinalCountdownStage({
 
   // Boucle RAF unique pendant la descente en direct (0 re-render React, immunisé contre le clock skew)
   const isDrainingLive = Boolean(
-    sprint && sprint.isDraining && sprint.drainStartedAtMs && !snapshot.hostControls.paused && !isReveal,
+    sprint &&
+    sprint.isDraining &&
+    sprint.drainStartedAtMs &&
+    !snapshot.hostControls.paused &&
+    !isReveal,
   );
   useEffect(() => {
     if (!isDrainingLive) {
@@ -269,7 +262,12 @@ export function TvFinalCountdownStage({
     const tick = (): void => {
       const live = drainLiveRef.current;
       const activeSprint = live.sprint;
-      if (activeSprint && activeSprint.isDraining && activeSprint.drainStartedAtMs && !live.paused) {
+      if (
+        activeSprint &&
+        activeSprint.isDraining &&
+        activeSprint.drainStartedAtMs &&
+        !live.paused
+      ) {
         const estimatedServerNow =
           live.serverTimestamp + Math.max(0, performance.now() - live.anchorPerfMs);
         for (const tower of activeSprint.towers) {
@@ -405,15 +403,7 @@ export function TvFinalCountdownStage({
                   style={{ borderColor: p.podiumColor }}
                 >
                   <FitText text={p.name} className="h-[3vh] justify-center" />
-                  <span
-                    className="text-xl tabular-nums text-buzz-yellow"
-                    ref={(el) => {
-                      if (el) timeElsRef.current.set(p.playerId, el);
-                      else timeElsRef.current.delete(p.playerId);
-                    }}
-                  >
-                    {tower.status === 'eliminated' ? 'OUT' : formatAltitudeSec(tower.altitudeMs)}
-                  </span>
+                  {tower.status === 'eliminated' && <span>Éliminé</span>}
                   <div>
                     {isReveal && result
                       ? voteLabel(result, true)
@@ -429,7 +419,7 @@ export function TvFinalCountdownStage({
           <section className="buzz-panel-surface buzz-tower-shaft relative w-full flex min-h-0 flex-col overflow-hidden rounded-3xl border-4 border-buzz-navy px-4 pt-3 shadow-cartoon">
             {/* Repères d'altitude horizontaux statiques */}
             <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-between px-5 text-[10px] font-black uppercase tracking-widest text-buzz-yellow/80">
-              <span>▲ Sommet 30s · Finale en Or</span>
+              <span>▲ Sommet · Finale en Or</span>
               <span>Sprint Final — Buzz! 2.5D</span>
             </div>
             <div
@@ -590,24 +580,7 @@ export function TvFinalCountdownStage({
                             {player.name}
                           </span>
                         </div>
-                        <span
-                          ref={(el) => {
-                            if (el) {
-                              timeElsRef.current.set(player.playerId, el);
-                            } else {
-                              timeElsRef.current.delete(player.playerId);
-                            }
-                          }}
-                          className={`mt-0.5 rounded-md bg-buzz-navy px-2 py-0.5 font-mono text-xs font-black leading-none tabular-nums ${
-                            isEliminated ? 'text-red-400' : 'text-buzz-yellow'
-                          }`}
-                        >
-                          {tower
-                            ? isEliminated
-                              ? 'OUT'
-                              : formatAltitudeSec(tower.altitudeMs)
-                            : '—'}
-                        </span>
+                        {isEliminated && <span>Éliminé</span>}
                       </div>
                     </div>
                   </div>

@@ -192,8 +192,19 @@ export function createCameraDirector(camera: THREE.PerspectiveCamera): CameraDir
       }
     }
 
+    if (state.closingProgress) {
+      const amount = state.closingProgress;
+      const distance = seatPositions.length > 4 ? 9.5 : 7.8;
+      desiredPos.x += (Math.sin(0.54) * distance - desiredPos.x) * amount;
+      desiredPos.y += (2.1 - desiredPos.y) * amount;
+      desiredPos.z += (Math.cos(0.54) * distance - desiredPos.z) * amount;
+      desiredLook.x *= 1 - amount;
+      desiredLook.y += (1.24 - desiredLook.y) * amount;
+      desiredLook.z += (-0.62 - desiredLook.z) * amount;
+      desiredFov += (44 - desiredFov) * amount;
+    }
     if (state.introProgress !== undefined && !state.reducedMotion) {
-      const fly = ease(state.introProgress, 0.17, 0.94);
+      const fly = ease(state.introProgress, 0.17, 0.78);
       desiredPos.set(
         rickPos.x + 1.3 + (1.5 - rickPos.x) * fly,
         1.92 + 2.35 * fly,
@@ -205,10 +216,21 @@ export function createCameraDirector(camera: THREE.PerspectiveCamera): CameraDir
         -0.6 * fly + rickPos.z * (1 - fly),
       );
       desiredFov = 41 + 5 * fly;
+      const settle = ease(state.introProgress, 0.68, 0.97);
+      const wide = seatPositions.length > 4;
+      desiredPos.x *= 1 - settle;
+      desiredPos.y += (2.68 - desiredPos.y) * settle;
+      desiredPos.z += ((wide ? 14.45 : 10.65) - desiredPos.z) * settle;
+      desiredLook.x += ((wide ? -0.27 : 0) - desiredLook.x) * settle;
+      desiredLook.y += (1.32 - desiredLook.y) * settle;
+      desiredLook.z += (-0.7 - desiredLook.z) * settle;
     }
     const cut =
       lastPreset === null ||
-      (preset !== lastPreset && (preset === 'sprint' || preset === 'question_wide'));
+      (preset !== lastPreset &&
+        (preset === 'sprint' || preset === 'question_wide') &&
+        lastPreset !== 'player_closeup' &&
+        lastPreset !== 'wide_establish');
     lastPreset = preset;
     const alpha =
       state.paused && !cut

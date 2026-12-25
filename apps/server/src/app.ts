@@ -214,6 +214,9 @@ export async function createServerApp(
   }
 
   const io: TypedIOServer = new SocketIOServer(app.server, {
+    // Détecter un téléphone silencieux avant la fin d’une question standard.
+    pingInterval: 3000,
+    pingTimeout: 7000,
     cors: {
       origin: true,
       credentials: true,

@@ -48,11 +48,12 @@ export function Broadcast({ snapshot, live3D, speaking, muted }: Props) {
       return {
         row,
         player,
-        number: row.querySelector('strong')!,
+        gain: row.querySelector('[data-gain]'),
         rank: row.querySelector('b')!,
         delta: previous.indexOf(player) - i,
       };
     });
+    const titles = node.querySelectorAll<HTMLElement>('.show-title,.show-tag,.show-rules');
     const wipe = node.querySelector<HTMLElement>('.show-wipe')!;
     const heroBanner = node.querySelector<HTMLElement>('.show-hero');
     const bar = node.querySelector<HTMLElement>('.show-progress')!;
@@ -85,14 +86,28 @@ export function Broadcast({ snapshot, live3D, speaking, muted }: Props) {
       bar.style.transform = 'scaleX(' + t + ')';
       wipe.style.transform =
         'translate3d(' + (-130 + 270 * ease(p, 0, 0.115)) + '%,0,0) skewX(-17deg)';
+      if (intro && !reduced) {
+        const exit = ease(t, 0.81, 0.97);
+        if (t > 0.8)
+          for (const panel of titles) {
+            panel.style.animationName = 'none';
+            panel.style.opacity = String(1 - exit);
+          }
+        if (t > 0.8)
+          wipe.style.transform =
+            'translate3d(' + (-130 + 270 * ease(t, 0.81, 1)) + '%,0,0) skewX(-17deg)';
+      }
       if (heroBanner) heroBanner.style.opacity = String(ease(p, 0.6, 0.7));
       node.classList.toggle('revealed', p >= 0.6);
       const shift = ease(p, 0.38, 0.55);
-      for (const { row, player, number, rank, delta } of cards) {
+      for (const { row, player, gain, rank, delta } of cards) {
         const lift = delta > 0 ? Math.sin(shift * Math.PI) * -65 : 0;
         row.style.transform = 'translate3d(' + (1 - shift) * delta * 100 + '%,' + lift + '%,0)';
-        const score = String(countedScore(player, p));
-        if (number.textContent !== score) number.textContent = score;
+        if (gain) {
+          const earned = countedScore(player, p) - player.previousScore;
+          const value = earned > 0 ? '+' + earned : earned < 0 ? String(earned) : '—';
+          if (gain.textContent !== value) gain.textContent = value;
+        }
         const place = '#' + (shift < 0.5 ? player.previousRank : player.rank);
         if (rank.textContent !== place) rank.textContent = place;
       }
@@ -229,8 +244,8 @@ export function Broadcast({ snapshot, live3D, speaking, muted }: Props) {
                       text={p.name}
                       className="h-[4vh] justify-center text-[3vh] font-black"
                     />
-                    <strong />
-                    <small>
+                    <strong>{p.score}</strong>
+                    <small data-gain={bonus == null ? '' : undefined}>
                       {bonus != null
                         ? 'Prime +' + bonus
                         : change > 0

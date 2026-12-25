@@ -115,6 +115,7 @@ export interface Stage3DSceneState {
   podium?: boolean;
   show?: ReturnType<typeof import('./sequence').director>;
   introProgress?: number;
+  closingProgress?: number;
   paused?: boolean;
   aliveCount?: number;
   phaseAgeSec?: number;

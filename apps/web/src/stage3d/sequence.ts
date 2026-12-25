@@ -1,4 +1,21 @@
 import type { GameStateSnapshot, PlayerInGame } from '@buzz/shared';
+// Dernière révélation sans action intermédiaire : amorcer le mouvement avant le bilan.
+export function closingTime(snapshot: GameStateSnapshot, now: number) {
+  const q = snapshot.currentQuestion;
+  if (
+    snapshot.phase !== 'REVEAL' ||
+    !q ||
+    q.questionNumber !== q.totalQuestionsInRound ||
+    snapshot.currentRound?.hasActionPhase ||
+    snapshot.currentRound?.id === 'final-countdown'
+  )
+    return null;
+  return snapshot.hostControls.paused
+    ? snapshot.remainingMsWhenPaused
+    : snapshot.phaseEndsAt === null
+      ? null
+      : snapshot.phaseEndsAt - now;
+}
 export function progressAt(snapshot: GameStateSnapshot, now: number) {
   const duration =
     snapshot.stageSequence?.durationMs ??

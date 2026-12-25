@@ -1,4 +1,4 @@
-import { countedScore, director, ease, progressAt, revealAt } from './sequence';
+import { closingTime, director, ease, progressAt, revealAt } from './sequence';
 import { rouletteTarget } from '@buzz/shared';
 import { compareStandings, SnapshotClock, remainingAltitude, transferFacts } from './roundFacts';
 import { DEFAULT_CHARACTERS, type GameStateSnapshot } from '@buzz/shared';
@@ -206,6 +206,7 @@ export class LiveStage3DTracker {
             snapshot.stageSequence?.variant === 'turnaround',
           )
         : undefined;
+    const closingMs = snapshot && !reducedMotion ? closingTime(snapshot, serverNow) : null;
     const introProgress =
       snapshot && phase === 'ROUND_INTRO' ? progressAt(snapshot, serverNow) : undefined;
     if (show && snapshot?.hostAudioCue && !reducedMotion) {
@@ -465,7 +466,7 @@ export class LiveStage3DTracker {
         name: real.name,
         avatarId: real.avatarId,
         podiumColor: real.podiumColor,
-        score: show ? countedScore(real, Math.floor(show.t * 60) / 60) : real.score,
+        score: real.score,
         rank: show && show.t < 0.465 ? real.previousRank : real.rank,
         ...(standings ? { podiumSlot: standings.indexOf(real) + 1 } : {}),
         hasAnswered: phase === 'ANSWERING' && real.hasAnswered,
@@ -720,6 +721,7 @@ export class LiveStage3DTracker {
     return {
       show,
       introProgress,
+      closingProgress: closingMs === null ? undefined : ease(1800 - closingMs, 0, 1800),
       cameraPreset,
       cameraFocusSeatIndex,
       cameraTimeSec: reducedMotion ? 0 : elapsedSec,

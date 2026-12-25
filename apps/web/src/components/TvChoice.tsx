@@ -60,15 +60,17 @@ export function QuizPanels({
           text={formatFrenchTypography(q.textScreen)}
           className="h-full flex-1 text-[4vh] font-bold leading-tight"
         />
-        <BuzzCountdownTimer
-          studio
-          phaseStartedAt={snapshot.phaseStartedAt}
-          phaseEndsAt={answering ? snapshot.phaseEndsAt : null}
-          serverTimestamp={snapshot.serverTimestamp}
-          paused={reading || snapshot.hostControls.paused}
-          remainingMsWhenPaused={reading ? 15000 : snapshot.remainingMsWhenPaused}
-          playTicks={answering}
-        />
+        {snapshot.currentRound?.id !== 'final-countdown' && (
+          <BuzzCountdownTimer
+            studio
+            phaseStartedAt={snapshot.phaseStartedAt}
+            phaseEndsAt={answering ? snapshot.phaseEndsAt : null}
+            serverTimestamp={snapshot.serverTimestamp}
+            paused={reading || snapshot.hostControls.paused}
+            remainingMsWhenPaused={reading ? 15000 : snapshot.remainingMsWhenPaused}
+            playTicks={answering}
+          />
+        )}
       </section>
       <section className="quiz-answers">
         {q.choices.map((choice, i) => {
