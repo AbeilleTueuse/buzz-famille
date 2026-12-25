@@ -1,9 +1,5 @@
 import path from 'node:path';
-import {
-  FINAL_COUNTDOWN_CONFIG,
-  PIE_FIGHT_CONFIG,
-  POINT_STEALER_CONFIG,
-} from '@buzz/shared';
+import { FINAL_COUNTDOWN_CONFIG, PIE_FIGHT_CONFIG, POINT_STEALER_CONFIG } from '@buzz/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MONOREPO_ROOT } from '../config.js';
 import { createDatabase, runMigrations, type DatabaseConnection } from '../db/index.js';
@@ -144,11 +140,7 @@ describe('Authentic Buzz! ACTION_PHASE rounds (pie-fight 2 lives & 300pt point-s
       if (!eliminatedSockets.has('sock-b')) {
         expect(() => engine.submitPlayerAction('sock-b', targetId)).toThrowError(GameEngineError);
       }
-      // Auto-ciblage rejeté
-      expect(() => engine.submitPlayerAction('sock-a', alice.playerId)).toThrowError(
-        GameEngineError,
-      );
-
+      expect(actSnap.actionPhase?.rouletteTargets).toContain(alice.playerId);
       // Les éliminés ne sont plus éligibles
       for (const elimSock of eliminatedSockets) {
         const elimPlayer = playerSockets.find((p) => p.sock === elimSock);
@@ -157,7 +149,8 @@ describe('Authentic Buzz! ACTION_PHASE rounds (pie-fight 2 lives & 300pt point-s
         }
       }
 
-      engine.submitPlayerAction('sock-a', targetId);
+      vi.advanceTimersByTime(actSnap.actionPhase!.rouletteTargets!.indexOf(targetId) * 450);
+      engine.submitPlayerAction('sock-a');
       const resSnap = engine.getSnapshot(CLIENTS);
       expect(resSnap.actionPhase?.resolvedTargetId).toBe(targetId);
       expect(resSnap.actionPhase?.actualPointsDelta).toBe(0);
@@ -220,7 +213,10 @@ describe('Authentic Buzz! ACTION_PHASE rounds (pie-fight 2 lives & 300pt point-s
     engine.handleHostControl('skip', true); // Q1 READING
     for (let q = 0; q < 2; q += 1) {
       engine.handleHostControl('skip', true); // ANSWERING
-      const corr = getCorrectIndex(connection, engine.getSnapshot(CLIENTS).currentQuestion?.id ?? '');
+      const corr = getCorrectIndex(
+        connection,
+        engine.getSnapshot(CLIENTS).currentQuestion?.id ?? '',
+      );
       engine.submitAnswer('sock-a', corr);
       engine.submitAnswer('sock-b', corr);
       engine.submitAnswer('sock-c', (corr + 1) % 4);
@@ -241,8 +237,12 @@ describe('Authentic Buzz! ACTION_PHASE rounds (pie-fight 2 lives & 300pt point-s
     engine.submitAnswer('sock-a', r2q1);
     engine.submitAnswer('sock-c', (r2q1 + 1) % 4);
     vi.advanceTimersByTime(600);
-    expect(engine.getSnapshot(CLIENTS).players.find((p) => p.playerId === alice.playerId)?.score).toBe(500);
-    expect(engine.getSnapshot(CLIENTS).players.find((p) => p.playerId === bob.playerId)?.score).toBe(500);
+    expect(
+      engine.getSnapshot(CLIENTS).players.find((p) => p.playerId === alice.playerId)?.score,
+    ).toBe(500);
+    expect(
+      engine.getSnapshot(CLIENTS).players.find((p) => p.playerId === bob.playerId)?.score,
+    ).toBe(500);
 
     engine.handleHostControl('skip', true); // ACTION_PHASE
     let snap = engine.getSnapshot(CLIENTS);
@@ -250,6 +250,7 @@ describe('Authentic Buzz! ACTION_PHASE rounds (pie-fight 2 lives & 300pt point-s
     expect(snap.actionPhase?.kind).toBe('point-steal');
 
     // Bob vole 300 pts à Alice (500 -> 200, Bob 500 -> 800)
+    expect(() => engine.submitPlayerAction('sock-b', bob.playerId)).toThrowError(GameEngineError);
     engine.submitPlayerAction('sock-b', alice.playerId);
     snap = engine.getSnapshot(CLIENTS);
     expect(snap.actionPhase?.actualPointsDelta).toBe(POINT_STEALER_CONFIG.STEAL_AMOUNT);
@@ -328,7 +329,8 @@ describe('Authentic Buzz! ACTION_PHASE rounds (pie-fight 2 lives & 300pt point-s
       deviceId: 'dev-human',
       rememberedPlayerId: humanCtrl.playerId ?? undefined,
     });
-    engine.submitPlayerAction('sock-h2', botPlayerId);
+    vi.advanceTimersByTime(450);
+    engine.submitPlayerAction('sock-h2');
 
     const resolvedSnap = engine.getSnapshot(CLIENTS);
     expect(resolvedSnap.actionPhase?.resolvedTargetId).toBe(botPlayerId);
@@ -389,6 +391,7 @@ describe('Authentic Buzz! ACTION_PHASE rounds (pie-fight 2 lives & 300pt point-s
       if (snap.phase === 'ACTION_PHASE' && snap.actionPhase && !snap.actionPhase.resolvedTargetId) {
         const target = snap.actionPhase.eligibleTargetIds[0];
         if (target) {
+          if (snap.actionPhase.rouletteTargets) vi.advanceTimersByTime(450);
           engine.submitPlayerAction(
             snap.actionPhase.actorPlayerId === alice.playerId ? 'sock-a' : 'sock-b',
             target,
@@ -414,6 +417,44 @@ describe('Authentic Buzz! ACTION_PHASE rounds (pie-fight 2 lives & 300pt point-s
     expect(finalSnap.players.find((p) => p.playerId === bob.playerId)?.rank).toBe(2);
     expect(FINAL_COUNTDOWN_CONFIG.ZERO_SCORE_FLOOR_MS).toBe(3000);
 
+    engine.dispose();
+  });
+
+  it('ends solo test pie-fight cleanly once the sole player eliminates themselves', () => {
+    const engine = createEngine(connection);
+    engine.enterLobby({ isTv: true });
+    engine.updateConfig(
+      {
+        rounds: [
+          { roundTypeId: 'pie-fight', questionCount: 20, timeLimitSec: 15 },
+          { roundTypeId: 'point-builder', questionCount: 1, timeLimitSec: 15 },
+        ],
+        soloTestMode: true,
+        selectedCategories: [],
+      },
+      true,
+    );
+    const solo = engine.joinPlayer('sock-solo', { name: 'Solo' });
+    engine.startGame(true);
+
+    // 2 vies -> 2 auto-entartages -> manche terminée sans boucle infinie
+    for (let hit = 0; hit < 2; hit += 1) {
+      while (engine.getSnapshot(CLIENTS).phase !== 'ANSWERING') {
+        engine.handleHostControl('skip', true);
+      }
+      const qId = engine.getSnapshot(CLIENTS).currentQuestion?.id ?? '';
+      const correct = getCorrectIndex(connection, qId);
+      engine.submitAnswer('sock-solo', correct);
+      vi.advanceTimersByTime(600);
+      engine.handleHostControl('skip', true); // ACTION_PHASE
+      const actionSnap = engine.getSnapshot(CLIENTS);
+      expect(actionSnap.phase).toBe('ACTION_PHASE');
+      expect(actionSnap.actionPhase?.eligibleTargetIds).toEqual([solo.playerId]);
+      engine.submitPlayerAction('sock-solo', solo.playerId);
+      engine.handleHostControl('skip', true); // fin ACTION_PHASE -> question suivante ou SCOREBOARD
+    }
+
+    expect(engine.getSnapshot(CLIENTS).phase).toBe('SCOREBOARD');
     engine.dispose();
   });
 });

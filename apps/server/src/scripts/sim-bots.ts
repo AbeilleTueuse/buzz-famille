@@ -1,11 +1,14 @@
 import {
   DEFAULT_CHARACTERS,
   MAX_PLAYERS,
+  WAGER_AMOUNTS,
+  RoundTypeIdSchema,
   SOCKET_EVENTS,
   type ClientToServerEvents,
   type GameStateSnapshot,
   type PlayerProfile,
   type PlayerSessionPayload,
+  type RoundTypeId,
   type ServerToClientEvents,
 } from '@buzz/shared';
 import { io, type Socket } from 'socket.io-client';
@@ -23,7 +26,10 @@ interface BotInstance {
 }
 
 const SERVER_URL = process.env['SERVER_URL'] || 'http://127.0.0.1:3001';
-const BOT_COUNT = Math.max(1, Math.min(8, Number.parseInt(process.env['BOT_COUNT'] ?? '4', 10) || 4));
+const BOT_COUNT = Math.max(
+  1,
+  Math.min(8, Number.parseInt(process.env['BOT_COUNT'] ?? '4', 10) || 4),
+);
 const QUESTION_COUNT = Math.max(
   1,
   Math.min(10, Number.parseInt(process.env['QUESTIONS'] ?? '4', 10) || 4),
@@ -33,6 +39,23 @@ const TIME_LIMIT_SEC = Math.max(
   Math.min(20, Number.parseInt(process.env['TIME_LIMIT'] ?? '6', 10) || 6),
 );
 const TIMEOUT_MS = Number.parseInt(process.env['SIM_TIMEOUT_MS'] ?? '90000', 10) || 90_000;
+const RAW_ROUNDS = (process.env['ROUNDS'] ?? '').trim();
+const SIM_ROUNDS: RoundTypeId[] = (() => {
+  if (!RAW_ROUNDS) {
+    return ['classic'];
+  }
+  const parsed: RoundTypeId[] = [];
+  for (const part of RAW_ROUNDS.split(',')) {
+    const trimmed = part.trim();
+    const res = RoundTypeIdSchema.safeParse(trimmed);
+    if (res.success) {
+      parsed.push(res.data);
+    } else if (trimmed.length > 0) {
+      console.warn(`[sim:bots] Manche ignorée (inconnue) : ${trimmed}`);
+    }
+  }
+  return parsed.length > 0 ? parsed : ['classic'];
+})();
 
 const BOT_NAMES = [
   'BotMamie',
@@ -200,6 +223,19 @@ async function run(): Promise<void> {
     const seatRequestedAt = new Map<string, number>();
 
     const handleGameplay = (snapshot: GameStateSnapshot): void => {
+      if (snapshot.hostControls.paused) return;
+      // Les délais simulés peuvent dépasser la question, le tour ou la survie du bot.
+      const currentPhase = () => {
+        const live = latestSnapshot;
+        return live &&
+          live.gameId === snapshot.gameId &&
+          live.phase === snapshot.phase &&
+          live.roundIndex === snapshot.roundIndex &&
+          live.questionIndex === snapshot.questionIndex &&
+          live.phaseStartedAt === snapshot.phaseStartedAt
+          ? live
+          : null;
+      };
       if (snapshot.phase !== lastPhase) {
         lastPhase = snapshot.phase;
         const qInfo = snapshot.currentQuestion
@@ -209,7 +245,11 @@ async function run(): Promise<void> {
         console.log(`[sim:bots] Phase -> ${snapshot.phase}${roundInfo}${qInfo}`);
       }
 
-      if (snapshot.phase === 'THEME_SELECT' && snapshot.themeSelection && !snapshot.themeSelection.selectedCategory) {
+      if (
+        snapshot.phase === 'THEME_SELECT' &&
+        snapshot.themeSelection &&
+        !snapshot.themeSelection.selectedCategory
+      ) {
         if (pickedThemeRounds.has(snapshot.roundIndex)) {
           return;
         }
@@ -222,8 +262,13 @@ async function run(): Promise<void> {
           const categoryIndex = Math.floor(Math.random() * cats.length);
           setTimeout(() => {
             if (chooser.socket.connected) {
-              console.log(`[sim:bots] ${chooser.name} choisit le thème : ${cats[categoryIndex] ?? '?'}`);
-              chooser.socket.emit(SOCKET_EVENTS.PLAYER_SELECT_THEME, { categoryIndex });
+              console.log(
+                `[sim:bots] ${chooser.name} choisit le thème : ${cats[categoryIndex] ?? '?'}`,
+              );
+              chooser.socket.emit(SOCKET_EVENTS.PLAYER_SELECT_THEME, {
+                categoryIndex,
+                sessionToken: chooser.session?.sessionToken,
+              });
             }
           }, 350);
         }
@@ -232,35 +277,67 @@ async function run(): Promise<void> {
 
       if (snapshot.phase === 'ANSWERING' && snapshot.currentQuestion) {
         const questionId = snapshot.currentQuestion.id;
+        const turn = snapshot.roundState?.kind === 'pass-the-bomb' ? snapshot.roundState : null;
+        const answerInstanceKey = `${turn?.turnId ?? ''}-${snapshot.gameId ?? 'g'}-${snapshot.roundIndex}-${snapshot.questionIndex}-${questionId}-${snapshot.phaseStartedAt}`;
         const seatedIds = new Set(snapshot.players.map((p) => p.playerId));
         for (const bot of bots) {
           const pid = resolveBotPlayerId(bot, snapshot);
-          if (!pid || !seatedIds.has(pid)) {
+          if (!pid || (turn && pid !== turn.holderId) || !seatedIds.has(pid)) {
             continue;
           }
           if (isBotEliminatedInRound(pid, snapshot)) {
             continue;
           }
-          if (bot.answeredQuestionIds.has(questionId)) {
+          if (bot.answeredQuestionIds.has(answerInstanceKey)) {
             continue;
           }
-          bot.answeredQuestionIds.add(questionId);
+          bot.answeredQuestionIds.add(answerInstanceKey);
           const delayMs = isCompanionMode
             ? 2400 + Math.floor(Math.random() * 3400)
             : 350 + Math.floor(Math.random() * 1150);
+          if (snapshot.currentRound?.supportsWager) {
+            bot.socket.emit(SOCKET_EVENTS.PLAYER_WAGER, {
+              amount: WAGER_AMOUNTS[Math.floor(Math.random() * WAGER_AMOUNTS.length)] ?? 100,
+              questionId,
+              sessionToken: bot.session?.sessionToken,
+            });
+          }
           const choiceIndex = Math.floor(Math.random() * 4);
           setTimeout(() => {
-            if (bot.socket.connected) {
-              bot.socket.emit(SOCKET_EVENTS.PLAYER_ANSWER, { choiceIndex });
+            const live = currentPhase();
+            if (live?.hostControls.paused) {
+              bot.answeredQuestionIds.delete(answerInstanceKey);
+              return;
+            }
+            if (
+              live?.phase === 'ANSWERING' &&
+              live.currentQuestion?.id === questionId &&
+              (!turn ||
+                (live.roundState?.kind === 'pass-the-bomb' &&
+                  live.roundState.turnId === turn.turnId &&
+                  live.roundState.holderId === pid)) &&
+              bot.socket.connected &&
+              !isBotEliminatedInRound(pid, live) &&
+              live.players.some((p) => p.playerId === pid && !p.hasAnswered)
+            ) {
+              bot.socket.emit(SOCKET_EVENTS.PLAYER_ANSWER, {
+                turnId: turn?.turnId,
+                choiceIndex,
+                sessionToken: bot.session?.sessionToken,
+              });
             }
           }, delayMs);
         }
         return;
       }
 
-      if (snapshot.phase === 'ACTION_PHASE' && snapshot.actionPhase && !snapshot.actionPhase.resolvedTargetId) {
+      if (
+        snapshot.phase === 'ACTION_PHASE' &&
+        snapshot.actionPhase &&
+        !snapshot.actionPhase.resolvedTargetId
+      ) {
         const action = snapshot.actionPhase;
-        const actionKey = `${snapshot.roundIndex}-${snapshot.questionIndex}-${action.kind}-${action.actorPlayerId}`;
+        const actionKey = `${snapshot.gameId ?? 'g'}-${snapshot.roundIndex}-${snapshot.questionIndex}-${action.kind}-${action.actorPlayerId}-${snapshot.phaseStartedAt}`;
         if (actedActionKeys.has(actionKey)) {
           return;
         }
@@ -272,11 +349,31 @@ async function run(): Promise<void> {
             action.eligibleTargetIds[Math.floor(Math.random() * action.eligibleTargetIds.length)] ??
             action.eligibleTargetIds[0];
           if (targetPlayerId) {
-            const actionDelayMs = isCompanionMode ? 1800 : 700;
+            const actionDelayMs = action.rouletteStepMs
+              ? Math.floor(
+                  (Math.random() * action.eligibleTargetIds.length + 1) * action.rouletteStepMs,
+                )
+              : isCompanionMode
+                ? 1800
+                : 700;
             setTimeout(() => {
-              if (actorBot.socket.connected) {
-                console.log(`[sim:bots] ${actorBot.name} déclenche ${action.kind} -> ${targetPlayerId}`);
-                actorBot.socket.emit(SOCKET_EVENTS.PLAYER_ACTION, { targetPlayerId });
+              const live = currentPhase();
+              if (live?.hostControls.paused) {
+                actedActionKeys.delete(actionKey);
+                return;
+              }
+              if (
+                actorBot.socket.connected &&
+                live?.actionPhase?.actorPlayerId === action.actorPlayerId &&
+                !live.actionPhase.resolvedTargetId
+              ) {
+                console.log(
+                  `[sim:bots] ${actorBot.name} déclenche ${action.kind} -> ${action.rouletteTargets ? 'roulette' : targetPlayerId}`,
+                );
+                actorBot.socket.emit(SOCKET_EVENTS.PLAYER_ACTION, {
+                  ...(action.rouletteTargets ? {} : { targetPlayerId }),
+                  sessionToken: actorBot.session?.sessionToken,
+                });
               }
             }, actionDelayMs);
           }
@@ -357,8 +454,21 @@ async function run(): Promise<void> {
 
     // === MODE AUTONOME (aucun hôte humain connecté) ===
     console.log(
-      `[sim:bots] Mode autonome (${QUESTION_COUNT} questions, ${TIME_LIMIT_SEC}s/question, hôte=${primaryBot.name})...`,
+      `[sim:bots] Mode autonome (manches=${SIM_ROUNDS.join(',')}, ${QUESTION_COUNT} questions, ${TIME_LIMIT_SEC}s/question, hôte=${primaryBot.name})...`,
     );
+
+    if (latestSnapshot.phase !== 'HOME_MENU' && latestSnapshot.phase !== 'LOBBY') {
+      console.log(
+        `[sim:bots] Partie précédente détectée (${latestSnapshot.phase}) — réinitialisation vers le salon...`,
+      );
+      const resetPromise = waitForSnapshot(
+        primaryBot.socket,
+        (snap) => snap.phase === 'LOBBY' || snap.phase === 'HOME_MENU',
+        'retour au salon après réinitialisation',
+      );
+      primaryBot.socket.emit(SOCKET_EVENTS.GAME_RESET);
+      latestSnapshot = await resetPromise;
+    }
 
     if (latestSnapshot.phase === 'HOME_MENU') {
       if (latestSnapshot.menuState.qrModalOpen) {
@@ -375,7 +485,10 @@ async function run(): Promise<void> {
       await sleep(180);
     }
 
-    if (latestSnapshot.phase === 'LOBBY' && latestSnapshot.menuState.lobbyStep === 'SELECT_PRESET') {
+    if (
+      latestSnapshot.phase === 'LOBBY' &&
+      latestSnapshot.menuState.lobbyStep === 'SELECT_PRESET'
+    ) {
       const seatingPromise = waitForSnapshot(
         primaryBot.socket,
         (snap) => snap.phase === 'LOBBY' && snap.menuState.lobbyStep === 'SEATING',
@@ -404,7 +517,9 @@ async function run(): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       let resolved = false;
       const timeout = setTimeout(() => {
-        reject(new Error(`Simulation interrompue : PODIUM_FINAL non atteint après ${TIMEOUT_MS}ms.`));
+        reject(
+          new Error(`Simulation interrompue : PODIUM_FINAL non atteint après ${TIMEOUT_MS}ms.`),
+        );
       }, TIMEOUT_MS);
 
       const onState = (snapshot: GameStateSnapshot): void => {
@@ -435,13 +550,11 @@ async function run(): Promise<void> {
       setTimeout(() => {
         primaryBot.socket.emit(SOCKET_EVENTS.LOBBY_UPDATE_CONFIG, {
           config: {
-            rounds: [
-              {
-                roundTypeId: 'classic',
-                questionCount: QUESTION_COUNT,
-                timeLimitSec: TIME_LIMIT_SEC,
-              },
-            ],
+            rounds: SIM_ROUNDS.map((roundTypeId) => ({
+              roundTypeId,
+              questionCount: QUESTION_COUNT,
+              timeLimitSec: TIME_LIMIT_SEC,
+            })),
             soloTestMode: false,
             selectedCategories: [],
           },

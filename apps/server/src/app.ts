@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  AdminSetHostPayloadSchema,
   AppSettingsPatchSchema,
   ClientRegisterPayloadSchema,
   ControllerIdentifyPayloadSchema,
@@ -17,6 +18,7 @@ import {
   PingPayloadSchema,
   PlayerActionPayloadSchema,
   PlayerAnswerPayloadSchema,
+  PlayerWagerPayloadSchema,
   PlayerJoinPayloadSchema,
   PlayerReconnectPayloadSchema,
   PlayerSelectAvatarPayloadSchema,
@@ -25,6 +27,7 @@ import {
   SettingsUpdatePayloadSchema,
   SOCKET_EVENTS,
   SystemPoweroffRequestSchema,
+  TvDisplayPatchSchema,
   TvQuestionAudioEndedPayloadSchema,
   type AssetsManifest,
   type ClientToServerEvents,
@@ -35,6 +38,8 @@ import {
   type SocketData,
   type SystemPoweroffResponse,
   type SystemPowerStatusResponse,
+  type TvDisplayPatch,
+  type TvDisplayState,
 } from '@buzz/shared';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
@@ -97,7 +102,12 @@ function normalizeRemoteIp(raw: string | undefined): string | null {
     return null;
   }
   const trimmed = raw.trim().replace(/^::ffff:/i, '');
-  if (!trimmed || trimmed === '127.0.0.1' || trimmed === '::1' || trimmed.toLowerCase() === 'localhost') {
+  if (
+    !trimmed ||
+    trimmed === '127.0.0.1' ||
+    trimmed === '::1' ||
+    trimmed.toLowerCase() === 'localhost'
+  ) {
     return null;
   }
   return trimmed;
@@ -277,7 +287,10 @@ export async function createServerApp(
   const emitSocketError = (
     socket: {
       id: string;
-      emit: (event: typeof SOCKET_EVENTS.SYSTEM_ERROR, payload: { code: string; message: string }) => void;
+      emit: (
+        event: typeof SOCKET_EVENTS.SYSTEM_ERROR,
+        payload: { code: string; message: string },
+      ) => void;
     },
     error: unknown,
     fallbackCode: string,
@@ -297,9 +310,51 @@ export async function createServerApp(
     });
   };
 
+  let tvDisplayState: TvDisplayState = {
+    stage3dEnabled: config.tvStage3dEnabled,
+    quality: config.tvStage3dQuality,
+    benchmark: false,
+    benchmarkRunId: 0,
+    showFps: config.tvStage3dFps,
+  };
+
+  const applyTvDisplayPatch = (patch: TvDisplayPatch): TvDisplayState => {
+    const nextStage3dEnabled = patch.stage3dEnabled ?? tvDisplayState.stage3dEnabled;
+    const nextQuality = patch.quality ?? tvDisplayState.quality;
+    const requestedBenchmark =
+      patch.benchmark !== undefined
+        ? patch.benchmark
+        : patch.restartBenchmark
+          ? true
+          : tvDisplayState.benchmark;
+    const nextBenchmark = nextStage3dEnabled ? requestedBenchmark : false;
+    const startingOrRestartingBenchmark =
+      nextBenchmark && (!tvDisplayState.benchmark || Boolean(patch.restartBenchmark));
+    const nextBenchmarkRunId = startingOrRestartingBenchmark
+      ? tvDisplayState.benchmarkRunId + 1
+      : tvDisplayState.benchmarkRunId;
+    const nextShowFps =
+      patch.showFps !== undefined
+        ? patch.showFps
+        : startingOrRestartingBenchmark
+          ? true
+          : tvDisplayState.showFps;
+
+    tvDisplayState = {
+      stage3dEnabled: nextStage3dEnabled,
+      quality: nextQuality,
+      benchmark: nextBenchmark,
+      benchmarkRunId: nextBenchmarkRunId,
+      showFps: nextShowFps,
+    };
+    io.emit(SOCKET_EVENTS.TV_DISPLAY_STATE, tvDisplayState);
+    return tvDisplayState;
+  };
+
   io.on('connection', (socket) => {
     socket.data.role = 'player';
     socket.emit(SOCKET_EVENTS.GAME_STATE, gameEngine.getSnapshot(getConnectedClientsCount()));
+    socket.emit(SOCKET_EVENTS.TV_DISPLAY_STATE, tvDisplayState);
 
     const isSocketAuthorizedAsHost = (): boolean => {
       if (socket.data.role === 'admin' || socket.data.role === 'tv') {
@@ -348,7 +403,8 @@ export async function createServerApp(
       if (!parsed.success) {
         socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
           code: 'INVALID_CONTROLLER_IDENTIFY',
-          message: 'Veuillez sélectionner un profil ou saisir un prénom valide (1 à 24 caractères).',
+          message:
+            'Veuillez sélectionner un profil ou saisir un prénom valide (1 à 24 caractères).',
         });
         return;
       }
@@ -660,6 +716,24 @@ export async function createServerApp(
       }
     });
 
+    socket.on(SOCKET_EVENTS.PLAYER_WAGER, (raw) => {
+      const parsed = PlayerWagerPayloadSchema.safeParse(raw);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_WAGER',
+          message: 'Mise invalide.',
+        });
+        return;
+      }
+      try {
+        gameEngine.submitWager(socket.id, {
+          ...parsed.data,
+          sessionToken: parsed.data.sessionToken ?? socket.data.sessionToken,
+        });
+      } catch (error) {
+        emitSocketError(socket, error, 'WAGER_FAILED');
+      }
+    });
     socket.on(SOCKET_EVENTS.PLAYER_ANSWER, (rawPayload) => {
       const parsed = PlayerAnswerPayloadSchema.safeParse(rawPayload);
       if (!parsed.success) {
@@ -672,7 +746,7 @@ export async function createServerApp(
 
       try {
         const token = parsed.data.sessionToken ?? socket.data.sessionToken;
-        gameEngine.submitAnswer(socket.id, parsed.data.choiceIndex, token);
+        gameEngine.submitAnswer(socket.id, parsed.data.choiceIndex, token, parsed.data.turnId);
         const boundPlayerId = gameEngine.getPlayerIdBySocket(socket.id);
         if (boundPlayerId) {
           socket.data.playerId = boundPlayerId;
@@ -740,6 +814,48 @@ export async function createServerApp(
         gameEngine.handleHostControl(parsed.data.action, canControl, actorName);
       } catch (error) {
         emitSocketError(socket, error, 'HOST_CONTROL_FAILED');
+      }
+    });
+
+    socket.on(SOCKET_EVENTS.ADMIN_UPDATE_TV_DISPLAY, (rawPayload) => {
+      if (socket.data.role !== 'admin' && socket.data.role !== 'tv') {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'ADMIN_ONLY',
+          message: "Seul le panneau /admin ou /tv peut modifier l'affichage TV.",
+        });
+        return;
+      }
+      const parsed = TvDisplayPatchSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_TV_DISPLAY',
+          message: "Paramètres d'affichage TV invalides.",
+        });
+        return;
+      }
+      applyTvDisplayPatch(parsed.data);
+    });
+
+    socket.on(SOCKET_EVENTS.ADMIN_SET_HOST, (rawPayload) => {
+      if (socket.data.role !== 'admin' && socket.data.role !== 'tv') {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'ADMIN_ONLY',
+          message: "Seul le panneau /admin ou /tv peut changer l'hôte.",
+        });
+        return;
+      }
+      const parsed = AdminSetHostPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        socket.emit(SOCKET_EVENTS.SYSTEM_ERROR, {
+          code: 'INVALID_SET_HOST',
+          message: "Cible d'hôte invalide.",
+        });
+        return;
+      }
+      try {
+        gameEngine.setHost(parsed.data, true);
+      } catch (error) {
+        emitSocketError(socket, error, 'SET_HOST_FAILED');
       }
     });
 
@@ -919,6 +1035,51 @@ export async function createServerApp(
     }
     const settings = gameEngine.updateSettings(parsed.data, { isTv: true });
     return { settings };
+  });
+
+  app.get('/api/tv-display', async () => {
+    return {
+      tvDisplay: tvDisplayState,
+    };
+  });
+
+  app.patch('/api/tv-display', async (request, reply) => {
+    const parsed = TvDisplayPatchSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'INVALID_TV_DISPLAY',
+        message: "Paramètres d'affichage TV invalides.",
+      });
+    }
+    const tvDisplay = applyTvDisplayPatch(parsed.data);
+    return { tvDisplay };
+  });
+
+  app.post('/api/admin/set-host', async (request, reply) => {
+    const parsed = AdminSetHostPayloadSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'INVALID_SET_HOST',
+        message: "Cible d'hôte invalide.",
+      });
+    }
+    try {
+      gameEngine.setHost(parsed.data, true);
+      const snap = gameEngine.getSnapshot(getConnectedClientsCount());
+      return {
+        hostControllerId: snap.hostControllerId,
+        hostPlayerId: snap.hostPlayerId,
+        hostPlayerName: snap.hostPlayerName,
+      };
+    } catch (error) {
+      if (error instanceof GameEngineError) {
+        return reply.status(404).send({
+          error: error.code,
+          message: error.message,
+        });
+      }
+      throw error;
+    }
   });
 
   app.patch('/api/players/:id', async (request, reply) => {

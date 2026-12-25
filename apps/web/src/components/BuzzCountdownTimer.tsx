@@ -3,11 +3,13 @@ import { audioEngine } from '../lib/audio';
 
 interface BuzzCountdownTimerProps {
   phaseEndsAt: number | null;
+  serverTimestamp?: number;
   phaseStartedAt: number;
   paused: boolean;
   remainingMsWhenPaused: number | null;
   playTicks?: boolean;
   size?: number;
+  studio?: boolean;
 }
 
 const CANVAS_SIZE = 128;
@@ -19,11 +21,13 @@ const CENTER = CANVAS_SIZE / 2;
  */
 export function BuzzCountdownTimer({
   phaseEndsAt,
+  serverTimestamp,
   phaseStartedAt,
   paused,
   remainingMsWhenPaused,
   playTicks = false,
   size = 112,
+  studio = false,
 }: BuzzCountdownTimerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const labelRef = useRef<HTMLSpanElement | null>(null);
@@ -52,13 +56,15 @@ export function BuzzCountdownTimer({
       const urgent = !paused && remainingSec <= 3 && remainingSec > 0;
       const warning = !paused && !urgent && ratio <= 0.45;
 
-      const sectorColor = paused
-        ? '#FFD166'
-        : urgent
-          ? '#FF3B4E'
-          : warning
-            ? '#FF9F1C'
-            : '#06D6A0';
+      const sectorColor = studio
+        ? '#fff'
+        : paused
+          ? '#FFD166'
+          : urgent
+            ? '#FF3B4E'
+            : warning
+              ? '#FF9F1C'
+              : '#06D6A0';
 
       ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
 
@@ -86,20 +92,19 @@ export function BuzzCountdownTimer({
         ctx.fill();
       }
 
-      // Cercle central façon studio Buzz!
-      ctx.fillStyle = '#0B132B';
-      ctx.beginPath();
-      ctx.arc(CENTER, CENTER, 33, 0, Math.PI * 2);
-      ctx.fill();
+      if (!studio) {
+        ctx.fillStyle = '#0B132B';
+        ctx.beginPath();
+        ctx.arc(CENTER, CENTER, 33, 0, Math.PI * 2);
+        ctx.fill();
 
-      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(CENTER, CENTER, 33, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Bordure externe
-      ctx.strokeStyle = urgent ? '#FFD166' : 'rgba(255,255,255,0.35)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(CENTER, CENTER, 33, 0, Math.PI * 2);
+        ctx.stroke();
+      } // Bordure externe
+      ctx.strokeStyle = studio ? '#fff' : urgent ? '#FFD166' : 'rgba(255,255,255,0.35)';
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.arc(CENTER, CENTER, 56, 0, Math.PI * 2);
@@ -114,7 +119,7 @@ export function BuzzCountdownTimer({
       }
 
       if (rootRef.current) {
-        if (urgent) {
+        if (urgent && !studio) {
           const pulse = 1 + Math.sin(performance.now() * 0.018) * 0.06;
           rootRef.current.style.transform = `translate3d(0,0,0) scale(${pulse.toFixed(3)})`;
         } else {
@@ -130,13 +135,15 @@ export function BuzzCountdownTimer({
       }
     };
 
+    const received = performance.now(),
+      anchor = serverTimestamp ?? Date.now();
     if (paused || !phaseEndsAt) {
       draw(paused ? (remainingMsWhenPaused ?? 0) : 0);
       return;
     }
 
     const tick = (): void => {
-      const remaining = phaseEndsAt - Date.now();
+      const remaining = phaseEndsAt - (anchor + (performance.now() - received));
       draw(remaining);
       if (remaining > 0) {
         rafId = window.requestAnimationFrame(tick);
@@ -151,13 +158,25 @@ export function BuzzCountdownTimer({
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, [phaseEndsAt, phaseStartedAt, paused, remainingMsWhenPaused, playTicks]);
+  }, [
+    phaseEndsAt,
+    serverTimestamp,
+    phaseStartedAt,
+    paused,
+    remainingMsWhenPaused,
+    playTicks,
+    studio,
+  ]);
 
   return (
     <div
       ref={rootRef}
-      className="relative flex shrink-0 items-center justify-center rounded-full border-4 border-buzz-navy bg-buzz-navy shadow-cartoon"
-      style={{ width: size, height: size }}
+      className={
+        studio
+          ? 'quiz-clock'
+          : 'relative flex shrink-0 items-center justify-center rounded-full border-4 border-buzz-navy bg-buzz-navy shadow-cartoon'
+      }
+      style={studio ? undefined : { width: size, height: size }}
     >
       <canvas
         ref={canvasRef}

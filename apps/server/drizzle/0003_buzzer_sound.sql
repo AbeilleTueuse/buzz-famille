@@ -1,0 +1,1 @@
+ALTER TABLE `players` ADD `buzzer_sound_id` text;

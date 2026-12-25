@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import {
+  BuzzerSoundIdSchema,
+  type BuzzerSoundId,
   CategoryStatSchema,
   CreatePlayerInputSchema,
   DEFAULT_CHARACTERS,
@@ -76,6 +78,7 @@ export function mapPlayerRowToProfile(row: PlayerRow): PlayerProfile {
     id: row.id,
     name: row.name,
     avatarId: row.avatarId,
+    buzzerSoundId: BuzzerSoundIdSchema.safeParse(row.buzzerSoundId).data,
     stats: {
       gamesPlayed: row.gamesPlayed,
       wins: row.wins,
@@ -205,16 +208,24 @@ export function createOrGetPlayer(db: AppDatabase, rawInput: CreatePlayerInput):
   return mapPlayerRowToProfile(created);
 }
 
+export function updatePlayerBuzzer(
+  db: AppDatabase,
+  id: string,
+  buzzerSoundId: BuzzerSoundId | null,
+) {
+  db.update(players)
+    .set({ buzzerSoundId, updatedAt: new Date().toISOString() })
+    .where(eq(players.id, id))
+    .run();
+}
+
 export function updatePlayerAvatar(
   db: AppDatabase,
   playerId: string,
   avatarId: string,
 ): PlayerProfile | null {
   const now = new Date().toISOString();
-  db.update(players)
-    .set({ avatarId, updatedAt: now })
-    .where(eq(players.id, playerId))
-    .run();
+  db.update(players).set({ avatarId, updatedAt: now }).where(eq(players.id, playerId)).run();
   return getPlayerById(db, playerId);
 }
 
@@ -428,11 +439,7 @@ export function selectQuestionsForRoundTheme(
     return [];
   }
 
-  const categoryRows = db
-    .select()
-    .from(questions)
-    .where(eq(questions.category, category))
-    .all();
+  const categoryRows = db.select().from(questions).where(eq(questions.category, category)).all();
 
   if (categoryRows.length === 0) {
     return [];

@@ -1,5 +1,6 @@
 import {
   SOCKET_EVENTS,
+  type AdminSetHostPayload,
   type AppSettingsPatch,
   type AudioReplayPayload,
   type ClientRole,
@@ -11,9 +12,12 @@ import {
   type MenuNavDirection,
   type MenuSelectViewPayload,
   type PlayerJoinPayload,
+  type Wager,
   type PlayerSessionPayload,
   type ServerToClientEvents,
   type SystemErrorPayload,
+  type TvDisplayPatch,
+  type TvDisplayState,
 } from '@buzz/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
@@ -92,6 +96,7 @@ export interface SocketConnectionState {
   session: PlayerSessionPayload | null;
   lastError: SystemErrorPayload | null;
   audioReplay: AudioReplayPayload | null;
+  tvDisplay: TvDisplayState | null;
   clearError: () => void;
   sendPing: () => void;
   joinPlayer: (payload: PlayerJoinPayload) => void;
@@ -101,8 +106,9 @@ export interface SocketConnectionState {
   startGame: () => void;
   resetGame: () => void;
   selectTheme: (categoryIndex: number) => void;
-  submitAnswer: (choiceIndex: number) => void;
-  submitAction: (targetPlayerId: string) => void;
+  submitWager: (amount: Wager, questionId: string) => void;
+  submitAnswer: (choiceIndex: number, turnId?: string) => void;
+  submitAction: (targetPlayerId?: string) => void;
   sendHostControl: (action: HostAction) => void;
   notifyQuestionAudioEnded: (questionId: string) => void;
   navigateMenu: (direction: MenuNavDirection) => void;
@@ -113,6 +119,8 @@ export interface SocketConnectionState {
   identifyController: (payload: Omit<ControllerIdentifyPayload, 'deviceId'>) => void;
   deleteFamilyProfile: (playerId: string) => void;
   updateFamilyAvatar: (playerId: string, avatarId: string) => void;
+  updateTvDisplay: (patch: TvDisplayPatch) => void;
+  setHost: (payload: AdminSetHostPayload) => void;
 }
 
 export function useSocketConnection(role: ClientRole): SocketConnectionState {
@@ -128,6 +136,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
   const [session, setSession] = useState<PlayerSessionPayload | null>(null);
   const [lastError, setLastError] = useState<SystemErrorPayload | null>(null);
   const [audioReplay, setAudioReplay] = useState<AudioReplayPayload | null>(null);
+  const [tvDisplay, setTvDisplay] = useState<TvDisplayState | null>(null);
 
   useEffect(() => {
     sessionRef.current = session;
@@ -175,12 +184,12 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     socketRef.current?.emit(SOCKET_EVENTS.PLAYER_SELECT_THEME, { categoryIndex, sessionToken });
   }, []);
 
-  const submitAnswer = useCallback((choiceIndex: number) => {
+  const submitAnswer = useCallback((choiceIndex: number, turnId?: string) => {
     const sessionToken = sessionRef.current?.sessionToken ?? readStoredSessionToken() ?? undefined;
-    socketRef.current?.emit(SOCKET_EVENTS.PLAYER_ANSWER, { choiceIndex, sessionToken });
+    socketRef.current?.emit(SOCKET_EVENTS.PLAYER_ANSWER, { choiceIndex, sessionToken, turnId });
   }, []);
 
-  const submitAction = useCallback((targetPlayerId: string) => {
+  const submitAction = useCallback((targetPlayerId?: string) => {
     const sessionToken = sessionRef.current?.sessionToken ?? readStoredSessionToken() ?? undefined;
     socketRef.current?.emit(SOCKET_EVENTS.PLAYER_ACTION, { targetPlayerId, sessionToken });
   }, []);
@@ -228,17 +237,14 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     });
   }, []);
 
-  const identifyController = useCallback(
-    (payload: Omit<ControllerIdentifyPayload, 'deviceId'>) => {
-      const deviceId = deviceIdRef.current ?? getOrCreateDeviceId();
-      deviceIdRef.current = deviceId;
-      socketRef.current?.emit(SOCKET_EVENTS.CONTROLLER_IDENTIFY, {
-        ...payload,
-        deviceId,
-      });
-    },
-    [],
-  );
+  const identifyController = useCallback((payload: Omit<ControllerIdentifyPayload, 'deviceId'>) => {
+    const deviceId = deviceIdRef.current ?? getOrCreateDeviceId();
+    deviceIdRef.current = deviceId;
+    socketRef.current?.emit(SOCKET_EVENTS.CONTROLLER_IDENTIFY, {
+      ...payload,
+      deviceId,
+    });
+  }, []);
 
   const deleteFamilyProfile = useCallback((playerId: string) => {
     socketRef.current?.emit(SOCKET_EVENTS.FAMILY_DELETE_PROFILE, { playerId });
@@ -246,6 +252,14 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
 
   const updateFamilyAvatar = useCallback((playerId: string, avatarId: string) => {
     socketRef.current?.emit(SOCKET_EVENTS.FAMILY_UPDATE_AVATAR, { playerId, avatarId });
+  }, []);
+
+  const updateTvDisplay = useCallback((patch: TvDisplayPatch) => {
+    socketRef.current?.emit(SOCKET_EVENTS.ADMIN_UPDATE_TV_DISPLAY, patch);
+  }, []);
+
+  const setHost = useCallback((payload: AdminSetHostPayload) => {
+    socketRef.current?.emit(SOCKET_EVENTS.ADMIN_SET_HOST, payload);
   }, []);
 
   useEffect(() => {
@@ -346,6 +360,10 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
       setAudioReplay(payload);
     };
 
+    const onTvDisplayState = (payload: TvDisplayState): void => {
+      setTvDisplay(payload);
+    };
+
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('connect_error', onConnectError);
@@ -354,6 +372,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     socket.on(SOCKET_EVENTS.PLAYER_SESSION, onPlayerSession);
     socket.on(SOCKET_EVENTS.SYSTEM_ERROR, onSystemError);
     socket.on(SOCKET_EVENTS.AUDIO_REPLAY, onAudioReplay);
+    socket.on(SOCKET_EVENTS.TV_DISPLAY_STATE, onTvDisplayState);
 
     const pingInterval = window.setInterval(() => {
       if (socket.connected) {
@@ -371,6 +390,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
       socket.off(SOCKET_EVENTS.PLAYER_SESSION, onPlayerSession);
       socket.off(SOCKET_EVENTS.SYSTEM_ERROR, onSystemError);
       socket.off(SOCKET_EVENTS.AUDIO_REPLAY, onAudioReplay);
+      socket.off(SOCKET_EVENTS.TV_DISPLAY_STATE, onTvDisplayState);
       socket.disconnect();
       socketRef.current = null;
     };
@@ -414,6 +434,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     session,
     lastError,
     audioReplay,
+    tvDisplay,
     clearError,
     sendPing,
     joinPlayer,
@@ -423,6 +444,12 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     startGame,
     resetGame,
     selectTheme,
+    submitWager: (amount, questionId) =>
+      socketRef.current?.emit(SOCKET_EVENTS.PLAYER_WAGER, {
+        amount,
+        questionId,
+        sessionToken: sessionRef.current?.sessionToken,
+      }),
     submitAnswer,
     submitAction,
     sendHostControl,
@@ -435,5 +462,7 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     identifyController,
     deleteFamilyProfile,
     updateFamilyAvatar,
+    updateTvDisplay,
+    setHost,
   };
 }

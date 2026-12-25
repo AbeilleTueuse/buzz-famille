@@ -23,7 +23,7 @@ buzz-famille-lab/
 │   │       │   ├── types.ts         # Interface RoundPlugin & hooks
 │   │       │   └── plugins/         # point-builder, pie-fight, speed-buzzer, point-stealer, classic, final-countdown
 │   │       └── scripts/             # import-openquizzdb.ts, generate-tts.ts, tts-batch.ts, sim-bots.ts
-│   └── web/                         # @buzz/web — React 18 + Vite 6 + Tailwind + GSAP + Howler
+│   └── web/                         # @buzz/web — React 19 + Vite 6 + Tailwind + GSAP + Howler
 │       └── src/
 │           ├── pages/               # HomePage, TvPage, PlayPage, AdminPage
 │           ├── stages/              # registry.ts, types.ts (registre modulaire des scènes TV par manche)
@@ -210,3 +210,13 @@ Base locale (`storage/buzz-famille.db`), `better-sqlite3` en mode `WAL` + `forei
 | `played_questions` | Historique des questions déjà jouées (`NOT EXISTS` indexé anti-répétition) |
 | `round_events` | Journal des événements (`ANSWER_*`, `PIE_THROW`, `POINT_STEAL`, `ROUND_PLACEMENT_BONUS`, temps de réponse) |
 | `app_settings` | Paramètres persistants (QR auto, volumes, mute) |
+
+## Plateau 3D optionnel de la TV
+
+`TvPage` charge `Stage3DExperience` à la demande avec `?stage3d=1`. Le code Three.js reste dans le chunk asynchrone `vendor-three`. En cas de perte du contexte, le composant rend la main à la scène 2.5D jusqu’au rechargement. Le serveur et les contrôleurs ne changent pas de session.
+
+- `Stage3DEngine` lit les données courantes par référence dans sa boucle de rendu. Le ratio de pixels est plafonné à 1. Les éléments fixes fusionnés, les instances par segment articulé et la visibilité selon le champ caméra limitent les appels. Les ressources partagées sont libérées par référence au démontage. Les profils low et medium utilisent les personnages procéduraux. High peut charger le modèle et les clips FBX locaux.
+- `liveAdapter` et `roundFacts` traduisent le snapshot en données d’affichage. L’identité repose sur le joueur et le siège, indépendamment du rang et de l’avatar. Pendant la lecture et la réponse, le choix reste secret. Au dévoilement, la TV distingue vote, verdict, gain et déplacement des lignes du classement. Le mode de mouvement réduit privilégie les coupes.
+- Rapid-O-Buzzer affiche le rang de vitesse et le temps individuels. La bataille de tartes attend une cible résolue pour lancer le projectile. Une TV arrivée tardivement restitue le résultat acquis. Pour le vol, la variation négative de la victime donne le débit réel. La différence avec le crédit du voleur vient de la banque. Les deux flux sont distincts et ne modifient aucun score.
+- `roundProps` dessine les jetons, les tours du Sprint et le podium. La hauteur affichée suit l’altitude serveur diminuée du temps de descente écoulé depuis `drainStartedAtMs`, pondéré par `drainRate`. La pause suspend la descente. Le plancher reste commun aux concurrents. Le podium lit les rangs transmis par le serveur, y compris si le vainqueur n’a pas le plus grand score.
+- Les tests `audit-invariants.test.ts` et `stage3dLiveAdapter.test.ts` contrôlent respectivement le moteur avec les plugins réels et la traduction visuelle des snapshots. Les mesures de fluidité sur console et la lisibilité à distance nécessitent une recette matérielle.

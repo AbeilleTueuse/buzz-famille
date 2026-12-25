@@ -32,9 +32,12 @@ function getCorrectIndex(connection: DatabaseConnection, questionId: string): nu
   return row.correct_index;
 }
 
-function makePlayer(overrides: Partial<PlayerInGame> & Pick<PlayerInGame, 'playerId' | 'name' | 'seatIndex'>): PlayerInGame {
+function makePlayer(
+  overrides: Partial<PlayerInGame> & Pick<PlayerInGame, 'playerId' | 'name' | 'seatIndex'>,
+): PlayerInGame {
   return {
     avatarId: 'char-1',
+    buzzerSoundId: 'train',
     podiumColor: '#00C2FF',
     score: 0,
     previousScore: 0,
@@ -152,8 +155,7 @@ describe('final-countdown (Sprint Final)', () => {
     vi.advanceTimersByTime(2000);
     plugin.onAnsweringPause?.(true, Date.now());
     state = plugin.getPublicRoundState?.();
-    const bobAfter2s =
-      state?.kind === 'final-countdown' ? (state.towers[1]?.altitudeMs ?? 0) : 0;
+    const bobAfter2s = state?.kind === 'final-countdown' ? (state.towers[1]?.altitudeMs ?? 0) : 0;
     expect(bobAfter2s).toBe(
       FINAL_COUNTDOWN_CONFIG.LEADER_START_MS / 2 -
         Math.round(2000 * FINAL_COUNTDOWN_CONFIG.BASE_DRAIN_RATE),
@@ -163,9 +165,7 @@ describe('final-countdown (Sprint Final)', () => {
     vi.advanceTimersByTime(5000);
     plugin.onAnsweringPause?.(false, Date.now());
     state = plugin.getPublicRoundState?.();
-    expect(
-      state?.kind === 'final-countdown' ? state.towers[1]?.altitudeMs : null,
-    ).toBe(bobAfter2s);
+    expect(state?.kind === 'final-countdown' ? state.towers[1]?.altitudeMs : null).toBe(bobAfter2s);
 
     // Alice answers quickly -> her tower freezes, drainStartedAtMs re-anchors to flush timestamp (no double-subtraction)
     plugin.onPlayerAnswerSubmitted?.('p1', 2100, Date.now());

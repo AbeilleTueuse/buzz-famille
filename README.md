@@ -57,6 +57,14 @@ npm.cmd run start
 | `Q` | Ouvrir / fermer manuellement le modal QR Code (dans `HOME_MENU` / `LOBBY`, sans rideaux ; clic hors du modal = retour) |
 | `F` | Afficher / masquer le compteur FPS diagnostic (également activable via `?fps=1`) |
 
+Paramètres URL optionnels sur `/tv` (prototype **Plateau 3D WebGL** chargé en lazy-load, désactivé par défaut — zéro impact sur `/play` et `/tv` standard) :
+| Paramètre | Valeurs | Effet |
+| --- | --- | --- |
+| `stage3d` | `1` | Active le plateau 3D Three.js (rideaux rouges 3D, Rick, 2 à 8 candidats, tartes, vol, tours et podium) |
+| `quality` | `low` · `medium` · `high` | Preset de qualité 3D (`low` = priorité fluidité PS4 `pixelRatio: 1` sans ombres ; `medium` = équilibre par défaut ; `high` = rendu max du prototype) |
+| `bench` | `1` | Scénario reproductible de **60 s** (requiert `stage3d=1`) avec bilan détaillé FPS / 1% lows / p95 / p99 / draw calls / triangles par segment (touche `R` pour relancer) |
+| `fps` | `1` | Affiche le HUD télémétrie en direct (FPS moyens, 1% lows, p95/p99 ms, draw calls, triangles, résolution interne et moteur WebGL) |
+
 Endpoints REST :
 - `GET /api/health` (`status`, `questionCount`, `registeredRounds`, `webBuildId`)
 - `GET /api/network-info` (IP LAN, URLs, QR Code PNG DataURL & SVG)
@@ -76,11 +84,32 @@ Règles des manches enregistrées (`apps/server/src/rounds/plugins/`) :
 | ID | Nom | Règles exactes |
 | --- | --- | --- |
 | `point-builder` | *Accumul' points* | `+250 pts` par bonne réponse |
-| `pie-fight` | *L'Entartage* | **2 vies**, `0 pt`/question, questions illimitées (plafond sécurité `60`) jusqu'au dernier survivant. Le `#1` le plus rapide entarte un rival vivant (`-1 vie`). Bonus fin de manche : 2j `[1000, 0]`, 3j `[1000, 500, 0]`, 4j `[1000, 500, 250, 0]`, 5j `[1000, 600, 400, 200, 0]`, 6j `[1000, 700, 500, 300, 150, 0]`, 7j `[1000, 750, 550, 400, 250, 100, 0]`, 8j `[1000, 800, 600, 450, 300, 200, 100, 0]` |
+| `pie-fight` | *L'Entartage* | **2 vies**, `0 pt`/question, questions illimitées (plafond sécurité `60`) jusqu'au dernier survivant. Le premier bon répondant arrête la roulette des joueurs vivants, lui compris (−1 vie). Bonus fin de manche : 2j `[1000, 0]`, 3j `[1000, 500, 0]`, 4j `[1000, 500, 250, 0]`, 5j `[1000, 600, 400, 200, 0]`, 6j `[1000, 700, 500, 300, 150, 0]`, 7j `[1000, 750, 550, 400, 250, 100, 0]`, 8j `[1000, 800, 600, 450, 300, 200, 100, 0]` |
 | `speed-buzzer` | *Rapid-O-Buzzer* | Barème décroissant selon l'ordre des bonnes réponses : `500 / 350 / 250 / 175 / 125 / 100 / 75 / 50 pts` |
 | `point-stealer` | *Voleur de points* | `0 pt`/question pour tous (`#1` et `#2+`). Le `#1` le plus rapide vole **`300 pts`** (la victime perd jusqu'à `-300 pts`, plancher `0` ; le voleur gagne toujours `+300 pts` avec complément banque) |
+| `stop-the-clock` | Stop Chrono | 100 à 500 points selon le temps restant |
+| `pass-the-bomb` | Chaud devant | 3 bombes de 22 s par défaut, −300 au porteur à zéro |
+| `high-stakes` | Faites vos jeux | Mise de 100, 250 ou 500 points |
 | `final-countdown` | *Sprint Final · Or* | Tours élévatrices proportionnelles aux points accumulés (`leader = 24 s`, plancher `3 s`), plateformes vertes si juste / rouge si faux, dernier survivant remporte la partie |
 | `classic` | *Classique* | Enregistrée en socle de base (hors sélection personnalisée par défaut) |
+
+### Variantes de la soirée
+
+Sur `/play`, choisir un son dans le profil, toucher **Écouter**, puis **Valider**. Les huit signatures (klaxon, meuh, train, boïng, laser, cloche, pouet, sirène) sont synthétisées en Web Audio. La TV joue la signature au verrouillage, sans indiquer le verdict. Le volume des effets et le mode muet s’appliquent. La migration `0003_buzzer_sound` ajoute une préférence facultative. En mode Auto, le siège détermine le son.
+
+**Entartage.** Le premier à répondre juste obtient un seul bouton. La cible tourne par siège vivant toutes les 450 ms, lanceur compris. La TV et le téléphone affichent une prévision synchronisée sur l’heure du serveur. L’instant de réception du buzz fait foi, sinon le serveur retient la cible à l’échéance. La latence Wi-Fi peut donc changer le résultat près d’une frontière. La pause suspend la roulette. Un retour de tarte coûte aussi une vie et peut éliminer le lanceur. Le vol reste un choix direct sans auto-vol.
+
+Les trois nouveautés sont accessibles en partie personnalisée et dans `/admin`. Les parties courte et longue conservent leur sélection.
+
+- **Stop Chrono** crédite une réponse juste de `100 + arrondi(400 × temps restant / durée)` points. Le calcul utilise les millisecondes actives. Une erreur ou un silence vaut zéro.
+- **Chaud devant** réserve les quatre boutons au porteur. Les autres manettes affichent son prénom et la mèche. Le premier siège commence, puis le siège de départ tourne à chaque bombe. Une bonne réponse passe immédiatement la bombe au siège suivant, avec retour au premier après le dernier. Une erreur laisse la bombe au même joueur. Dans les deux cas, le serveur enchaîne une question sans relancer la mèche et rejette les réponses des tours précédents. À zéro, le porteur perd 300 points dans la limite de son solde. Une pause suspend la mèche et un saut anticipé désamorce la bombe. Le réglage `questionCount` compte les bombes et `timeLimitSec` fixe la durée de chacune (3 × 22 s par défaut). Le simulateur répond uniquement pour le bot porteur.
+- **Faites vos jeux** propose 100, 250 ou 500 points sur le téléphone. La mise revient à 100 à chaque question et reste modifiable pendant la lecture et jusqu’à la réponse. Le classement TV affiche les mises. Une bonne réponse rapporte la mise, une erreur ou un silence la fait perdre dans la limite du solde.
+
+### Lecture depuis le canapé
+
+Le statut réseau et le nombre de manettes connectées figurent sur `/play`. Sur la TV, la touche **Q** ouvre le QR code depuis le menu ou le salon. Les réponses se centrent dans quatre barres de couleur avec des repères géométriques. La taille du texte s’ajuste à la place disponible.
+
+En 3D, le Sprint utilise des colonnes graduées, dorées en jeu, vertes après un bonus ou un sauvetage et rouges en chute ou à trois secondes du sol. Les traces de crème sur un avatar Mixamo suivent séparément les os de la tête et du buste.
 
 > **Sprites & SFX personnalisés (optionnel)** :
 > - Joueurs : `assets/characters/<id>/<pose>.png` (`char-1` à `char-8` ; poses : `idle`, `thinking`, `happy`, `shocked`).
@@ -144,12 +173,15 @@ Variables d'environnement acceptées par `apps/server/src/scripts/sim-bots.ts` :
 | `SERVER_URL` | `http://127.0.0.1:3001` | URL du serveur Socket.IO/HTTP |
 | `BOT_COUNT` | `4` | Nombre de bots (`1` à `8`) |
 | `QUESTIONS` | `4` | Nombre de questions par manche (`1` à `10`, mode autonome) |
+| `ROUNDS` | `classic` | Liste de manches séparées par virgule en mode autonome (ex. `point-builder,pie-fight`) |
 | `TIME_LIMIT` | `6` | Chrono par question en secondes (`5` à `20`, mode autonome) |
 | `SIM_TIMEOUT_MS` | `90000` | Timeout global de la simulation (ms, mode autonome) |
 
 Exemple personnalisé en PowerShell :
 ```powershell
 $env:BOT_COUNT='6'; $env:QUESTIONS='3'; $env:TIME_LIMIT='5'; npm.cmd run sim:bots
+# Test rapide question + entartage 3D à 4 bots :
+$env:BOT_COUNT='4'; $env:ROUNDS='point-builder,pie-fight'; $env:QUESTIONS='2'; $env:TIME_LIMIT='6'; npm.cmd run sim:bots
 ```
 
 > Attention : les bots jouent contre la base active (`DATABASE_PATH`). Ils créent donc des profils `Bot*` et marquent des questions dans `played_questions`.
@@ -200,6 +232,9 @@ Copie `.env.example` vers `.env` (ne jamais commiter `.env`). Ce clone Lab conti
 | `GEMINI_TTS_VOICE` | `fr-fr-podcaster-2` | Voix française par défaut |
 | `PS4_POWER_URL` | *(vide)* | URL complète de l'agent d'extinction PS4 (ex. `http://192.168.1.XX:9999/poweroff`). Si vide, auto-détectée depuis l'IP du client TV |
 | `PS4_POWER_PORT` | `9999` | Port utilisé lors de l'auto-détection de `buzz-power-agent.py` sur la PS4 |
+| `TV_STAGE3D_ENABLED` | `true` | Active le plateau 3D dès le démarrage du serveur (`true`/`false`), surchargeable en direct depuis `/admin` |
+| `TV_STAGE3D_QUALITY` | `high` | Qualité 3D initiale (`low`, `medium`, `high`), surchargeable en direct depuis `/admin` |
+| `TV_STAGE3D_FPS` | `false` | Active le HUD FPS/télémétrie dès le démarrage (`true`/`false`), surchargeable en direct depuis `/admin` |
 
 ### Autoplay audio silencieux sur `/tv`
 Aucun bandeau intrusif « Activer le son » n'est affiché par défaut : `/tv` sonde l'autoplay silencieusement (`audioEngine.probeAutoplayUnlock()`), débloque au premier geste utilisateur, et n'affiche une pastille discrète `🔇 Son` dans l'en-tête que si l'autoplay est effectivement bloqué.
@@ -231,3 +266,25 @@ Flags `tts:batch` : `--limit N`, `--chunk-size N` (défaut `250`), `--submit-onl
   - [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) — architecture réelle, machine à états, plugins, réseau, PS4 60 FPS et guide 2.5D/3D
   - [docs/GAME_DESIGN.md](./docs/GAME_DESIGN.md) — vision produit, règles des manches et direction artistique
   - [docs/HANDOFF_CHATGPT_PROMPT.md](./docs/HANDOFF_CHATGPT_PROMPT.md) — prompt de passation complet prêt à copier pour ChatGPT Astra 5.3
+
+### Vérifier le plateau du Lab
+
+- **Pilotage à distance depuis `/admin` (recommandé pour la PS4 kiosque)** : laisse la PS4 sur `http://<IP_PC>:3001/tv` sans modifier son URL ni sa config, puis ouvre `http://127.0.0.1:3001/admin` sur le PC pour basculer en direct entre `2.5D`, `3D · Low`, `3D · Medium`, `3D · High`, le `HUD FPS` et le `Benchmark 60 s` (également accessible via `GET`/`PATCH /api/tv-display`). Le panneau `/admin` permet aussi de **changer l'hôte** parmi les joueurs connectés (`POST /api/admin/set-host` / `admin:set_host`) et de **passer directement la manche en cours** (`skip_round`).
+- **Surcharges locales par URL** : les paramètres `?stage3d=1`, `?quality=low|medium|high`, `?bench=1` et `?fps=1` restent disponibles sur `/tv` pour des tests locaux sur un onglet dédié.
+
+Sur le serveur Vite, ouvrir [la TV 3D](http://localhost:5173/tv?stage3d=1) et connecter les téléphones à `/play` sur l’adresse LAN. Les cinq manches utilisent les mêmes règles et le même serveur que la TV standard. Les rangs changent dans le classement, chaque candidat conserve son siège. Les lettres et les formes distinguent les choix sans dépendre de leur couleur.
+
+Pour comparer les profils sur le même écran, lancer successivement les parcours de 60 s [low](http://localhost:5173/tv?stage3d=1&quality=low&bench=1&fps=1), [medium](http://localhost:5173/tv?stage3d=1&quality=medium&bench=1&fps=1) et [high](http://localhost:5173/tv?stage3d=1&quality=high&bench=1&fps=1). Relever le moteur WebGL, la résolution, les FPS, les centiles et les pics géométriques. La cible en low et medium est de rester sous 50 appels et 35 000 triangles par image. Le chargement FBX est actif en medium et high (repli procédural en low ou si un fichier `.fbx` manque). Le benchmark scénarisé ne remplace pas une partie complète à huit. **Mesures antérieures aux nouvelles manches et aux retouches du studio sur PS4 Fat Linux (1080p, 4 joueurs procéduraux)** : `medium` = 59,9 FPS (1% low 34,7 · 37 draws · 19k tris), `high` = 59,5 FPS (1% low 24,8 · 61 draws · 76k tris) ; les modèles FBX multiples et les parties à huit restent à mesurer sur la console.
+
+Si le contexte WebGL est perdu, la TV repasse en 2.5D. Pour rester en 2.5D au rechargement, ouvrir [la TV standard](http://localhost:5173/tv) sans paramètres après avoir désactivé la 3D dans `/admin`. Les téléphones restent connectés au serveur.
+
+Sur un serveur de test démarré sur le port 3001, la simulation réinitialise la partie. Depuis la racine du Lab dans une console PowerShell dédiée, lancer les huit manches avec quatre bots.
+
+```powershell
+$env:BOT_COUNT='4'
+$env:ROUNDS='point-builder,pie-fight,speed-buzzer,point-stealer,stop-the-clock,pass-the-bomb,high-stakes,final-countdown'
+$env:QUESTIONS='2'
+$env:TIME_LIMIT='6'
+$env:SIM_TIMEOUT_MS='900000'
+npm.cmd run sim:bots
+```

@@ -134,7 +134,8 @@ export function createPieFightRoundPlugin(): RoundPlugin {
         pointsDelta: 0,
         streakBonus: 0,
         newStreak: input.currentStreak + 1,
-        triggersActionPhase: isFastest && getAliveCount() > 1,
+        triggersActionPhase:
+          isFastest && (getAliveCount() > 1 || (playersById.size === 1 && getAliveCount() === 1)),
       };
     },
 
@@ -149,7 +150,7 @@ export function createPieFightRoundPlugin(): RoundPlugin {
       }
 
       const eligibleTargetIds = Array.from(playersById.values())
-        .filter((p) => p.playerId !== actorPlayerId && p.status === 'alive' && p.lives > 0)
+        .filter((p) => p.status === 'alive' && p.lives > 0)
         .sort((a, b) => a.seatIndex - b.seatIndex)
         .map((p) => p.playerId);
 
@@ -161,20 +162,16 @@ export function createPieFightRoundPlugin(): RoundPlugin {
         kind: 'pie-throw',
         actorPlayerId,
         eligibleTargetIds,
+        rouletteStepMs: 450,
         promptTitle: 'LANCE TA TARTE !',
-        promptSubtitle: 'Choisis un adversaire encore en jeu (-1 vie)',
+        promptSubtitle: 'Vise juste… ou gare à ta tête !',
         pointsAmount: 0,
       };
     },
 
     resolveAction(_context, actorPlayerId, targetPlayerId) {
       const target = playersById.get(targetPlayerId);
-      if (
-        !target ||
-        targetPlayerId === actorPlayerId ||
-        target.status !== 'alive' ||
-        target.lives <= 0
-      ) {
+      if (!target || target.status !== 'alive' || target.lives <= 0) {
         return null;
       }
 
@@ -203,7 +200,13 @@ export function createPieFightRoundPlugin(): RoundPlugin {
     },
 
     shouldEndRoundEarly(): boolean {
-      return roundActive && playersById.size > 1 && getAliveCount() <= 1;
+      if (!roundActive) {
+        return false;
+      }
+      if (playersById.size <= 1) {
+        return getAliveCount() === 0;
+      }
+      return getAliveCount() <= 1;
     },
 
     getRoundEndPointBonuses(): Record<string, number> {

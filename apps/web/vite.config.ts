@@ -27,12 +27,14 @@ export default defineConfig({
   plugins: [react()],
   build: {
     assetsDir: 'static',
+    chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-socket': ['socket.io-client'],
           'vendor-tv-fx': ['gsap', 'howler'],
+          'vendor-three': ['three'],
         },
       },
     },

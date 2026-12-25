@@ -11,6 +11,10 @@ export interface TvRoundStageConfig {
   studioMood: StudioMood;
   musicMode: BgMusicMode;
   introTagline: string;
+  introIcon: string;
+  introAccentHex: string;
+  introRulesPills: readonly string[];
+  introHostLines: readonly string[];
   showSpeedLadder: boolean;
   speedTierPoints?: readonly number[];
   QuestionStageComponent: ComponentType<TvQuestionStageProps>;

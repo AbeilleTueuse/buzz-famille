@@ -1,3 +1,17 @@
+export const WAGER_AMOUNTS = [100, 250, 500] as const;
+export const BUZZER_SOUNDS = [
+  'klaxon',
+  'cow',
+  'train',
+  'boing',
+  'laser',
+  'bell',
+  'duck',
+  'siren',
+] as const;
+export function defaultBuzzer(seatIndex: number) {
+  return BUZZER_SOUNDS[seatIndex % BUZZER_SOUNDS.length] ?? BUZZER_SOUNDS[0];
+}
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 export const OPTIMAL_SINGLE_ROW_PLAYERS = 6;
@@ -175,7 +189,17 @@ export const CHARACTER_POSES = ['idle', 'happy', 'shocked', 'thinking'] as const
 
 export const EFFECT_OVERLAYS = ['pie_splat', 'smoke', 'confetti', 'crown'] as const;
 
-export const HOST_ACTIONS = ['pause', 'resume', 'skip', 'replay_audio', 'restart', 'quit'] as const;
+export const HOST_ACTIONS = ['pause', 'resume', 'skip', 'skip_round', 'replay_audio', 'restart', 'quit'] as const;
+
+export const STAGE3D_QUALITIES = ['low', 'medium', 'high'] as const;
+
+export const DEFAULT_TV_DISPLAY_STATE = {
+  stage3dEnabled: true,
+  quality: 'high' as const,
+  benchmark: false,
+  benchmarkRunId: 0,
+  showFps: false,
+} as const;
 
 export interface CharacterDescriptor {
   id: string;
@@ -185,14 +209,24 @@ export interface CharacterDescriptor {
 }
 
 export const DEFAULT_CHARACTERS: readonly CharacterDescriptor[] = [
-  { id: 'char-1', name: 'Mamie Punk', accentColor: '#F15BB5', tagline: 'Crête fluo & réflexes éclair' },
+  {
+    id: 'char-1',
+    name: 'Mamie Punk',
+    accentColor: '#F15BB5',
+    tagline: 'Crête fluo & réflexes éclair',
+  },
   { id: 'char-2', name: 'Rockeur', accentColor: '#FF5A5F', tagline: 'Solo de buzzer garanti' },
   { id: 'char-3', name: 'Astronaute', accentColor: '#00C2FF', tagline: 'La tête dans les étoiles' },
   { id: 'char-4', name: 'Pirate', accentColor: '#FF9F1C', tagline: 'Prêt à piller le score' },
   { id: 'char-5', name: 'Savant Fou', accentColor: '#06D6A0', tagline: 'Calculs à haute tension' },
   { id: 'char-6', name: 'Catcheur', accentColor: '#9B5DE5', tagline: 'Entrée fracassante' },
   { id: 'char-7', name: 'Détective', accentColor: '#FFD166', tagline: 'Démasque les pièges' },
-  { id: 'char-8', name: 'Chef Cuisto', accentColor: '#4CC9F0', tagline: 'As des tartes à la crème' },
+  {
+    id: 'char-8',
+    name: 'Chef Cuisto',
+    accentColor: '#4CC9F0',
+    tagline: 'As des tartes à la crème',
+  },
 ];
 
 export const SOCKET_EVENTS = {
@@ -220,8 +254,12 @@ export const SOCKET_EVENTS = {
   GAME_START: 'game:start',
   GAME_RESET: 'game:reset',
   PLAYER_SELECT_THEME: 'player:select_theme',
+  PLAYER_WAGER: 'player:wager',
   PLAYER_ANSWER: 'player:answer',
   PLAYER_ACTION: 'player:action',
   AUDIO_REPLAY: 'audio:replay',
   TV_QUESTION_AUDIO_ENDED: 'tv:question_audio_ended',
+  TV_DISPLAY_STATE: 'tv:display_state',
+  ADMIN_UPDATE_TV_DISPLAY: 'admin:update_tv_display',
+  ADMIN_SET_HOST: 'admin:set_host',
 } as const;

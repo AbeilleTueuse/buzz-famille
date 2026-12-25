@@ -1,3 +1,6 @@
+import { createPassTheBomb } from './plugins/pass-the-bomb.js';
+import { createHighStakes } from './plugins/high-stakes.js';
+import { stopTheClock } from './plugins/stop-the-clock.js';
 import type { RoundDefinition, RoundTypeId } from '@buzz/shared';
 import { classicRoundPlugin } from './plugins/classic.js';
 import { createFinalCountdownRoundPlugin } from './plugins/final-countdown.js';
@@ -41,6 +44,9 @@ export function createDefaultRoundRegistry(): RoundRegistry {
   registry.register(createPieFightRoundPlugin());
   registry.register(speedBuzzerRoundPlugin);
   registry.register(pointStealerRoundPlugin);
+  registry.register(stopTheClock);
+  registry.register(createPassTheBomb());
+  registry.register(createHighStakes());
   registry.register(classicRoundPlugin);
   registry.register(createFinalCountdownRoundPlugin());
   return registry;

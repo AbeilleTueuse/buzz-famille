@@ -6,6 +6,7 @@ import type {
   QuestionReveal,
   RoundDefinition,
   RoundPublicState,
+  Wager,
 } from '@buzz/shared';
 
 export interface RoundRuntimeContext {
@@ -51,6 +52,7 @@ export interface RoundActionPrompt {
   kind: ActionPhaseKind;
   actorPlayerId: string;
   eligibleTargetIds: string[];
+  rouletteStepMs?: number;
   promptTitle: string;
   promptSubtitle: string;
   pointsAmount: number;
@@ -69,6 +71,14 @@ export interface RoundActionResolution {
 export interface RoundPlugin {
   readonly definition: RoundDefinition;
   onRoundStart?(context: RoundRuntimeContext): void;
+  readonly waitForDeadline?: boolean;
+  setWager?(playerId: string, amount: Wager): void;
+  // Tours successifs sur une même échéance, sans passer par REVEAL entre les réponses.
+  readonly timedTurns?: {
+    id(): string;
+    advance(correct: boolean, now: number): void;
+    finish(expired: boolean): string;
+  };
   onQuestionStart?(context: RoundRuntimeContext): void;
   onAnsweringStart?(context: RoundRuntimeContext, callbacks: RoundLiveCallbacks): void;
   onAnsweringPause?(paused: boolean, nowMs: number): void;
@@ -77,7 +87,10 @@ export interface RoundPlugin {
   onAnswer(context: RoundRuntimeContext, input: RoundAnswerInput): RoundAnswerOutcome;
   onReveal?(context: RoundRuntimeContext): void;
   onAction?(context: RoundRuntimeContext, input: RoundActionInput): void;
-  createActionPrompt?(context: RoundRuntimeContext, reveal: QuestionReveal): RoundActionPrompt | null;
+  createActionPrompt?(
+    context: RoundRuntimeContext,
+    reveal: QuestionReveal,
+  ): RoundActionPrompt | null;
   resolveAction?(
     context: RoundRuntimeContext,
     actorPlayerId: string,

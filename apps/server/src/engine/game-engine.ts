@@ -1,3 +1,10 @@
+import {
+  PlayerWagerPayloadSchema,
+  type PlayerWagerPayload,
+  defaultBuzzer,
+  type BuzzerSoundId,
+  rouletteTarget,
+} from '@buzz/shared';
 import crypto from 'node:crypto';
 import {
   CONTROLLER_COLORS,
@@ -53,6 +60,7 @@ import {
   pickRandomThemeCategories,
   selectQuestionsForMatch,
   selectQuestionsForRoundTheme,
+  updatePlayerBuzzer,
   updatePlayerAvatar,
 } from '../db/players.js';
 import { getAppSettings, updateAppSettings } from '../db/settings.js';
@@ -80,7 +88,7 @@ export interface GameEngineTimings {
 }
 
 const DEFAULT_TIMINGS: GameEngineTimings = {
-  roundIntroMs: 3200,
+  roundIntroMs: 5200,
   themeSelectMs: 12000,
   themePickedDelayMs: 1200,
   questionReadingMinMs: 2500,
@@ -121,6 +129,7 @@ export interface MenuActorContext {
 const SETTINGS_ROW_COUNT = 5; // 0: autoOpenQr, 1: hostVol, 2: musicVol, 3: sfxVol, 4: muted
 
 interface InternalPlayerState {
+  buzzerSoundId: BuzzerSoundId;
   playerId: string;
   sessionToken: string;
   socketId: string | null;
@@ -215,6 +224,8 @@ export class GameEngine {
   private roundEventsLog: CompletedRoundEventRecord[] = [];
   private pendingAnswers = new Map<string, PendingAnswer>();
   private answerOrderCounter = 0;
+  private turnDeck: Question[] = [];
+  private turnElapsedMs = 0;
   private currentReveal: QuestionReveal | null = null;
   private currentActionPhase: ActionPhaseState | null = null;
   private questionsSinceLastFahh = 99;
@@ -340,9 +351,9 @@ export class GameEngine {
     const actorCtrl = this.resolveActorController(actor);
     return Boolean(
       actorCtrl &&
-        actorCtrl.status === 'ready' &&
-        this.hostControllerId !== null &&
-        actorCtrl.deviceId === this.hostControllerId,
+      actorCtrl.status === 'ready' &&
+      this.hostControllerId !== null &&
+      actorCtrl.deviceId === this.hostControllerId,
     );
   }
 
@@ -390,6 +401,40 @@ export class GameEngine {
 
   isHostDeviceId(deviceId?: string | null): boolean {
     return Boolean(deviceId && this.hostControllerId && this.hostControllerId === deviceId);
+  }
+
+  setHost(target: { deviceId?: string; playerId?: string }, isAuthorized: boolean): void {
+    if (!isAuthorized) {
+      throw new GameEngineError('FORBIDDEN', 'Action réservée à l’administrateur ou à la TV.');
+    }
+
+    let matchedCtrl: InternalControllerState | null = null;
+    if (target.deviceId) {
+      const byDevice = this.controllersByDeviceId.get(target.deviceId);
+      if (byDevice && byDevice.status === 'ready') {
+        matchedCtrl = byDevice;
+      }
+    }
+    if (!matchedCtrl && target.playerId) {
+      for (const ctrl of this.controllersByDeviceId.values()) {
+        if (ctrl.status === 'ready' && ctrl.playerId === target.playerId) {
+          matchedCtrl = ctrl;
+          break;
+        }
+      }
+    }
+
+    const candidatePlayerId = target.playerId ?? matchedCtrl?.playerId ?? null;
+    const matchedPlayer = candidatePlayerId ? (this.playersById.get(candidatePlayerId) ?? null) : null;
+
+    if (!matchedCtrl && !matchedPlayer) {
+      throw new GameEngineError('HOST_TARGET_NOT_FOUND', 'Joueur cible introuvable ou non prêt.');
+    }
+
+    this.clearHostFailoverTimer();
+    this.hostControllerId = matchedCtrl?.deviceId ?? null;
+    this.hostPlayerId = matchedPlayer?.playerId ?? matchedCtrl?.playerId ?? null;
+    this.onStateChange();
   }
 
   isSocketHost(socketId: string, deviceId?: string, playerId?: string): boolean {
@@ -518,16 +563,14 @@ export class GameEngine {
     }
 
     const controllerNumber = this.pickNextControllerNumber();
-    const color =
-      CONTROLLER_COLORS[(controllerNumber - 1) % CONTROLLER_COLORS.length] ?? '#00C2FF';
+    const color = CONTROLLER_COLORS[(controllerNumber - 1) % CONTROLLER_COLORS.length] ?? '#00C2FF';
     const now = Date.now();
     const ctrl: InternalControllerState = {
       deviceId: payload.deviceId,
       socketId,
       controllerNumber,
       status: nextStatus,
-      label:
-        nextStatus === 'ready' && profile?.name ? profile.name : `Manette ${controllerNumber}`,
+      label: nextStatus === 'ready' && profile?.name ? profile.name : `Manette ${controllerNumber}`,
       color,
       playerId: profile?.id ?? null,
       playerName: profile?.name ?? null,
@@ -577,6 +620,13 @@ export class GameEngine {
       );
     }
 
+    if (
+      payload.buzzerSoundId !== undefined &&
+      payload.buzzerSoundId !== (profile.buzzerSoundId ?? null)
+    ) {
+      updatePlayerBuzzer(this.db, profile.id, payload.buzzerSoundId);
+      profile.buzzerSoundId = payload.buzzerSoundId ?? undefined;
+    }
     let finalAvatarId = profile.avatarId;
     if (payload.avatarId && payload.avatarId !== profile.avatarId) {
       updatePlayerAvatar(this.db, profile.id, payload.avatarId);
@@ -646,6 +696,7 @@ export class GameEngine {
       const seated = this.playersById.get(profile.id);
       if (seated) {
         seated.avatarId = finalAvatarId;
+        seated.buzzerSoundId = profile.buzzerSoundId ?? defaultBuzzer(seated.seatIndex);
         seated.name = profile.name;
         seated.socketId = socketId;
         seated.connected = true;
@@ -760,11 +811,19 @@ export class GameEngine {
       }
       return;
     }
-    if (payload.toggleCustomRound && this.phase === 'LOBBY' && this.menuState.lobbyStep === 'CUSTOM_ROUNDS') {
+    if (
+      payload.toggleCustomRound &&
+      this.phase === 'LOBBY' &&
+      this.menuState.lobbyStep === 'CUSTOM_ROUNDS'
+    ) {
       this.toggleCustomRoundSelection(payload.toggleCustomRound);
       return;
     }
-    if (payload.confirmCustomRounds && this.phase === 'LOBBY' && this.menuState.lobbyStep === 'CUSTOM_ROUNDS') {
+    if (
+      payload.confirmCustomRounds &&
+      this.phase === 'LOBBY' &&
+      this.menuState.lobbyStep === 'CUSTOM_ROUNDS'
+    ) {
       this.confirmCustomRoundsSelection();
       return;
     }
@@ -784,20 +843,29 @@ export class GameEngine {
     if (count <= 0) {
       return 0;
     }
-    return ((index + delta) % count + count) % count;
+    return (((index + delta) % count) + count) % count;
   }
 
   private adjustSettingByRow(rowIndex: number, delta: number, actor?: MenuActorContext): void {
     if (rowIndex === 0) {
       this.updateSettings({ autoOpenQrOnLaunch: !this.settings.autoOpenQrOnLaunch }, actor);
     } else if (rowIndex === 1) {
-      const next = Math.max(0, Math.min(1, Math.round((this.settings.hostVolume + delta * 0.1) * 10) / 10));
+      const next = Math.max(
+        0,
+        Math.min(1, Math.round((this.settings.hostVolume + delta * 0.1) * 10) / 10),
+      );
       this.updateSettings({ hostVolume: next }, actor);
     } else if (rowIndex === 2) {
-      const next = Math.max(0, Math.min(1, Math.round((this.settings.musicVolume + delta * 0.1) * 10) / 10));
+      const next = Math.max(
+        0,
+        Math.min(1, Math.round((this.settings.musicVolume + delta * 0.1) * 10) / 10),
+      );
       this.updateSettings({ musicVolume: next }, actor);
     } else if (rowIndex === 3) {
-      const next = Math.max(0, Math.min(1, Math.round((this.settings.sfxVolume + delta * 0.1) * 10) / 10));
+      const next = Math.max(
+        0,
+        Math.min(1, Math.round((this.settings.sfxVolume + delta * 0.1) * 10) / 10),
+      );
       this.updateSettings({ sfxVolume: next }, actor);
     } else if (rowIndex === 4) {
       this.updateSettings({ muted: !this.settings.muted }, actor);
@@ -863,7 +931,8 @@ export class GameEngine {
   private confirmCustomRoundsSelection(): void {
     const validIds = this.menuState.customRoundIds.filter((id) => this.roundRegistry.has(id));
     const fallbackDef =
-      this.roundRegistry.get('point-builder')?.definition ?? this.roundRegistry.listDefinitions()[0];
+      this.roundRegistry.get('point-builder')?.definition ??
+      this.roundRegistry.listDefinitions()[0];
     const rounds: LobbyRoundConfig[] =
       validIds.length > 0
         ? validIds.map((id) => {
@@ -966,7 +1035,12 @@ export class GameEngine {
         this.returnToHomeMenu(actor);
         return true;
       }
-      if (direction === 'up' || direction === 'left' || direction === 'down' || direction === 'right') {
+      if (
+        direction === 'up' ||
+        direction === 'left' ||
+        direction === 'down' ||
+        direction === 'right'
+      ) {
         this.menuState.focusIndex = this.menuState.focusIndex === 0 ? 1 : 0;
         this.onStateChange();
         return true;
@@ -1135,12 +1209,20 @@ export class GameEngine {
         return true;
       }
       if (direction === 'up') {
-        this.menuState.focusIndex = this.clampCycle(this.menuState.focusIndex, -1, SETTINGS_ROW_COUNT);
+        this.menuState.focusIndex = this.clampCycle(
+          this.menuState.focusIndex,
+          -1,
+          SETTINGS_ROW_COUNT,
+        );
         this.onStateChange();
         return true;
       }
       if (direction === 'down') {
-        this.menuState.focusIndex = this.clampCycle(this.menuState.focusIndex, 1, SETTINGS_ROW_COUNT);
+        this.menuState.focusIndex = this.clampCycle(
+          this.menuState.focusIndex,
+          1,
+          SETTINGS_ROW_COUNT,
+        );
         this.onStateChange();
         return true;
       }
@@ -1390,10 +1472,7 @@ export class GameEngine {
     }
 
     if (this.menuState.lobbyStep !== 'SEATING') {
-      throw new GameEngineError(
-        'PRESET_NOT_SELECTED',
-        'L’hôte choisit d’abord le type de partie.',
-      );
+      throw new GameEngineError('PRESET_NOT_SELECTED', 'L’hôte choisit d’abord le type de partie.');
     }
 
     const devId = payload.deviceId ?? this.socketToDeviceId.get(socketId);
@@ -1490,6 +1569,7 @@ export class GameEngine {
       ctrl?.color ?? CONTROLLER_COLORS[seatIndex % CONTROLLER_COLORS.length] ?? '#00C2FF';
 
     const state: InternalPlayerState = {
+      buzzerSoundId: profile.buzzerSoundId ?? defaultBuzzer(seatIndex),
       playerId: profile.id,
       sessionToken,
       socketId,
@@ -1827,7 +1907,8 @@ export class GameEngine {
     const basePool = connected.length > 0 ? connected : seated;
     const freshPool = basePool.filter((p) => !this.themeChooserHistory.includes(p.playerId));
     const candidates = freshPool.length > 0 ? freshPool : basePool;
-    const chosen = candidates[Math.floor(Math.random() * candidates.length)] ?? candidates[0] ?? null;
+    const chosen =
+      candidates[Math.floor(Math.random() * candidates.length)] ?? candidates[0] ?? null;
     if (chosen && !this.themeChooserHistory.includes(chosen.playerId)) {
       this.themeChooserHistory.push(chosen.playerId);
     }
@@ -1850,7 +1931,14 @@ export class GameEngine {
       );
       // Exclut les questions déjà jouées dans cette partie si le stock le permet
       const fresh = picked.filter((q) => !this.usedQuestionIdsInMatch.has(q.id));
-      const finalQuestions = fresh.length >= Math.min(3, roundConfig.questionCount) ? fresh : picked;
+      const finalQuestions = plugin.timedTurns
+        ? Array.from(
+            { length: roundConfig.questionCount },
+            (_, i) => picked[i % picked.length]!,
+          ).filter(Boolean)
+        : fresh.length >= Math.min(3, roundConfig.questionCount)
+          ? fresh
+          : picked;
       for (const q of finalQuestions) {
         this.usedQuestionIdsInMatch.add(q.id);
       }
@@ -1998,6 +2086,8 @@ export class GameEngine {
     plugin?.onQuestionStart?.(this.buildRuntimeContext());
 
     this.phase = 'QUESTION_READING';
+    this.turnDeck = [];
+    this.turnElapsedMs = 0;
     this.audioEndedQuestionId = null;
     this.pendingAnswers.clear();
     this.answerOrderCounter = 0;
@@ -2055,11 +2145,13 @@ export class GameEngine {
 
   private checkAllEligiblePlayersAnswered(): void {
     const plugin = this.getActiveRoundPlugin();
+    if (plugin?.waitForDeadline) return;
     const eligiblePlayers = Array.from(this.playersById.values()).filter(
       (p) => p.connected && (plugin?.canPlayerAnswer ? plugin.canPlayerAnswer(p.playerId) : true),
     );
     const allAnswered =
-      eligiblePlayers.length > 0 && eligiblePlayers.every((p) => this.pendingAnswers.has(p.playerId));
+      eligiblePlayers.length > 0 &&
+      eligiblePlayers.every((p) => this.pendingAnswers.has(p.playerId));
 
     if (allAnswered && !this.earlyAdvanceTimer) {
       const currentToken = this.phaseToken;
@@ -2085,7 +2177,66 @@ export class GameEngine {
     this.onStateChange();
   }
 
-  submitAnswer(socketId: string, choiceIndex: number, sessionToken?: string): void {
+  submitWager(socketId: string, input: PlayerWagerPayload): void {
+    const parsed = PlayerWagerPayloadSchema.safeParse(input);
+    if (!parsed.success) throw new GameEngineError('INVALID_WAGER', 'Mise invalide.');
+    const { amount, questionId, sessionToken } = parsed.data;
+    const plugin = this.getActiveRoundPlugin();
+    const id = this.resolvePlayerIdForSocket(socketId, sessionToken);
+    if (
+      !id ||
+      !this.playersById.has(id) ||
+      !plugin?.setWager ||
+      this.paused ||
+      (this.phase !== 'QUESTION_READING' && this.phase !== 'ANSWERING') ||
+      this.getCurrentQuestionInternal()?.id !== questionId ||
+      this.pendingAnswers.has(id) ||
+      (this.phaseEndsAt !== null && Date.now() >= this.phaseEndsAt)
+    ) {
+      throw new GameEngineError('WAGER_CLOSED', 'Mise fermée.');
+    }
+    plugin.setWager(id, amount);
+    this.onStateChange();
+  }
+
+  private recordStats(
+    player: InternalPlayerState,
+    question: Question,
+    isCorrect: boolean,
+    responseTimeMs: number,
+  ): void {
+    player.totalAnswered += 1;
+    player.totalResponseTimeMs += responseTimeMs;
+    if (isCorrect) {
+      player.correctCount += 1;
+    }
+    player.lastResult = isCorrect ? 'correct' : 'wrong';
+
+    const prevCat = player.categoryStatsDelta[question.category] ?? { correct: 0, total: 0 };
+    player.categoryStatsDelta[question.category] = {
+      correct: prevCat.correct + (isCorrect ? 1 : 0),
+      total: prevCat.total + 1,
+    };
+  }
+  private nextTimedQuestion(current: Question): Question {
+    if (!this.turnDeck.length) {
+      const choices = selectQuestionsForMatch(this.db, 40, this.config.selectedCategories).filter(
+        (q) => q.id !== current.id,
+      );
+      const fresh = choices.filter((q) => !this.usedQuestionIdsInMatch.has(q.id));
+      this.turnDeck = fresh.length ? fresh : choices;
+    }
+    const next = this.turnDeck.pop() ?? current;
+    this.usedQuestionIdsInMatch.add(next.id);
+    if (!this.askedQuestionIds.includes(next.id)) this.askedQuestionIds.push(next.id);
+    return next;
+  }
+  submitAnswer(
+    socketId: string,
+    choiceIndex: number,
+    sessionToken?: string,
+    turnId?: string,
+  ): void {
     if (this.phase !== 'ANSWERING' || this.paused) {
       throw new GameEngineError('NOT_ANSWERING', 'Impossible de répondre à ce moment.');
     }
@@ -2100,12 +2251,46 @@ export class GameEngine {
     }
 
     const plugin = this.getActiveRoundPlugin();
+    const turns = plugin?.timedTurns;
+    if (turns && (turns.id() !== turnId || !plugin.canPlayerAnswer?.(playerId)))
+      throw new GameEngineError('NOT_ANSWERING', 'Ce tour ne vous appartient pas.');
     if (plugin?.canPlayerAnswer && !plugin.canPlayerAnswer(playerId)) {
       throw new GameEngineError('PLAYER_ELIMINATED', 'Tu es éliminé de cette manche.');
     }
 
     const nowMs = Date.now();
-    const responseTimeMs = Math.max(0, nowMs - this.phaseStartedAt);
+    if (this.phaseEndsAt === null || nowMs >= this.phaseEndsAt)
+      throw new GameEngineError('NOT_ANSWERING', 'Temps écoulé.');
+    // Le temps de pause ne fait pas partie du délai de réponse.
+    const duration = (this.getCurrentRoundConfig()?.timeLimitSec ?? 0) * 1000;
+    const responseTimeMs = Math.max(0, duration - (this.phaseEndsAt - nowMs));
+    if (turns) {
+      const question = this.getCurrentQuestionInternal()!;
+      const player = this.playersById.get(playerId)!;
+      const correct = choiceIndex === question.correctIndex;
+      const elapsed = Math.max(0, responseTimeMs - this.turnElapsedMs);
+      const next = this.nextTimedQuestion(question);
+      this.turnElapsedMs = responseTimeMs;
+      this.recordStats(player, question, correct, elapsed);
+      player.streak = correct ? player.streak + 1 : 0;
+      player.maxStreak = Math.max(player.streak, player.maxStreak);
+      this.roundEventsLog.push({
+        roundIndex: this.roundIndex,
+        roundType: plugin.definition.id,
+        questionId: question.id,
+        actorPlayerId: playerId,
+        targetPlayerId: null,
+        eventType: correct ? 'ANSWER_CORRECT' : 'ANSWER_WRONG',
+        pointsDelta: 0,
+        responseTimeMs: elapsed,
+        payload: { choiceIndex },
+        createdAt: new Date(nowMs).toISOString(),
+      });
+      this.roundQuestions[this.roundIndex]![this.questionIndex] = next;
+      turns.advance(correct, nowMs);
+      this.onStateChange();
+      return;
+    }
     this.answerOrderCounter += 1;
     this.pendingAnswers.set(playerId, {
       choiceIndex,
@@ -2140,7 +2325,11 @@ export class GameEngine {
     const prevRanks = this.computeRanksMap();
     const prevLeaderCandidate = [...sortedPlayers]
       .filter((p) => p.score > 0)
-      .sort((a, b) => (prevRanks.get(a.playerId) ?? 99) - (prevRanks.get(b.playerId) ?? 99) || a.seatIndex - b.seatIndex)[0];
+      .sort(
+        (a, b) =>
+          (prevRanks.get(a.playerId) ?? 99) - (prevRanks.get(b.playerId) ?? 99) ||
+          a.seatIndex - b.seatIndex,
+      )[0];
     const prevLeaderId = prevLeaderCandidate?.playerId ?? null;
 
     const prevStreaks = new Map<string, number>();
@@ -2157,7 +2346,9 @@ export class GameEngine {
         const isCorrect = pending !== undefined && pending.choiceIndex === question.correctIndex;
         return isCorrect && pending ? { player, pending } : null;
       })
-      .filter((entry): entry is { player: InternalPlayerState; pending: PendingAnswer } => entry !== null)
+      .filter(
+        (entry): entry is { player: InternalPlayerState; pending: PendingAnswer } => entry !== null,
+      )
       .sort(
         (a, b) =>
           a.pending.responseTimeMs - b.pending.responseTimeMs ||
@@ -2169,6 +2360,8 @@ export class GameEngine {
     correctEntries.forEach((entry, idx) => {
       correctSpeedRankByPlayerId.set(entry.player.playerId, idx + 1);
     });
+    const expired = this.phaseEndsAt !== null && Date.now() >= this.phaseEndsAt;
+    const timedResult = plugin.timedTurns?.finish(expired);
     const totalCorrectCount = correctEntries.length;
     const fastestCorrectEntry = correctEntries[0] ?? null;
 
@@ -2178,7 +2371,9 @@ export class GameEngine {
       const pending = this.pendingAnswers.get(player.playerId);
       const isCorrect = pending !== undefined && pending.choiceIndex === question.correctIndex;
       const responseTimeMs = pending?.responseTimeMs ?? null;
-      const speedRank = isCorrect ? (correctSpeedRankByPlayerId.get(player.playerId) ?? null) : null;
+      const speedRank = isCorrect
+        ? (correctSpeedRankByPlayerId.get(player.playerId) ?? null)
+        : null;
 
       if (pending) {
         choiceCounts[pending.choiceIndex as 0 | 1 | 2 | 3] += 1;
@@ -2200,18 +2395,8 @@ export class GameEngine {
       player.streak = outcome.newStreak;
       player.maxStreak = Math.max(player.maxStreak, outcome.newStreak);
       player.lastPointsDelta = outcome.pointsDelta;
-      player.totalAnswered += 1;
-      player.totalResponseTimeMs += responseTimeMs ?? timeLimitMs;
-      if (isCorrect) {
-        player.correctCount += 1;
-      }
-      player.lastResult = isCorrect ? 'correct' : 'wrong';
-
-      const prevCat = player.categoryStatsDelta[question.category] ?? { correct: 0, total: 0 };
-      player.categoryStatsDelta[question.category] = {
-        correct: prevCat.correct + (isCorrect ? 1 : 0),
-        total: prevCat.total + 1,
-      };
+      if (!plugin.timedTurns)
+        this.recordStats(player, question, isCorrect, responseTimeMs ?? timeLimitMs);
 
       const rawTowerDelta = outcome.metadata?.['towerDeltaMs'];
       playerResults.push({
@@ -2231,22 +2416,23 @@ export class GameEngine {
         towerDeltaMs: typeof rawTowerDelta === 'number' ? rawTowerDelta : null,
       });
 
-      this.roundEventsLog.push({
-        roundIndex: this.roundIndex,
-        roundType: roundConfig.roundTypeId,
-        questionId: question.id,
-        actorPlayerId: player.playerId,
-        targetPlayerId: null,
-        eventType: isCorrect ? 'ANSWER_CORRECT' : pending ? 'ANSWER_WRONG' : 'ANSWER_TIMEOUT',
-        pointsDelta: outcome.pointsDelta,
-        responseTimeMs,
-        payload: {
-          choiceIndex: pending?.choiceIndex ?? null,
-          streakBonus: outcome.streakBonus,
-          speedRank,
-        },
-        createdAt: nowIso,
-      });
+      if (!plugin.timedTurns || (expired && plugin.canPlayerAnswer?.(player.playerId)))
+        this.roundEventsLog.push({
+          roundIndex: this.roundIndex,
+          roundType: roundConfig.roundTypeId,
+          questionId: question.id,
+          actorPlayerId: player.playerId,
+          targetPlayerId: null,
+          eventType: isCorrect ? 'ANSWER_CORRECT' : pending ? 'ANSWER_WRONG' : 'ANSWER_TIMEOUT',
+          pointsDelta: outcome.pointsDelta,
+          responseTimeMs,
+          payload: {
+            choiceIndex: pending?.choiceIndex ?? null,
+            streakBonus: outcome.streakBonus,
+            speedRank,
+          },
+          createdAt: nowIso,
+        });
     }
 
     // Laisse le plugin finaliser l'état (ex. éliminations / survivants) avant le calcul des rangs et réactions
@@ -2281,7 +2467,8 @@ export class GameEngine {
           (a.responseTimeMs ?? Number.MAX_SAFE_INTEGER) -
             (b.responseTimeMs ?? Number.MAX_SAFE_INTEGER),
       )[0];
-    const questionWinnerId = topScorerResult?.playerId ?? fastestCorrectEntry?.player.playerId ?? null;
+    const questionWinnerId =
+      topScorerResult?.playerId ?? fastestCorrectEntry?.player.playerId ?? null;
 
     const brokenStreakPlayer = sortedPlayers
       .filter((p) => p.lastResult === 'wrong' && (prevStreaks.get(p.playerId) ?? 0) >= 3)
@@ -2296,31 +2483,38 @@ export class GameEngine {
       ? (this.playersById.get(sprintWinnerId)?.name ?? null)
       : null;
 
-    const hostReaction = buildHostReaction({
-      totalPlayers: sortedPlayers.length,
-      correctCount: totalCorrectCount,
-      isNewLeader,
-      newLeaderId,
-      newLeaderName: nextLeaderCandidate?.name ?? null,
-      fastestCorrectPlayer: fastestCorrectEntry
-        ? {
-            playerId: fastestCorrectEntry.player.playerId,
-            name: fastestCorrectEntry.player.name,
-            responseTimeMs: fastestCorrectEntry.pending.responseTimeMs,
-          }
-        : null,
-      brokenStreakPlayer: brokenStreakPlayer
-        ? {
-            playerId: brokenStreakPlayer.playerId,
-            name: brokenStreakPlayer.name,
-            previousStreak: prevStreaks.get(brokenStreakPlayer.playerId) ?? 0,
-          }
-        : null,
-      questionsSinceLastFahh: this.questionsSinceLastFahh,
-      seed: this.reactionSeed++,
-      eliminatedNames,
-      sprintWinnerName,
-    });
+    const hostReaction = timedResult
+      ? {
+          mood: 'clash' as const,
+          line: timedResult,
+          stinger: 'none' as const,
+          targetPlayerId: null,
+        }
+      : buildHostReaction({
+          totalPlayers: sortedPlayers.length,
+          correctCount: totalCorrectCount,
+          isNewLeader,
+          newLeaderId,
+          newLeaderName: nextLeaderCandidate?.name ?? null,
+          fastestCorrectPlayer: fastestCorrectEntry
+            ? {
+                playerId: fastestCorrectEntry.player.playerId,
+                name: fastestCorrectEntry.player.name,
+                responseTimeMs: fastestCorrectEntry.pending.responseTimeMs,
+              }
+            : null,
+          brokenStreakPlayer: brokenStreakPlayer
+            ? {
+                playerId: brokenStreakPlayer.playerId,
+                name: brokenStreakPlayer.name,
+                previousStreak: prevStreaks.get(brokenStreakPlayer.playerId) ?? 0,
+              }
+            : null,
+          questionsSinceLastFahh: this.questionsSinceLastFahh,
+          seed: this.reactionSeed++,
+          eliminatedNames,
+          sprintWinnerName,
+        });
 
     if (hostReaction.stinger === 'fahh') {
       this.questionsSinceLastFahh = 0;
@@ -2379,6 +2573,13 @@ export class GameEngine {
       actorName: actor.name,
       actorAvatarId: actor.avatarId,
       eligibleTargetIds: [...prompt.eligibleTargetIds],
+      ...(prompt.rouletteStepMs
+        ? {
+            rouletteTargets: [...prompt.eligibleTargetIds],
+            rouletteStepMs: prompt.rouletteStepMs,
+            rouletteStartedAtMs: Date.now(),
+          }
+        : {}),
       promptTitle: prompt.promptTitle,
       promptSubtitle: prompt.promptSubtitle,
       pointsAmount: prompt.pointsAmount,
@@ -2390,13 +2591,11 @@ export class GameEngine {
 
     this.phase = 'ACTION_PHASE';
     this.phaseStartedAt = Date.now();
-    this.schedulePhaseAdvance(this.timings.actionSelectMs, () =>
-      this.autoResolveCurrentAction(),
-    );
+    this.schedulePhaseAdvance(this.timings.actionSelectMs, () => this.autoResolveCurrentAction());
     this.onStateChange();
   }
 
-  submitPlayerAction(socketId: string, targetPlayerId: string, sessionToken?: string): void {
+  submitPlayerAction(socketId: string, targetPlayerId?: string, sessionToken?: string): void {
     if (this.phase !== 'ACTION_PHASE' || this.paused || !this.currentActionPhase) {
       throw new GameEngineError('NOT_ACTION_PHASE', 'Aucune action spéciale en cours.');
     }
@@ -2413,15 +2612,29 @@ export class GameEngine {
         'Ce n’est pas à ton tour de choisir une cible.',
       );
     }
-    if (!this.currentActionPhase.eligibleTargetIds.includes(targetPlayerId)) {
+    const now = Date.now();
+    if (this.phaseEndsAt !== null && now >= this.phaseEndsAt) {
+      this.autoResolveCurrentAction();
+      return;
+    }
+    const target = rouletteTarget(this.currentActionPhase, now) ?? targetPlayerId;
+    if (!target || !this.currentActionPhase.eligibleTargetIds.includes(target)) {
       throw new GameEngineError('INVALID_ACTION_TARGET', 'Cible invalide.');
     }
-    this.resolveCurrentAction(targetPlayerId, false);
+    this.resolveCurrentAction(target, false);
   }
 
   private autoResolveCurrentAction(): void {
     if (!this.currentActionPhase || this.currentActionPhase.resolvedTargetId !== null) {
       this.advanceAfterQuestionOrAction();
+      return;
+    }
+    const target = rouletteTarget(
+      this.currentActionPhase,
+      Math.min(Date.now(), this.phaseEndsAt ?? Infinity),
+    );
+    if (target) {
+      this.resolveCurrentAction(target, true);
       return;
     }
     const eligible = this.currentActionPhase.eligibleTargetIds
@@ -2751,11 +2964,7 @@ export class GameEngine {
     }
   }
 
-  handleHostControl(
-    action: HostAction,
-    isAuthorized: boolean,
-    actorName?: string | null,
-  ): void {
+  handleHostControl(action: HostAction, isAuthorized: boolean, actorName?: string | null): void {
     if (!isAuthorized) {
       throw new GameEngineError('FORBIDDEN', 'Seul l’hôte peut utiliser les contrôles de partie.');
     }
@@ -2770,6 +2979,9 @@ export class GameEngine {
         return;
       }
       this.paused = true;
+      if (this.currentActionPhase?.rouletteTargets && !this.currentActionPhase.resolvedTargetId) {
+        this.currentActionPhase = { ...this.currentActionPhase, roulettePausedAtMs: Date.now() };
+      }
       this.pausedBy = actorName ?? null;
       if (this.phaseEndsAt !== null) {
         this.remainingMsWhenPaused = Math.max(0, this.phaseEndsAt - Date.now());
@@ -2790,6 +3002,15 @@ export class GameEngine {
       this.paused = false;
       this.pausedBy = null;
       const advanceHandler = this.getAdvanceHandlerForCurrentPhase();
+      const pending = this.currentActionPhase;
+      if (pending?.roulettePausedAtMs !== undefined && pending.rouletteStartedAtMs !== undefined) {
+        this.currentActionPhase = {
+          ...pending,
+          rouletteStartedAtMs:
+            pending.rouletteStartedAtMs + Date.now() - pending.roulettePausedAtMs,
+        };
+        delete this.currentActionPhase.roulettePausedAtMs;
+      }
       const remaining = this.remainingMsWhenPaused ?? 1000;
       this.remainingMsWhenPaused = null;
       if (advanceHandler) {
@@ -2809,6 +3030,35 @@ export class GameEngine {
       this.clearTimers();
       const advanceHandler = this.getAdvanceHandlerForCurrentPhase();
       advanceHandler?.();
+      return;
+    }
+
+    if (action === 'skip_round') {
+      if (
+        this.phase === 'HOME_MENU' ||
+        this.phase === 'LOBBY' ||
+        this.phase === 'PODIUM_FINAL'
+      ) {
+        return;
+      }
+      const wasScoreboard = this.phase === 'SCOREBOARD';
+      this.paused = false;
+      this.pausedBy = null;
+      this.remainingMsWhenPaused = null;
+      this.clearTimers();
+      this.pendingAnswers.clear();
+      this.currentReveal = null;
+      this.currentActionPhase = null;
+      this.themeSelection = null;
+      if (!wasScoreboard) {
+        this.getActiveRoundPlugin()?.onRoundEnd?.(this.buildRuntimeContext());
+      }
+      if (this.roundIndex + 1 < this.config.rounds.length) {
+        this.roundIndex += 1;
+        this.enterRoundIntro();
+      } else {
+        this.enterPodiumFinal();
+      }
       return;
     }
 
@@ -2835,9 +3085,7 @@ export class GameEngine {
       this.audioReplayCounter += 1;
       if (this.phase === 'QUESTION_READING' && !this.paused) {
         this.audioEndedQuestionId = null;
-        this.schedulePhaseAdvance(this.getReadingFallbackMs(question), () =>
-          this.enterAnswering(),
-        );
+        this.schedulePhaseAdvance(this.getReadingFallbackMs(question), () => this.enterAnswering());
       }
       this.onAudioReplay?.({
         questionId: question.id,
@@ -2919,11 +3167,12 @@ export class GameEngine {
       return player.lastResult === 'correct' ? 'happy' : 'shocked';
     }
     if (this.phase === 'ACTION_PHASE' && this.currentActionPhase) {
+      if (player.playerId === this.currentActionPhase.resolvedTargetId) return 'shocked';
       if (player.playerId === this.currentActionPhase.actorPlayerId) {
         return 'happy';
       }
       if (this.currentActionPhase.resolvedTargetId !== null) {
-        return player.playerId === this.currentActionPhase.resolvedTargetId ? 'shocked' : 'idle';
+        return 'idle';
       }
       return this.currentActionPhase.eligibleTargetIds.includes(player.playerId)
         ? 'shocked'
@@ -2936,10 +3185,7 @@ export class GameEngine {
     return 'idle';
   }
 
-  private resolveEffectsForPlayer(
-    player: InternalPlayerState,
-    rank: number,
-  ): EffectOverlay[] {
+  private resolveEffectsForPlayer(player: InternalPlayerState, rank: number): EffectOverlay[] {
     const effects: EffectOverlay[] = [];
     if (this.phase === 'PODIUM_FINAL' && rank === 1) {
       effects.push('crown', 'confetti');
@@ -3019,6 +3265,7 @@ export class GameEngine {
         playerId: player.playerId,
         name: player.name,
         avatarId: player.avatarId,
+        buzzerSoundId: player.buzzerSoundId,
         seatIndex: player.seatIndex,
         podiumColor: player.podiumColor,
         score: player.score,

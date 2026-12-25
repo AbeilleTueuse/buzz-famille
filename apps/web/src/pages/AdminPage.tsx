@@ -1,4 +1,4 @@
-import type { HealthResponse, NetworkInfo } from '@buzz/shared';
+import { DEFAULT_TV_DISPLAY_STATE, type HealthResponse, type NetworkInfo } from '@buzz/shared';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ConnectionStatusBadge } from '../components/ConnectionStatusBadge';
@@ -13,6 +13,8 @@ export function AdminPage() {
   const [error, setError] = useState<string | null>(null);
 
   const snapshot = connection.gameState;
+  const tvDisplay = connection.tvDisplay ?? DEFAULT_TV_DISPLAY_STATE;
+  const connectedTvCount = snapshot?.connectedClients.tv ?? 0;
 
   useEffect(() => {
     let active = true;
@@ -136,6 +138,266 @@ export function AdminPage() {
         </div>
       </section>
 
+      <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 shadow-cartoon">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-black text-buzz-cyan">
+              Affichage TV (Plateau 3D &amp; Benchmark PS4)
+            </h2>
+            <p className="mt-0.5 text-xs text-white/70">
+              Pilote l&apos;écran <span className="font-mono text-white/90">/tv</span> à distance
+              sans modifier l&apos;URL ni la config de la PS4.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-black uppercase">
+            <span className="rounded-lg border border-white/20 bg-black/40 px-2.5 py-1 text-white/85">
+              TV connectée{connectedTvCount > 1 ? 's' : ''} : {connectedTvCount}
+            </span>
+            <span
+              className={`rounded-lg border-2 border-buzz-navy px-2.5 py-1 ${
+                tvDisplay.stage3dEnabled
+                  ? 'bg-buzz-green text-buzz-navy'
+                  : 'bg-white/15 text-white'
+              }`}
+            >
+              {tvDisplay.stage3dEnabled
+                ? `3D · ${tvDisplay.quality.toUpperCase()}`
+                : '2.5D (Repli)'}
+            </span>
+            {tvDisplay.benchmark && (
+              <span className="rounded-lg border-2 border-buzz-navy bg-buzz-yellow px-2.5 py-1 text-buzz-navy">
+                Benchmark 60 s
+              </span>
+            )}
+            {tvDisplay.showFps && (
+              <span className="rounded-lg border border-buzz-cyan/50 bg-buzz-cyan/15 px-2.5 py-1 text-buzz-cyan">
+                FPS ON
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            onClick={() =>
+              connection.updateTvDisplay({ stage3dEnabled: false, benchmark: false })
+            }
+            className={`rounded-xl border-2 px-4 py-2 text-sm font-black ${
+              !tvDisplay.stage3dEnabled
+                ? 'border-buzz-yellow bg-buzz-yellow text-buzz-navy shadow-cartoon'
+                : 'border-white/20 bg-white/10 text-white hover:bg-white/20'
+            }`}
+          >
+            2.5D (Repli)
+          </button>
+          {(
+            [
+              { id: 'low', label: '3D · Low' },
+              { id: 'medium', label: '3D · Medium' },
+              { id: 'high', label: '3D · High (Défaut)' },
+            ] as const
+          ).map((preset) => {
+            const active = tvDisplay.stage3dEnabled && tvDisplay.quality === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() =>
+                  connection.updateTvDisplay({
+                    stage3dEnabled: true,
+                    quality: preset.id,
+                  })
+                }
+                className={`rounded-xl border-2 px-4 py-2 text-sm font-black ${
+                  active
+                    ? 'border-buzz-navy bg-buzz-green text-buzz-navy shadow-cartoon'
+                    : 'border-white/20 bg-white/10 text-white hover:bg-white/20'
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-white/10 pt-3">
+          <button
+            type="button"
+            onClick={() => connection.updateTvDisplay({ showFps: !tvDisplay.showFps })}
+            className={`rounded-xl border-2 px-4 py-2 text-sm font-black ${
+              tvDisplay.showFps
+                ? 'border-buzz-navy bg-buzz-cyan text-buzz-navy shadow-cartoon'
+                : 'border-white/20 bg-white/10 text-white hover:bg-white/20'
+            }`}
+          >
+            {tvDisplay.showFps ? '📊 HUD FPS : Activé' : '📊 HUD FPS : Désactivé'}
+          </button>
+
+          {!tvDisplay.benchmark ? (
+            <button
+              type="button"
+              onClick={() =>
+                connection.updateTvDisplay({
+                  stage3dEnabled: true,
+                  benchmark: true,
+                  restartBenchmark: true,
+                  showFps: true,
+                })
+              }
+              className="rounded-xl border-2 border-buzz-navy bg-buzz-violet px-4 py-2 text-sm font-black text-white shadow-cartoon hover:brightness-110"
+            >
+              ▶ Lancer Benchmark 60 s ({tvDisplay.quality.toUpperCase()})
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  connection.updateTvDisplay({
+                    stage3dEnabled: true,
+                    benchmark: true,
+                    restartBenchmark: true,
+                    showFps: true,
+                  })
+                }
+                className="rounded-xl border-2 border-buzz-navy bg-buzz-yellow px-4 py-2 text-sm font-black text-buzz-navy shadow-cartoon"
+              >
+                ↺ Relancer Benchmark 60 s
+              </button>
+              <button
+                type="button"
+                onClick={() => connection.updateTvDisplay({ benchmark: false })}
+                className="rounded-xl border-2 border-buzz-navy bg-buzz-coral px-4 py-2 text-sm font-black text-white shadow-cartoon"
+              >
+                ⏹ Quitter Benchmark
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+
+      {snapshot && (
+        <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 shadow-cartoon">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-black text-buzz-yellow">👑 Hôte &amp; Joueurs connectés</h2>
+            <span className="rounded-lg border border-buzz-yellow/50 bg-buzz-yellow/15 px-3 py-1 text-xs font-black uppercase text-buzz-yellow">
+              Hôte actuel : {snapshot.hostPlayerName ?? 'Aucun'}
+            </span>
+          </div>
+          {(() => {
+            const readyCtrls = snapshot.connectedControllers.filter((c) => c.status === 'ready');
+            const ctrlPlayerIds = new Set(
+              readyCtrls.map((c) => c.playerId).filter((id): id is string => Boolean(id)),
+            );
+            const fallbackPlayers = snapshot.players.filter(
+              (p) => !ctrlPlayerIds.has(p.playerId),
+            );
+            if (readyCtrls.length === 0 && fallbackPlayers.length === 0) {
+              return (
+                <p className="text-sm text-white/60">
+                  Aucun joueur connecté pour le moment.
+                </p>
+              );
+            }
+            return (
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {readyCtrls.map((ctrl) => {
+                  const isCurrentHost =
+                    ctrl.isHost ||
+                    (snapshot.hostControllerId !== null &&
+                      snapshot.hostControllerId === ctrl.deviceId);
+                  return (
+                    <div
+                      key={ctrl.deviceId}
+                      className={`flex items-center justify-between gap-3 rounded-2xl border-2 px-4 py-2.5 ${
+                        isCurrentHost
+                          ? 'border-buzz-yellow bg-buzz-yellow/15'
+                          : 'border-white/15 bg-black/30'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-3 w-3 shrink-0 rounded-full border border-white/40"
+                            style={{ backgroundColor: ctrl.color }}
+                          />
+                          <span className="truncate font-black text-white">
+                            {ctrl.playerName ?? ctrl.label}
+                          </span>
+                        </div>
+                        <div className="text-xs text-white/60">
+                          Manette #{ctrl.controllerNumber}
+                        </div>
+                      </div>
+                      {isCurrentHost ? (
+                        <span className="shrink-0 rounded-lg bg-buzz-yellow px-2.5 py-1 text-xs font-black text-buzz-navy">
+                          ★ Hôte
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            connection.setHost({
+                              deviceId: ctrl.deviceId,
+                              ...(ctrl.playerId ? { playerId: ctrl.playerId } : {}),
+                            })
+                          }
+                          className="shrink-0 rounded-lg border border-buzz-cyan/60 bg-buzz-cyan/20 px-3 py-1 text-xs font-black text-buzz-cyan hover:bg-buzz-cyan hover:text-buzz-navy"
+                        >
+                          Désigner hôte
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                {fallbackPlayers.map((player) => {
+                  const isCurrentHost =
+                    player.isHost ||
+                    (snapshot.hostPlayerId !== null && snapshot.hostPlayerId === player.playerId);
+                  return (
+                    <div
+                      key={player.playerId}
+                      className={`flex items-center justify-between gap-3 rounded-2xl border-2 px-4 py-2.5 ${
+                        isCurrentHost
+                          ? 'border-buzz-yellow bg-buzz-yellow/15'
+                          : 'border-white/15 bg-black/30'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-3 w-3 shrink-0 rounded-full border border-white/40"
+                            style={{ backgroundColor: player.podiumColor }}
+                          />
+                          <span className="truncate font-black text-white">{player.name}</span>
+                        </div>
+                        <div className="text-xs text-white/60">
+                          {player.connected ? 'En partie' : 'Déconnecté'} · {player.score} pts
+                        </div>
+                      </div>
+                      {isCurrentHost ? (
+                        <span className="shrink-0 rounded-lg bg-buzz-yellow px-2.5 py-1 text-xs font-black text-buzz-navy">
+                          ★ Hôte
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => connection.setHost({ playerId: player.playerId })}
+                          className="shrink-0 rounded-lg border border-buzz-cyan/60 bg-buzz-cyan/20 px-3 py-1 text-xs font-black text-buzz-cyan hover:bg-buzz-cyan hover:text-buzz-navy"
+                        >
+                          Désigner hôte
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </section>
+      )}
+
       {snapshot && (
         <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 shadow-cartoon">
           <h2 className="mb-3 text-xl font-black text-buzz-coral">Contrôle de partie (Hôte)</h2>
@@ -166,6 +428,17 @@ export function AdminPage() {
                 className="rounded-xl border-2 border-buzz-navy bg-buzz-cyan px-4 py-2 text-sm font-black text-buzz-navy disabled:opacity-40"
               >
                 ⏭ Passer l&apos;étape
+              </button>
+              <button
+                type="button"
+                disabled={
+                  snapshot.phase === 'HOME_MENU' ||
+                  snapshot.phase === 'PODIUM_FINAL'
+                }
+                onClick={() => connection.sendHostControl('skip_round')}
+                className="rounded-xl border-2 border-buzz-navy bg-amber-400 px-4 py-2 text-sm font-black text-buzz-navy disabled:opacity-40"
+              >
+                ⏭⏭ Passer la manche
               </button>
               <button
                 type="button"
