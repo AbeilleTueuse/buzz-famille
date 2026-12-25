@@ -441,7 +441,10 @@ export class LiveStage3DTracker {
         lives: piePlayer ? piePlayer.lives : null,
         maxLives: piePlayer ? piePlayer.maxLives : null,
         eliminated,
-        lookAtHost: phase === 'ROUND_INTRO' || (isHostSpeaking && phase === 'QUESTION_READING'),
+        lookAtHost:
+          phase === 'ROUND_INTRO' ||
+          phase === 'PLAYER_INTRO' ||
+          (isHostSpeaking && phase === 'QUESTION_READING'),
         lookAtSeatIndex:
           lookAtSeatIndex ??
           (isReveal && real.previousRank < real.rank
@@ -469,6 +472,22 @@ export class LiveStage3DTracker {
       screenSubtitle = phase === 'LOBBY' ? 'SALON DE PARTIE' : 'PRÊTS À JOUER ?';
       accentHex = '#FFD166';
       crowdExcitement = 0.35;
+    } else if (phase === 'PLAYER_INTRO') {
+      const intro = snapshot?.playerIntro;
+      if (intro?.currentPlayerId) {
+        cameraPreset = 'player_closeup';
+        cameraFocusSeatIndex = playerIdToSeat.get(intro.currentPlayerId) ?? 0;
+        screenTitle = (intro.currentPlayerName ?? 'CANDIDAT').toUpperCase();
+        screenSubtitle = (intro.archetypeLabel ?? 'PRÉSENTATION').toUpperCase();
+        accentHex = '#FFD166';
+        crowdExcitement = 0.65;
+      } else {
+        cameraPreset = 'host_closeup';
+        screenTitle = 'BUZZ FAMILY';
+        screenSubtitle = 'PRÉSENTATION DES CANDIDATS';
+        accentHex = '#00C2FF';
+        crowdExcitement = 0.72;
+      }
     } else if (phase === 'ROUND_INTRO' && round) {
       cameraPreset = !reducedMotion && snapshot && age < 2400 ? 'host_closeup' : 'wide_establish';
       screenTitle = round.name.toUpperCase();
@@ -624,7 +643,8 @@ export class LiveStage3DTracker {
     if (reducedMotion && !podium && !sprint) cameraPreset = 'question_wide';
     const showBackdropOnly = phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL';
     const rickMood =
-      isReveal && snapshot?.reveal
+      snapshot?.hostAudioCue?.mood ??
+      (isReveal && snapshot?.reveal
         ? snapshot.reveal.hostReaction.mood
         : phase === 'ACTION_PHASE'
           ? activePie?.impacted
@@ -634,7 +654,7 @@ export class LiveStage3DTracker {
             ? 'celebrate'
             : isHostSpeaking
               ? 'speaking'
-              : 'idle';
+              : 'idle');
 
     return {
       cameraPreset,

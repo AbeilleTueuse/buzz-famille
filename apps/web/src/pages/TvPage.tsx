@@ -101,6 +101,7 @@ export function TvPage() {
 
   const lastPhaseRef = useRef<string | null>(null);
   const lastReadQuestionIdRef = useRef<string | null>(null);
+  const lastPlayedHostCueIdRef = useRef<string | null>(null);
   const lastReplayCounterRef = useRef<number>(0);
   const lastReadyControllerCountRef = useRef<number>(0);
   const lastSeatedCountRef = useRef<number>(0);
@@ -268,7 +269,6 @@ export function TvPage() {
     if (!snapshot || snapshot.phase !== 'QUESTION_READING' || !snapshot.currentQuestion) {
       if (snapshot?.phase !== 'QUESTION_READING') {
         lastReadQuestionIdRef.current = null;
-        setIsHostSpeaking(false);
       }
       return;
     }
@@ -294,6 +294,35 @@ export function TvPage() {
       });
     }
   }, [snapshot, muted, connection]);
+
+  // Lecture automatique des commentaires audio de Rick (prénom + réplique)
+  const hostAudioCue = snapshot?.hostAudioCue ?? null;
+  const hostAudioCueId = hostAudioCue?.id ?? null;
+  const hostAudioCueRef = useRef(hostAudioCue);
+  hostAudioCueRef.current = hostAudioCue;
+
+  useEffect(() => {
+    if (!hostAudioCueId) {
+      lastPlayedHostCueIdRef.current = null;
+      return;
+    }
+    if (lastPlayedHostCueIdRef.current === hostAudioCueId) {
+      return;
+    }
+    lastPlayedHostCueIdRef.current = hostAudioCueId;
+
+    const cue = hostAudioCueRef.current;
+    if (!cue || cue.clips.length === 0 || muted) {
+      return;
+    }
+
+    audioEngine.playHostSequence(cue.clips, {
+      onStart: () => setIsHostSpeaking(true),
+      onEnd: () => setIsHostSpeaking(false),
+      onUnavailable: () => setIsHostSpeaking(false),
+      onAutoplayBlocked: () => setIsHostSpeaking(false),
+    });
+  }, [hostAudioCueId, muted]);
 
   // Relecture audio déclenchée par l'hôte
   useEffect(() => {
@@ -330,15 +359,9 @@ export function TvPage() {
     }
   }, [isPaused]);
 
-  // Stoppe immédiatement la voix TTS lorsqu'on quitte une question
+  // Stoppe immédiatement la voix TTS lorsqu'on retourne au menu/salon ou change de manche sans commentaire
   useEffect(() => {
-    if (
-      phase === 'HOME_MENU' ||
-      phase === 'LOBBY' ||
-      phase === 'PODIUM_FINAL' ||
-      phase === 'SCOREBOARD' ||
-      phase === 'ROUND_INTRO'
-    ) {
+    if (phase === 'HOME_MENU' || phase === 'LOBBY' || phase === 'ROUND_INTRO') {
       audioEngine.stopTts();
       setIsHostSpeaking(false);
     }
@@ -870,6 +893,83 @@ export function TvPage() {
             );
           })()}
 
+        {phase === 'PLAYER_INTRO' && snapshot?.playerIntro && (() => {
+          const intro = snapshot.playerIntro;
+          const cue = snapshot.hostAudioCue;
+          const accentHex = intro.currentPlayerId ? '#FFD166' : '#00C2FF';
+          return (
+            <div
+              key={`player-intro-${intro.stepIndex}-${intro.currentPlayerId ?? 'welcome'}`}
+              className="tv-phase-card relative w-full max-w-5xl overflow-hidden rounded-3xl border-[3px] bg-gradient-to-b from-[#23355f]/95 via-[#131e3b]/95 to-[#0a1124]/95 shadow-[0_18px_40px_rgba(4,8,22,0.65)]"
+              style={{ borderColor: accentHex }}
+            >
+              <div
+                aria-hidden="true"
+                className="h-2 w-full"
+                style={{ backgroundColor: accentHex }}
+              />
+              <div className="flex flex-col items-center gap-7 px-10 pb-8 pt-7 text-left md:flex-row md:items-center md:px-12">
+                <div className="flex shrink-0 flex-col items-center">
+                  <div
+                    className="flex h-44 w-44 items-center justify-center rounded-full border-4 bg-gradient-to-b from-[#2b3f73] to-[#0c142b]"
+                    style={{ borderColor: accentHex }}
+                  >
+                    {intro.currentPlayerAvatarId ? (
+                      <CharacterAvatar
+                        avatarId={intro.currentPlayerAvatarId}
+                        pose={cue?.mood === 'clash' ? 'shocked' : 'happy'}
+                        size={140}
+                      />
+                    ) : (
+                      <RickHost
+                        mood={cue?.mood ?? 'celebrate'}
+                        speaking={isHostSpeaking}
+                        size={142}
+                        showPortal={false}
+                        showDesk={false}
+                      />
+                    )}
+                  </div>
+                  <span className="mt-2 rounded-full bg-black/50 px-3.5 py-0.5 text-xs font-black uppercase tracking-widest text-buzz-yellow">
+                    {intro.currentPlayerId
+                      ? `Candidat ${intro.stepIndex} / ${intro.totalSteps - 1}`
+                      : 'Rick · Animateur'}
+                  </span>
+                </div>
+
+                <div className="flex min-w-0 flex-1 flex-col items-center text-center md:items-start md:text-left">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span
+                      className="rounded-full px-4 py-1 text-sm font-black uppercase tracking-wider text-[#0c142b]"
+                      style={{ backgroundColor: accentHex }}
+                    >
+                      {intro.archetypeLabel ?? 'Présentation du plateau'}
+                    </span>
+                    {intro.statHighlights.map((stat) => (
+                      <span
+                        key={stat}
+                        className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-bold text-white/90"
+                      >
+                        {stat}
+                      </span>
+                    ))}
+                  </div>
+
+                  <h2 className="mt-3 text-4xl font-black tracking-tight text-white md:text-5xl">
+                    {intro.currentPlayerName ?? 'Bienvenue dans Buzz Famille !'}
+                  </h2>
+
+                  {cue && (
+                    <div className="mt-4 w-full rounded-2xl border border-white/15 bg-black/35 px-5 py-4 text-xl font-bold leading-snug text-white/95 shadow-inner">
+                      « {formatFrenchTypography(cue.textScreen)} »
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {phase === 'ROUND_INTRO' && snapshot?.currentRound && (() => {
           const introDurationMs = Math.max(
             1000,
@@ -1281,6 +1381,36 @@ export function TvPage() {
               </div>
             )}
           </footer>
+        )}
+
+      {/* Bulle commentaire de Rick synchronisée sur les transitions (thème, action, classement, podium) */}
+      {hostAudioCue &&
+        (phase === 'SCOREBOARD' ||
+          phase === 'PODIUM_FINAL' ||
+          (phase === 'THEME_SELECT' && Boolean(snapshot?.themeSelection?.selectedCategory)) ||
+          (phase === 'ACTION_PHASE' && Boolean(snapshot?.actionPhase?.resolvedTargetId))) && (
+          <div className="pointer-events-none fixed bottom-6 left-1/2 z-30 w-[min(92vw,54rem)] -translate-x-1/2">
+            <div
+              key={hostAudioCue.id}
+              className="tv-phase-card flex items-center gap-4 rounded-2xl border-2 border-buzz-cyan/70 bg-[#0b132b]/95 px-5 py-3 shadow-[0_12px_32px_rgba(4,8,22,0.75)]"
+            >
+              <RickHost
+                mood={hostAudioCue.mood}
+                speaking={isHostSpeaking}
+                size={56}
+                showPortal={false}
+                showDesk={false}
+              />
+              <div className="min-w-0 flex-1">
+                <span className="text-[11px] font-black uppercase tracking-widest text-buzz-cyan">
+                  Rick
+                </span>
+                <p className="text-lg font-bold leading-snug text-white md:text-xl">
+                  « {formatFrenchTypography(hostAudioCue.textScreen)} »
+                </p>
+              </div>
+            </div>
+          </div>
         )}
 
       {/* Overlay Pause centré sans backdrop-blur coûteux sur PS4 Linux */}

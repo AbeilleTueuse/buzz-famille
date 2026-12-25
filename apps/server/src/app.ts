@@ -57,8 +57,10 @@ import {
 } from './db/players.js';
 import { questions } from './db/schema.js';
 import { GameEngine, GameEngineError, type GameEngineTimings } from './engine/game-engine.js';
+import { HostCommentaryDirector } from './engine/host-commentary.js';
 import { buildNetworkInfo } from './network.js';
 import { createDefaultRoundRegistry, type RoundRegistry } from './rounds/registry.js';
+import { HostAudioLibrary } from './tts/host-tts.js';
 
 export type TypedIOServer = SocketIOServer<
   ClientToServerEvents,
@@ -267,6 +269,29 @@ export async function createServerApp(
     return null;
   };
 
+  const hostCatalogPath = path.resolve(MONOREPO_ROOT, 'data', 'host_lines.json');
+  const isMemoryTestDb = config.databasePath === ':memory:';
+  const hostAudioLibrary = fs.existsSync(hostCatalogPath)
+    ? new HostAudioLibrary({
+        ttsStorageDir: config.ttsStorageDir,
+        catalogPath: hostCatalogPath,
+        apiKey: isMemoryTestDb ? '' : (process.env['GEMINI_API_KEY'] ?? ''),
+        model: process.env['GEMINI_TTS_MODEL'],
+        voice: process.env['GEMINI_TTS_VOICE'],
+        onLog: (msg) => {
+          app.log.info(msg);
+        },
+      })
+    : null;
+  const hostCommentary = hostAudioLibrary ? new HostCommentaryDirector(hostAudioLibrary) : null;
+
+  const triggerPlayerNameTts = (name: string | null | undefined): void => {
+    if (!hostAudioLibrary || !name) {
+      return;
+    }
+    void hostAudioLibrary.ensurePlayerNameTts(name);
+  };
+
   const gameEngine: GameEngine = new GameEngine({
     db: dbConnection.db,
     sqlite: dbConnection.sqlite,
@@ -278,6 +303,7 @@ export async function createServerApp(
       io.emit(SOCKET_EVENTS.AUDIO_REPLAY, payload);
     },
     timings,
+    hostCommentary,
   });
 
   const broadcastState = (): void => {
@@ -415,6 +441,7 @@ export async function createServerApp(
         if (ctrl.playerId) {
           socket.data.playerId = ctrl.playerId;
         }
+        triggerPlayerNameTts(ctrl.playerName);
       } catch (error) {
         emitSocketError(socket, error, 'CONTROLLER_IDENTIFY_FAILED');
       }
@@ -573,6 +600,7 @@ export async function createServerApp(
         socket.data.playerId = session.playerId;
         socket.data.sessionToken = session.sessionToken;
         socket.emit(SOCKET_EVENTS.PLAYER_SESSION, session);
+        triggerPlayerNameTts(session.name);
       } catch (error) {
         emitSocketError(socket, error, 'PLAYER_JOIN_FAILED');
       }
@@ -991,6 +1019,7 @@ export async function createServerApp(
       });
     }
     const player = createOrGetPlayer(dbConnection.db, parsed.data);
+    triggerPlayerNameTts(player.name);
     return reply.status(201).send({ player });
   });
 

@@ -1182,7 +1182,10 @@ export function PlayPage() {
             {formatFrenchTypography('Regarde la suite sur la TV !')}
           </p>
         </section>
-      ) : phase === 'ROUND_INTRO' || phase === 'QUESTION_READING' || phase === 'SCOREBOARD' ? (
+      ) : phase === 'PLAYER_INTRO' ||
+        phase === 'ROUND_INTRO' ||
+        phase === 'QUESTION_READING' ||
+        phase === 'SCOREBOARD' ? (
         /* MODE 2A : Lecture / Intro / Scoreboard */
         <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
           {phase === 'QUESTION_READING' && (
@@ -1190,11 +1193,17 @@ export function PlayPage() {
           )}
           <CharacterAvatar avatarId={me.avatarId} pose="thinking" size={92} />
           <h2 className="mt-3 text-[clamp(1.2rem,5vw,1.6rem)] font-black leading-tight text-buzz-yellow">
-            {phase === 'ROUND_INTRO'
-              ? formatFrenchTypography(snapshot.currentRound?.name ?? 'Nouvelle manche')
-              : phase === 'QUESTION_READING'
-                ? 'Écoute la question…'
-                : formatFrenchTypography('Regarde le classement !')}
+            {phase === 'PLAYER_INTRO'
+              ? formatFrenchTypography(
+                  snapshot.playerIntro?.currentPlayerId === me.playerId
+                    ? 'Rick te présente !'
+                    : 'Présentation des candidats…',
+                )
+              : phase === 'ROUND_INTRO'
+                ? formatFrenchTypography(snapshot.currentRound?.name ?? 'Nouvelle manche')
+                : phase === 'QUESTION_READING'
+                  ? 'Écoute la question…'
+                  : formatFrenchTypography('Regarde le classement !')}
           </h2>
           <p className="mt-1.5 text-sm text-white/75">
             {phase === 'QUESTION_READING'
