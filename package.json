@@ -23,7 +23,8 @@
     "sim:bots": "npm run sim:bots -w @buzz/server",
     "tts:generate": "npm run tts:generate -w @buzz/server --",
     "tts:batch": "npm run tts:batch -w @buzz/server --",
-    "tts:host": "npm run tts:host -w @buzz/server --"
+    "tts:host": "npm run tts:host -w @buzz/server --",
+    "sync:tts": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-tts-oracle.ps1"
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",

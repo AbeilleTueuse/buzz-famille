@@ -253,6 +253,8 @@ npm.cmd run tts:batch -- --limit 1000 --chunk-size 250 --submit-only
 npm.cmd run tts:batch -- --status
 npm.cmd run tts:batch -- --collect
 npm.cmd run tts:batch -- --watch
+npm.cmd run sync:tts -- -DryRun                # Aperçu des MP3 TTS absents de la VM Oracle
+npm.cmd run sync:tts                           # Synchronisation additive vers buzz-oracle:/home/ubuntu/buzz-famille/storage/tts/
 ```
 
 Flags `tts:generate` : `--limit N`, `--force`, `--model <nom>`, `--voice <nom>`.
