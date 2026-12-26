@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { audioEngine } from '../lib/audio';
 import { getTvRoundStageConfig } from '../stages/registry';
 
-import { CharacterAvatar } from './CharacterAvatar';
+import { StagePortrait } from './StagePortrait';
 import { RickHost } from './RickHost';
 
 export interface TvQuestionStageProps {
@@ -166,25 +166,20 @@ export function TvQuestionStage({
       finish();
       return;
     }
-    const ctx = gsap.context(() => {
-      setRevealStage(0);
-      setUseNewOrder(false);
-      const tl = gsap.timeline();
-      tl.call(() => setRevealStage(1), [], 0.32);
-      tl.call(
-        () => {
-          setRevealStage(2);
-          if (activeReveal.playerResults.some((r) => r.score !== r.previousScore)) {
-            setScoreCounting(true);
-            audioEngine.playScoreTick();
-          }
-        },
-        [],
-        0.7,
-      );
-
-      tl.call(
-        () => {
+    // Schedule semantic state from elapsed server time. GSAP's lag smoothing
+    // can otherwise delay the verdict until the next question on slow frames.
+    const age = Math.max(0, snap.serverTimestamp - snap.phaseStartedAt);
+    setRevealStage(0);
+    setUseNewOrder(false);
+    const verdictTimer = window.setTimeout(()=>setRevealStage(1),Math.max(0,320-age));
+    const gainTimer = window.setTimeout(()=>{
+      setRevealStage(2);
+      if (activeReveal.playerResults.some((r) => r.score !== r.previousScore)) {
+        setScoreCounting(true);
+        audioEngine.playScoreTick();
+      }
+    }, Math.max(0,700-age));
+    const orderTimer = window.setTimeout(()=>{
           const tops = new Map<string, number>();
           for (const [id, el] of rankCardElsRef.current)
             tops.set(id, el.getBoundingClientRect().top);
@@ -195,12 +190,12 @@ export function TvQuestionStage({
           setScoreCounting(false);
           setRevealStage(3);
           setUseNewOrder(true);
-        },
-        [],
-        1.25,
-      );
-    }, rootRef);
-    return () => ctx.revert();
+    },Math.max(0,1250-age));
+    return ()=>{
+      clearTimeout(verdictTimer);
+      clearTimeout(gainTimer);
+      clearTimeout(orderTimer);
+    };
   }, [revealKey, paused, reduced]);
 
   // Application de l'animation FLIP physique GPU-only (translate3d + scale, 0 box-shadow animé)
@@ -313,16 +308,25 @@ export function TvQuestionStage({
           const judged = verdict && r && (!bomb || (holder && bomb.exploded));
           const choice = r?.choiceIndex != null ? CHOICE_STYLES[r.choiceIndex] : null;
           const tint = judged ? (r.isCorrect ? '#43ff43' : '#ff3434') : undefined;
-          const gain = judged && revealStage === 2 && r.pointsEarned !== 0;
-          const showTime = speed && revealStage === 3 && r?.responseTimeMs != null;
-          const badge = showTime ? (
-            <span>
-              ⏱<br />
-              {(r.responseTimeMs! / 1000).toFixed(2)}s
-            </span>
-          ) : judged ? (
+          const gain = judged && revealStage >= 2 && r.pointsEarned !== 0;
+          const showTime =
+            speed && revealStage >= 2 && judged && r.isCorrect && r.responseTimeMs != null;
+          const badge = judged ? (
             gain ? (
-              (r.pointsEarned > 0 ? '+' : '') + r.pointsEarned
+              <span className="quiz-reward">
+                <b>
+                  {r.pointsEarned > 0 ? '+' : ''}
+                  {r.pointsEarned}
+                </b>
+                {showTime && (
+                  <small>
+                    {snapshot.currentRound?.id === 'speed-buzzer' && r.speedRank
+                      ? '#' + r.speedRank + ' · '
+                      : ''}
+                    {(r.responseTimeMs! / 1000).toFixed(2)}s
+                  </small>
+                )}
+              </span>
             ) : r.isCorrect ? (
               '✓'
             ) : (
@@ -380,12 +384,17 @@ export function TvQuestionStage({
                 </span>
               </div>
               <div className="quiz-portrait" style={{ borderColor: tint }}>
-                <CharacterAvatar
+                <StagePortrait
                   avatarId={player.avatarId}
-                  pose={verdict ? player.pose : 'idle'}
-                  effects={verdict ? player.activeEffects : []}
-                  size={110}
-                  animated={false}
+                  mood={
+                    pie?.status === 'eliminated'
+                      ? 'impact'
+                      : judged
+                        ? r.isCorrect
+                          ? 'joy'
+                          : 'defeat'
+                        : 'idle'
+                  }
                 />
               </div>
             </div>

@@ -33,6 +33,49 @@ export interface FbxAssetLibrary {
   dispose: () => void;
 }
 
+type RestPose = Map<string, THREE.Quaternion>;
+function restPose(model: THREE.Group): RestPose {
+  const pose: RestPose = new Map();
+  model.traverse((bone) => {
+    if (bone instanceof THREE.Bone)
+      pose.set(bone.name, bone.getWorldQuaternion(new THREE.Quaternion()));
+  });
+  return pose;
+}
+
+// Express a source local rotation in the destination parent's and bone's
+// rest frames. Mixamo exports can differ by a quarter turn even on the neck.
+export function fitClip(
+  clip: THREE.AnimationClip,
+  source: RestPose,
+  target: THREE.Group,
+  rest: RestPose,
+) {
+  const fitted = clip.clone();
+  const key = new THREE.Quaternion();
+  for (const track of fitted.tracks) {
+    if (!track.name.endsWith('.quaternion')) continue;
+    const name = track.name.slice(0, -11);
+    const parent = target.getObjectByName(name)?.parent?.name ?? '';
+    const from = source.get(name),
+      to = rest.get(name);
+    if (!from || !to) continue;
+    const left = (rest.get(parent)?.clone() ?? new THREE.Quaternion())
+      .invert()
+      .multiply(source.get(parent) ?? new THREE.Quaternion());
+    const right = from.clone().invert().multiply(to);
+    for (let i = 0; i < track.values.length; i += 4) {
+      key
+        .fromArray(track.values, i)
+        .premultiply(left)
+        .multiply(right)
+        .normalize()
+        .toArray(track.values, i);
+    }
+  }
+  return fitted;
+}
+
 function sanitizeMixamoClip(
   rawClip: THREE.AnimationClip,
   name: MixamoAnimKey,
@@ -132,7 +175,10 @@ function measureRig(root: THREE.Group, fbx: THREE.Group) {
   for (const s of soles.values()) soleMeshes.add(s.mesh);
   function soleHeight() {
     if (!soles.size) return 0;
-    root.updateWorldMatrix(true, true);
+    // SkinnedMesh refreshes bindMatrixInverse in updateMatrixWorld, not
+    // updateWorldMatrix. A stale inverse feeds last frame's lift into the feet.
+    root.updateWorldMatrix(true, false);
+    root.updateMatrixWorld(true);
     for (const mesh of soleMeshes) mesh.skeleton.update();
     parentInverse.copy(root.matrixWorld).invert();
     let y = Infinity;
@@ -140,7 +186,7 @@ function measureRig(root: THREE.Group, fbx: THREE.Group) {
       mesh.getVertexPosition(index, v).applyMatrix4(mesh.matrixWorld).applyMatrix4(parentInverse);
       y = Math.min(y, v.y);
     }
-    return Number.isFinite(y) ? Math.min(0.32, Math.max(0, y)) : 0;
+    return Number.isFinite(y) ? y : 0;
   }
   function anchor({ center, bone, box }: typeof face) {
     const node = new THREE.Group();
@@ -156,6 +202,7 @@ function measureRig(root: THREE.Group, fbx: THREE.Group) {
 
 export function createFbxAssetLibrary(): FbxAssetLibrary {
   const loader = new FBXLoader();
+  const sourcePoses = new Map<MixamoAnimKey, RestPose>();
   const availabilityCache = new Map<string, boolean>();
   const animClipsPromiseMap = new Map<MixamoAnimKey, Promise<THREE.AnimationClip | null>>();
   let animationsLoaded = false;
@@ -182,6 +229,7 @@ export function createFbxAssetLibrary(): FbxAssetLibrary {
     try {
       const fbx = await loader.loadAsync(url);
       const firstClip = fbx.animations[0];
+      sourcePoses.set(key, restPose(fbx));
       releaseFbx(fbx);
       if (!firstClip) {
         return null;
@@ -298,8 +346,11 @@ export function createFbxAssetLibrary(): FbxAssetLibrary {
 
     const mixer = new THREE.AnimationMixer(fbx);
     const actions = new Map<MixamoAnimKey, THREE.AnimationAction>();
+    const rest = restPose(fbx);
     for (const [key, clip] of clips.entries()) {
-      const action = mixer.clipAction(clip);
+      const source = sourcePoses.get(key);
+      const action = mixer.clipAction(source ? fitClip(clip, source, fbx, rest) : clip);
+
       if (key === 'impact') {
         action.setLoop(THREE.LoopOnce, 1);
         action.clampWhenFinished = true;

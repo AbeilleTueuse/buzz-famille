@@ -22,13 +22,41 @@ function renderRickEyes(mood: HostMood) {
   if (mood === 'clash' || mood === 'sarcastic') {
     return (
       <g>
-        <ellipse cx="40" cy="52" rx="6.2" ry="4.8" fill="#FFFFFF" stroke="#1E1B2E" strokeWidth="2.4" />
-        <ellipse cx="60" cy="52" rx="6.2" ry="4.8" fill="#FFFFFF" stroke="#1E1B2E" strokeWidth="2.4" />
+        <ellipse
+          cx="40"
+          cy="52"
+          rx="6.2"
+          ry="4.8"
+          fill="#FFFFFF"
+          stroke="#1E1B2E"
+          strokeWidth="2.4"
+        />
+        <ellipse
+          cx="60"
+          cy="52"
+          rx="6.2"
+          ry="4.8"
+          fill="#FFFFFF"
+          stroke="#1E1B2E"
+          strokeWidth="2.4"
+        />
         <circle cx="41.5" cy="52.5" r="2.2" fill="#1E1B2E" />
         <circle cx="61.5" cy="52.5" r="2.2" fill="#1E1B2E" />
         {/* Monosourcil froncé */}
-        <path d="M29 43 Q50 48 71 42" fill="none" stroke="#85C7E8" strokeWidth="4.6" strokeLinecap="round" />
-        <path d="M29 43 Q50 48 71 42" fill="none" stroke="#1E1B2E" strokeWidth="1.6" strokeLinecap="round" />
+        <path
+          d="M29 43 Q50 48 71 42"
+          fill="none"
+          stroke="#85C7E8"
+          strokeWidth="4.6"
+          strokeLinecap="round"
+        />
+        <path
+          d="M29 43 Q50 48 71 42"
+          fill="none"
+          stroke="#1E1B2E"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
       </g>
     );
   }
@@ -39,7 +67,13 @@ function renderRickEyes(mood: HostMood) {
         <circle cx="60" cy="51" r="7.2" fill="#FFFFFF" stroke="#1E1B2E" strokeWidth="2.5" />
         <circle cx="40" cy="51" r="1.9" fill="#1E1B2E" />
         <circle cx="60" cy="51" r="1.9" fill="#1E1B2E" />
-        <path d="M30 39 Q50 34 70 39" fill="none" stroke="#85C7E8" strokeWidth="4.4" strokeLinecap="round" />
+        <path
+          d="M30 39 Q50 34 70 39"
+          fill="none"
+          stroke="#85C7E8"
+          strokeWidth="4.4"
+          strokeLinecap="round"
+        />
       </g>
     );
   }
@@ -50,8 +84,20 @@ function renderRickEyes(mood: HostMood) {
       <circle cx="41" cy="52" r="2.2" fill="#1E1B2E" />
       <circle cx="61" cy="52" r="2.2" fill="#1E1B2E" />
       {/* Monosourcil iconique */}
-      <path d="M30 43 Q50 40 70 43" fill="none" stroke="#85C7E8" strokeWidth="4.6" strokeLinecap="round" />
-      <path d="M30 43 Q50 40 70 43" fill="none" stroke="#1E1B2E" strokeWidth="1.5" strokeLinecap="round" />
+      <path
+        d="M30 43 Q50 40 70 43"
+        fill="none"
+        stroke="#85C7E8"
+        strokeWidth="4.6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M30 43 Q50 40 70 43"
+        fill="none"
+        stroke="#1E1B2E"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
     </g>
   );
 }
@@ -159,12 +205,7 @@ function renderRickSvg(mood: HostMood, speaking: boolean) {
       />
 
       {/* Blouse blanche de labo + t-shirt cyan */}
-      <path
-        d="M26 116 C28 88 92 88 94 116 Z"
-        fill="#F8FAFC"
-        stroke="#1E1B2E"
-        strokeWidth="3.4"
-      />
+      <path d="M26 116 C28 88 92 88 94 116 Z" fill="#F8FAFC" stroke="#1E1B2E" strokeWidth="3.4" />
       <path d="M46 92 L60 116 L74 92 Z" fill="#82E9E0" stroke="#1E1B2E" strokeWidth="2.6" />
       <path d="M45 91 L39 116 M75 91 L81 116" stroke="#1E1B2E" strokeWidth="2.8" />
 
@@ -174,19 +215,54 @@ function renderRickSvg(mood: HostMood, speaking: boolean) {
 
       {/* Tête ovale */}
       <g transform="translate(10, 8)">
-        <ellipse cx="50" cy="54" rx="23" ry="27" fill="#E8D8C8" stroke="#1E1B2E" strokeWidth="3.2" />
+        <ellipse
+          cx="50"
+          cy="54"
+          rx="23"
+          ry="27"
+          fill="#E8D8C8"
+          stroke="#1E1B2E"
+          strokeWidth="3.2"
+        />
         {/* Cernes sous les yeux */}
-        <path d="M35 58 Q40 60 45 58" fill="none" stroke="#9E8B7A" strokeWidth="1.6" strokeLinecap="round" />
-        <path d="M55 58 Q60 60 65 58" fill="none" stroke="#9E8B7A" strokeWidth="1.6" strokeLinecap="round" />
+        <path
+          d="M35 58 Q40 60 45 58"
+          fill="none"
+          stroke="#9E8B7A"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+        <path
+          d="M55 58 Q60 60 65 58"
+          fill="none"
+          stroke="#9E8B7A"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
         {renderRickEyes(mood)}
         {/* Nez */}
-        <path d="M49 56 Q46 61 52 62" fill="none" stroke="#1E1B2E" strokeWidth="2.2" strokeLinecap="round" />
+        <path
+          d="M49 56 Q46 61 52 62"
+          fill="none"
+          stroke="#1E1B2E"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
         {renderRickMouth(mood, speaking)}
       </g>
 
       {/* Micro de plateau télé façon Buzz! */}
       <g transform="translate(88, 72) rotate(-18)">
-        <rect x="-3" y="8" width="6" height="24" rx="2" fill="#334155" stroke="#1E1B2E" strokeWidth="2.2" />
+        <rect
+          x="-3"
+          y="8"
+          width="6"
+          height="24"
+          rx="2"
+          fill="#334155"
+          stroke="#1E1B2E"
+          strokeWidth="2.2"
+        />
         <circle cx="0" cy="5" r="7.5" fill="#FFD166" stroke="#1E1B2E" strokeWidth="2.4" />
         <line x1="-5" y1="5" x2="5" y2="5" stroke="#1E1B2E" strokeWidth="1.6" />
       </g>
@@ -280,7 +356,7 @@ function RickHostInner({
           {useCustomImg ? (
             <img
               src={customSrc}
-              alt="Rick Animateur"
+              alt="Animateur"
               decoding="async"
               onError={() => setImgFailed(true)}
               className="h-full w-full object-contain"
@@ -295,7 +371,7 @@ function RickHostInner({
       {showDesk && (
         <div className="buzz-bevel-card relative z-20 -mt-3 flex w-44 flex-col items-center rounded-t-2xl border-4 border-b-0 border-buzz-navy bg-buzz-violet px-3 py-2 text-center shadow-cartoon">
           <div className="cartoon-outline text-sm font-black uppercase tracking-widest text-buzz-yellow">
-            RICK · HOST
+            EN DIRECT
           </div>
           <div className="mt-1 h-2 w-24 rounded-full bg-buzz-cyan" />
         </div>

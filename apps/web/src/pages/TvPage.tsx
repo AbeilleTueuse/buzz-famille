@@ -1,4 +1,6 @@
 import '../components/entrances.css';
+import '../components/plateau.css';
+import { questionVoiceKey } from '../lib/questionVoice';
 import { Broadcast } from '../components/Broadcast';
 import { compareStandings } from '../stage3d/roundFacts';
 import {
@@ -279,41 +281,39 @@ export function TvPage() {
     }
   }, [snapshot?.nextTtsFilename]);
 
-  // Lecture automatique du TTS pendant QUESTION_READING
+  // La première lecture de la bombe traverse deux phases. Les passes suivantes
+  // changent de tour sans quitter ANSWERING, même si la question est recyclée.
   useEffect(() => {
-    if (!snapshot || snapshot.phase !== 'QUESTION_READING' || !snapshot.currentQuestion) {
-      if (snapshot?.phase !== 'QUESTION_READING') {
-        lastReadQuestionIdRef.current = null;
+    const key = snapshot && questionVoiceKey(snapshot);
+    if (!key || !snapshot?.currentQuestion) {
+      if (lastReadQuestionIdRef.current && snapshot?.roundState?.kind === 'pass-the-bomb') {
+        audioEngine.stopTts();
+        setIsHostSpeaking(false);
       }
+      lastReadQuestionIdRef.current = null;
       return;
     }
-    if (snapshot.hostControls.paused) return;
+    if (snapshot.hostControls.paused || lastReadQuestionIdRef.current === key || muted) return;
+    lastReadQuestionIdRef.current = key;
     const q = snapshot.currentQuestion;
-    if (lastReadQuestionIdRef.current === q.id) {
-      return;
-    }
-    lastReadQuestionIdRef.current = q.id;
-
-    if (q.ttsFilename && !muted) {
-      audioEngine.playTts(q.ttsFilename, {
-        telemetryMeta: {
-          occurrenceKey: `question:${snapshot.roundIndex}:${snapshot.questionIndex}:${q.id}`,
-          kind: 'question',
-          lineId: q.id,
-        },
-        onStart: () => setIsHostSpeaking(true),
-        onEnd: () => {
-          setIsHostSpeaking(false);
-          connection.notifyQuestionAudioEnded(q.id);
-        },
-        onUnavailable: () => {
-          setIsHostSpeaking(false);
-        },
-        onAutoplayBlocked: () => {
-          setIsHostSpeaking(false);
-        },
-      });
-    }
+    audioEngine.playTts(q.ttsFilename ?? null, {
+      telemetryMeta: {
+        occurrenceKey: key,
+        kind: 'question',
+        lineId: q.id,
+      },
+      onStart: () => setIsHostSpeaking(true),
+      onEnd: () => {
+        setIsHostSpeaking(false);
+        if (snapshot.phase === 'QUESTION_READING') connection.notifyQuestionAudioEnded(q.id);
+      },
+      onUnavailable: () => {
+        setIsHostSpeaking(false);
+      },
+      onAutoplayBlocked: () => {
+        setIsHostSpeaking(false);
+      },
+    });
   }, [snapshot, muted, connection]);
 
   // Lecture automatique des commentaires audio de Rick (prénom + réplique)
@@ -630,9 +630,11 @@ export function TvPage() {
       {/* Bandeau supérieur */}
       <header
         className={
-          gameplay
-            ? 'absolute inset-x-1 top-1 z-30 flex justify-between'
-            : 'relative z-10 flex items-center justify-between px-6 py-3 md:px-16 xl:px-24'
+          phase === 'PODIUM_FINAL' && live3D
+            ? 'hidden'
+            : gameplay
+              ? 'absolute inset-x-1 top-1 z-30 flex justify-between'
+              : 'relative z-10 flex items-center justify-between px-6 py-3 md:px-16 xl:px-24'
         }
       >
         <div className="flex items-center gap-3.5">
@@ -661,7 +663,6 @@ export function TvPage() {
           {!gameplay && isHostSpeaking && (
             <span className="flex items-center gap-2 rounded-xl border-2 border-buzz-navy bg-buzz-cyan px-3.5 py-1 text-sm font-black uppercase text-buzz-navy shadow-cartoon">
               <span>🎙️</span>
-              <span className="hidden sm:inline">Rick</span>
               <span className="flex h-3.5 items-end gap-0.5">
                 <span className="eq-bar h-full w-1 rounded-full bg-buzz-navy" />
                 <span
@@ -940,7 +941,7 @@ export function TvPage() {
                   (snapshot.playerIntro.totalSteps - 1)
                 : 'En direct'}
             </small>
-            <h2>{snapshot.playerIntro.currentPlayerName ?? 'Rick'}</h2>
+            <h2>{snapshot.playerIntro.currentPlayerName ?? 'Bienvenue'}</h2>
             {snapshot.playerIntro.archetypeLabel && <b>{snapshot.playerIntro.archetypeLabel}</b>}
             <ul>
               {snapshot.playerIntro.statHighlights.map((stat) => (
@@ -960,59 +961,48 @@ export function TvPage() {
           />
         )}
 
-        {phase === 'THEME_SELECT' && snapshot?.themeSelection && (
-          <div
-            key={`theme-select-${snapshot.roundIndex}`}
-            className="tv-phase-card flex w-full max-w-[92rem] flex-col gap-6"
-          >
-            <div className="buzz-panel-surface flex items-center justify-center gap-6 rounded-3xl border-4 border-buzz-navy px-8 py-5 shadow-cartoon">
-              <CharacterAvatar
-                avatarId={snapshot.themeSelection.chooserAvatarId}
-                pose={snapshot.themeSelection.selectedCategory ? 'happy' : 'thinking'}
-                size={96}
-              />
-              <h2 className="cartoon-outline text-pretty text-4xl font-black text-white md:text-5xl lg:text-6xl">
-                {snapshot.themeSelection.selectedCategory ? (
-                  <>
-                    Thème :{' '}
-                    <span className="text-buzz-yellow">
-                      {formatFrenchTypography(snapshot.themeSelection.selectedCategory)}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="text-buzz-yellow">{snapshot.themeSelection.chooserName}</span>{' '}
-                    choisit le thème !
-                  </>
-                )}
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              {snapshot.themeSelection.categories.map((category, idx) => {
-                const style = CHOICE_STYLES[idx] ?? CHOICE_STYLES[0];
-                const selectedCat = snapshot.themeSelection?.selectedCategory ?? null;
-                const isPicked = selectedCat === category;
-                const dimClass =
-                  selectedCat && !isPicked
-                    ? 'opacity-30 scale-[0.97]'
-                    : isPicked
-                      ? 'scale-[1.03] border-white'
-                      : '';
-                return (
-                  <div
-                    key={category}
-                    className={`buzz-bevel-card flex items-center justify-center rounded-3xl border-4 border-buzz-navy px-8 py-10 text-center shadow-cartoon transition-[transform,opacity] duration-300 ${style.bg} ${style.text} ${dimClass}`}
-                  >
-                    <span className="text-pretty text-3xl font-black leading-tight md:text-4xl lg:text-5xl">
-                      {formatFrenchTypography(category)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+        {phase === 'THEME_SELECT' && snapshot?.themeSelection?.selectedCategory && (
+          <aside key={snapshot.themeSelection.selectedCategory} className="theme-lock">
+            <small>Choix de {snapshot.themeSelection.chooserName}</small>
+            <strong>{formatFrenchTypography(snapshot.themeSelection.selectedCategory)}</strong>
+          </aside>
         )}
+        {phase === 'THEME_SELECT' &&
+          snapshot?.themeSelection &&
+          !snapshot.themeSelection.selectedCategory && (
+            <div
+              key={`theme-select-${snapshot.roundIndex}`}
+              className="tv-phase-card flex w-full max-w-[92rem] flex-col gap-6"
+            >
+              <div className="buzz-panel-surface flex items-center justify-center gap-6 rounded-3xl border-4 border-buzz-navy px-8 py-5 shadow-cartoon">
+                <CharacterAvatar
+                  avatarId={snapshot.themeSelection.chooserAvatarId}
+                  pose={snapshot.themeSelection.selectedCategory ? 'happy' : 'thinking'}
+                  size={96}
+                />
+                <h2 className="cartoon-outline text-pretty text-4xl font-black text-white md:text-5xl lg:text-6xl">
+                  <span className="text-buzz-yellow">{snapshot.themeSelection.chooserName}</span>{' '}
+                  choisit le thème !
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                {snapshot.themeSelection.categories.map((category, idx) => {
+                  const style = CHOICE_STYLES[idx] ?? CHOICE_STYLES[0];
+                  return (
+                    <div
+                      key={category}
+                      className={`buzz-bevel-card flex items-center justify-center rounded-3xl border-4 border-buzz-navy px-8 py-10 text-center shadow-cartoon transition-[transform,opacity] duration-300 ${style.bg} ${style.text}`}
+                    >
+                      <span className="text-pretty text-3xl font-black leading-tight md:text-4xl lg:text-5xl">
+                        {formatFrenchTypography(category)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
         {phaseGroup === 'QUESTION_STAGE' &&
           snapshot &&
@@ -1040,20 +1030,33 @@ export function TvPage() {
             key="podium-final"
             className={
               live3D
-                ? 'tv-phase-card flex h-full w-full flex-col items-center justify-between py-4'
+                ? 'victory'
                 : 'tv-phase-card buzz-panel-surface flex w-full max-w-6xl flex-col items-center gap-5 rounded-3xl border-4 border-buzz-navy p-7 shadow-cartoon'
             }
           >
             {live3D ? (
-              <div className="rounded-3xl bg-buzz-navy/95 px-8 py-3 text-center font-black">
-                <h1 className="text-4xl text-buzz-yellow">🏆 {rankedPlayers[0]?.name}</h1>
-                <p className="text-xl">
-                  {rankedPlayers
-                    .slice(0, 3)
-                    .map((p) => '#' + p.rank + ' ' + p.name + ' · ' + p.score + ' pts')
-                    .join('   /   ')}
-                </p>
-              </div>
+              <>
+                <aside className="victory-title">
+                  <small>{rankedPlayers[1]?.rank === 1 ? 'Victoire partagée' : 'Victoire'}</small>
+                  <strong>
+                    {rankedPlayers
+                      .filter((p) => p.rank === 1)
+                      .map((p) => p.name)
+                      .join(' · ')}
+                  </strong>
+                </aside>
+                <ol className="victory-board" aria-label="Résultats de la partie">
+                  {rankedPlayers.map((p) => (
+                    <li key={p.playerId} data-winner={p.rank === 1}>
+                      <b>#{p.rank}</b>
+                      <span>{p.name}</span>
+                      {snapshot?.currentRound?.id !== 'final-countdown' && (
+                        <strong>{p.score}</strong>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </>
             ) : (
               <>
                 <div className="flex items-center justify-center gap-6">
@@ -1127,7 +1130,7 @@ export function TvPage() {
                 )}
               </>
             )}
-            <div className="flex flex-wrap justify-center gap-4">
+            <div className="victory-controls flex flex-wrap justify-center gap-4">
               <button
                 type="button"
                 onClick={connection.resetGame}
@@ -1209,35 +1212,6 @@ export function TvPage() {
               </div>
             )}
           </footer>
-        )}
-
-      {/* Bulle commentaire de Rick synchronisée sur les transitions (thème, action, podium) */}
-      {hostAudioCue &&
-        (phase === 'PODIUM_FINAL' ||
-          (phase === 'THEME_SELECT' && Boolean(snapshot?.themeSelection?.selectedCategory)) ||
-          (phase === 'ACTION_PHASE' && Boolean(snapshot?.actionPhase?.resolvedTargetId))) && (
-          <div className="pointer-events-none fixed bottom-6 left-1/2 z-30 w-[min(92vw,54rem)] -translate-x-1/2">
-            <div
-              key={hostAudioCue.id}
-              className="tv-phase-card flex items-center gap-4 rounded-2xl border-2 border-buzz-cyan/70 bg-[#0b132b]/95 px-5 py-3 shadow-[0_12px_32px_rgba(4,8,22,0.75)]"
-            >
-              <RickHost
-                mood={hostAudioCue.mood}
-                speaking={isHostSpeaking}
-                size={56}
-                showPortal={false}
-                showDesk={false}
-              />
-              <div className="min-w-0 flex-1">
-                <span className="text-[11px] font-black uppercase tracking-widest text-buzz-cyan">
-                  Rick
-                </span>
-                <p className="text-lg font-bold leading-snug text-white md:text-xl">
-                  « {formatFrenchTypography(hostAudioCue.textScreen)} »
-                </p>
-              </div>
-            </div>
-          </div>
         )}
 
       {/* Overlay Pause centré sans backdrop-blur coûteux sur PS4 Linux */}
