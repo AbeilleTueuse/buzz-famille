@@ -48,6 +48,32 @@ interface RemoteControllerViewProps {
 const ARROW_BUTTON_CLASS =
   'flex h-[clamp(4.1rem,19vw,5.4rem)] w-[clamp(4.1rem,19vw,5.4rem)] items-center justify-center rounded-2xl border-4 border-buzz-navy bg-[#31447A] text-2xl font-black text-white ring-2 ring-inset ring-white/20 shadow-cartoon transition hover:bg-[#3B5291] active:translate-y-0.5 active:bg-buzz-cyan active:text-buzz-navy disabled:opacity-40';
 
+const ARROW_ROTATION: Record<'up' | 'right' | 'down' | 'left', string> = {
+  up: 'rotate(0 12 12)',
+  right: 'rotate(90 12 12)',
+  down: 'rotate(180 12 12)',
+  left: 'rotate(270 12 12)',
+};
+
+function DirectionTriangle({ direction }: { direction: 'up' | 'right' | 'down' | 'left' }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="h-6 w-6 shrink-0"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path
+        d="M12 4.5L20.5 19.5H3.5L12 4.5Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+        transform={ARROW_ROTATION[direction]}
+      />
+    </svg>
+  );
+}
+
 export function RemoteControllerView({
   onNavigate,
   qrModalOpen,
@@ -72,7 +98,7 @@ export function RemoteControllerView({
           aria-label="Haut"
           className={ARROW_BUTTON_CLASS}
         >
-          ▲
+          <DirectionTriangle direction="up" />
         </button>
         <div />
 
@@ -83,7 +109,7 @@ export function RemoteControllerView({
           aria-label="Gauche"
           className={ARROW_BUTTON_CLASS}
         >
-          ◀
+          <DirectionTriangle direction="left" />
         </button>
         <button
           type="button"
@@ -100,7 +126,7 @@ export function RemoteControllerView({
           aria-label="Droite"
           className={ARROW_BUTTON_CLASS}
         >
-          ▶
+          <DirectionTriangle direction="right" />
         </button>
 
         <div />
@@ -111,7 +137,7 @@ export function RemoteControllerView({
           aria-label="Bas"
           className={ARROW_BUTTON_CLASS}
         >
-          ▼
+          <DirectionTriangle direction="down" />
         </button>
         <div />
       </div>
