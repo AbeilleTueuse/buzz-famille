@@ -671,28 +671,17 @@ export class LiveStage3DTracker {
       const { previousHolderId, holderId, exploded, changedAt } = snapshot.roundState;
       const elapsed = phaseAgeSec;
       const progress =
-        phase === 'ANSWERING' && !paused && !reducedMotion
+        phase !== 'REVEAL' && !paused && !reducedMotion
           ? clamp01((serverNow - changedAt) / 360)
           : 1;
       const holder = playerIdToSeat.get(holderId) ?? 0;
-      const remaining = paused
-        ? (snapshot.remainingMsWhenPaused ?? 0)
-        : (snapshot.phaseEndsAt ?? serverNow) - serverNow;
       bomb = {
         from: progress < 1 ? (playerIdToSeat.get(previousHolderId ?? holderId) ?? holder) : holder,
         to: holder,
         progress,
         burst: exploded ? clamp01(elapsed / 0.68) : null,
-        fuse:
-          phase === 'ANSWERING'
-            ? clamp01(
-                remaining /
-                  Math.max(
-                    1,
-                    (snapshot.config.rounds[snapshot.roundIndex]?.timeLimitSec ?? 8) * 1000,
-                  ),
-              )
-            : 1,
+        // La mèche ne révèle ni le délai de lecture ni l'échéance secrète.
+        fuse: exploded ? 0 : 1,
       };
       cameraPreset = 'question_wide';
       accentHex = '#FF5A5F';

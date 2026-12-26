@@ -78,6 +78,7 @@ export interface RoundPlugin {
   // Tours successifs sur une même échéance, sans passer par REVEAL entre les réponses.
   readonly timedTurns?: {
     id(): string;
+    answerWindowMs(activeTimeMs: number): number;
     advance(correct: boolean, now: number): void;
     finish(expired: boolean): string;
   };

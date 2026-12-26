@@ -848,6 +848,7 @@ export async function createServerApp(
     });
 
     socket.on(SOCKET_EVENTS.TV_QUESTION_AUDIO_ENDED, (rawPayload) => {
+      if (socket.data.role !== 'tv') return;
       const parsed = TvQuestionAudioEndedPayloadSchema.safeParse(rawPayload);
       if (!parsed.success) {
         return;
@@ -1360,10 +1361,7 @@ export async function createServerApp(
     if (format === 'xlsx') {
       const buffer = buildReportXlsx(report);
       return reply
-        .header(
-          'Content-Type',
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        )
+        .header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         .header('Content-Disposition', `attachment; filename="${prefix}.xlsx"`)
         .send(buffer);
     }
@@ -1406,7 +1404,10 @@ export async function createServerApp(
     const targetIds =
       parsed.data.gameIds && parsed.data.gameIds.length > 0
         ? parsed.data.gameIds
-        : playtestJournal.listGames().slice(0, 20).map((g) => g.gameId);
+        : playtestJournal
+            .listGames()
+            .slice(0, 20)
+            .map((g) => g.gameId);
     const reports = targetIds
       .map((id) => playtestJournal.buildGameReport(id))
       .filter((r): r is NonNullable<typeof r> => r !== null)

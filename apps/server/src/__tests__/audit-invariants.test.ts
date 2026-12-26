@@ -208,12 +208,16 @@ describe('Audit P0 — moteur et plugins réels', () => {
     const correct = answering();
     checkHidden(snapshot());
     play('0', correct);
+    if (round === 'pass-the-bomb') answering();
     expect(snapshot().phase).toBe('ANSWERING');
     checkHidden(snapshot());
     play('1', correct);
     checkHidden(snapshot());
     const finalSolution = solution();
-    if (round === 'pass-the-bomb') vi.advanceTimersByTime(12000);
+    if (round === 'pass-the-bomb') {
+      answering();
+      vi.advanceTimersByTime(snapshot().phaseEndsAt! - Date.now());
+    }
     reveal();
     expect(snapshot().reveal?.correctIndex).toBe(finalSolution);
   });
@@ -396,6 +400,7 @@ describe('Audit P0 — moteur et plugins réels', () => {
     const [a, b, c] = start(3, 'pass-the-bomb');
     for (const p of [a!, b!, c!]) engine['playersById'].get(p.playerId)!.score = 450;
     const answer = answering(),
+      deadline = snapshot().phaseEndsAt!,
       id = turnId(),
       first = snapshot().currentQuestion?.id;
     expect(() => play('1', answer)).toThrow();
@@ -404,15 +409,19 @@ describe('Audit P0 — moteur et plugins réels', () => {
     expect(snapshot().roundState).toMatchObject({ holderId: a!.playerId, lastFailed: true });
     expect(snapshot().currentQuestion?.id).not.toBe(first);
     expect(() => engine.submitAnswer('0', solution(), undefined, id)).toThrow();
-    play('0', solution());
+    expect(snapshot().phase).toBe('QUESTION_READING');
+    expect(() => play('0', solution())).toThrow();
+    play('0', answering());
     expect(snapshot().roundState).toMatchObject({ holderId: b!.playerId, lastFailed: false });
-    play('1', solution());
+    play('1', answering());
     checkHidden(snapshot());
+    const remaining = deadline - Date.now();
+    answering();
     engine.handleHostControl('pause', true);
     vi.advanceTimersByTime(20000);
     expect(() => play('2', solution())).toThrow();
     engine.handleHostControl('resume', true);
-    vi.advanceTimersByTime(8899);
+    vi.advanceTimersByTime(remaining - 1);
     expect(snapshot().phase).toBe('ANSWERING');
     vi.advanceTimersByTime(1);
     expect(snapshot().roundState).toMatchObject({ holderId: c!.playerId, exploded: true });
@@ -424,10 +433,43 @@ describe('Audit P0 — moteur et plugins réels', () => {
     const [a] = start(2, 'pass-the-bomb');
     engine['playersById'].get(a!.playerId)!.score = 170;
     play('0', answering());
-    play('1', solution());
-    vi.advanceTimersByTime(12000);
+    play('1', answering());
+    answering();
+    vi.advanceTimersByTime(snapshot().phaseEndsAt! - Date.now());
     expect(snapshot().roundState).toMatchObject({ holderId: a!.playerId, exploded: true });
     expect(scores()).toEqual([0, 0]);
+  });
+  it('protège le nouveau porteur après lecture, même si la mèche finit pendant la voix', () => {
+    start(2, 'pass-the-bomb');
+    const correct = answering();
+    const fuse = snapshot().phaseEndsAt! - Date.now();
+    expect(fuse).toBeGreaterThanOrEqual(22000);
+    expect(fuse).toBeLessThanOrEqual(30000);
+    vi.advanceTimersByTime(fuse - 100);
+    play('0', correct);
+    expect(() => play('1', solution())).toThrow();
+    vi.advanceTimersByTime(snapshot().phaseEndsAt! - Date.now());
+    expect(snapshot().phase).toBe('ANSWERING');
+    expect(snapshot().phaseEndsAt! - Date.now()).toBe(2000);
+    vi.advanceTimersByTime(1999);
+    expect(snapshot().phase).toBe('ANSWERING');
+    vi.advanceTimersByTime(1);
+    expect(snapshot().roundState).toMatchObject({ exploded: true });
+  });
+  it('ne recharge pas la mèche après erreur et exclut une pause en lecture', () => {
+    start(2, 'pass-the-bomb');
+    const wrong = (answering() + 1) % 4;
+    const end = snapshot().phaseEndsAt!;
+    play('0', wrong);
+    engine.handleHostControl('pause', true);
+    vi.advanceTimersByTime(45000);
+    engine.handleHostControl('resume', true);
+    vi.advanceTimersByTime(snapshot().phaseEndsAt! - Date.now());
+    expect(snapshot().phaseEndsAt).toBe(end + 45000);
+    vi.advanceTimersByTime(end + 45000 - Date.now() - 100);
+    play('0', (solution() + 1) % 4);
+    vi.advanceTimersByTime(snapshot().phaseEndsAt! - Date.now());
+    expect(snapshot().roundState).toMatchObject({ exploded: true });
   });
   it('Chaud devant ne pénalise pas un saut manuel avant le gong', () => {
     const [a] = start(2, 'pass-the-bomb');

@@ -239,7 +239,6 @@ export class GameEngine {
   private pendingAnswers = new Map<string, PendingAnswer>();
   private answerOrderCounter = 0;
   private turnDeck: Question[] = [];
-  private turnElapsedMs = 0;
   private currentReveal: QuestionReveal | null = null;
   private currentActionPhase: ActionPhaseState | null = null;
   private questionsSinceLastFahh = 99;
@@ -2476,7 +2475,6 @@ export class GameEngine {
     this.phase = 'QUESTION_READING';
     this.currentHostAudioCue = null;
     this.turnDeck = [];
-    this.turnElapsedMs = 0;
     this.audioEndedQuestionId = null;
     this.pendingAnswers.clear();
     this.answerOrderCounter = 0;
@@ -2545,7 +2543,17 @@ export class GameEngine {
       this.clearTimers();
       this.phaseToken++;
       this.phaseEndsAt = null;
-    } else this.schedulePhaseAdvance(roundConfig.timeLimitSec * 1000, () => this.enterReveal());
+    } else {
+      const windowMs =
+        plugin?.timedTurns?.answerWindowMs(this.phaseStartedAt - this.totalPauseMs) ??
+        roundConfig.timeLimitSec * 1000;
+      if (windowMs === 0) {
+        this.phaseEndsAt = Date.now();
+        this.enterReveal();
+        return;
+      }
+      this.schedulePhaseAdvance(windowMs, () => this.enterReveal());
+    }
     plugin?.onAnsweringStart?.(this.buildRuntimeContext(), {
       startedAtMs: this.phaseStartedAt,
       onLiveStateChange: (signal) => this.handlePluginLiveUpdate(signal),
@@ -2708,9 +2716,8 @@ export class GameEngine {
       const question = this.getCurrentQuestionInternal()!;
       const player = this.playersById.get(playerId)!;
       const correct = choiceIndex === question.correctIndex;
-      const elapsed = Math.max(0, responseTimeMs - this.turnElapsedMs);
+      const elapsed = responseTimeMs;
       const next = this.nextTimedQuestion(question);
-      this.turnElapsedMs = responseTimeMs;
       this.recordStats(player, question, correct, elapsed);
       player.streak = correct ? player.streak + 1 : 0;
       player.maxStreak = Math.max(player.streak, player.maxStreak);
@@ -2728,6 +2735,11 @@ export class GameEngine {
       });
       this.roundQuestions[this.roundIndex]![this.questionIndex] = next;
       turns.advance(correct, nowMs);
+      // Nouvelle lecture sans réinitialiser le porteur, la mèche ou le paquet.
+      this.phase = 'QUESTION_READING';
+      this.phaseStartedAt = Date.now();
+      this.audioEndedQuestionId = null;
+      this.schedulePhaseAdvance(this.getReadingFallbackMs(next), () => this.enterAnswering());
       this.logQuestionVoice(next, plugin.definition.id, turns.id());
       this.onStateChange();
       return;

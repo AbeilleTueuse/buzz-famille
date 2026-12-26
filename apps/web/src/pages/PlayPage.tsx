@@ -33,7 +33,7 @@ function StakePicker({
     question = snapshot.currentQuestion;
   if (state?.kind !== 'high-stakes' || !question) return null;
   return (
-    <div className="flex w-full shrink-0 items-center gap-2 font-black">
+    <div className="flex w-14 shrink-0 flex-col items-stretch justify-center gap-2 text-center text-xs font-black">
       Mise
       {WAGER_AMOUNTS.map((amount) => (
         <button
@@ -41,7 +41,7 @@ function StakePicker({
           key={amount}
           aria-pressed={state.wagers[id] === amount}
           disabled={snapshot.hostControls.paused}
-          className="flex-1 rounded-xl border-2 border-white/60 bg-buzz-navy py-3 aria-pressed:bg-buzz-yellow aria-pressed:text-buzz-navy"
+          className="min-h-10 max-h-16 flex-1 rounded-xl border-2 border-white/60 bg-buzz-navy aria-pressed:bg-buzz-yellow aria-pressed:text-buzz-navy"
           onClick={() => choose(amount, question.id)}
         >
           {amount}
@@ -1245,13 +1245,10 @@ export function PlayPage() {
         </section>
       ) : phase === 'PLAYER_INTRO' ||
         phase === 'ROUND_INTRO' ||
-        phase === 'QUESTION_READING' ||
+        (phase === 'QUESTION_READING' && snapshot.roundState?.kind !== 'high-stakes' && !bomb) ||
         phase === 'SCOREBOARD' ? (
         /* MODE 2A : Lecture / Intro / Scoreboard */
         <section className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
-          {phase === 'QUESTION_READING' && (
-            <StakePicker snapshot={snapshot} id={me.playerId} choose={connection.submitWager} />
-          )}
           <CharacterAvatar avatarId={me.avatarId} pose="thinking" size={92} />
           <h2 className="mt-3 text-[clamp(1.2rem,5vw,1.6rem)] font-black leading-tight text-buzz-yellow">
             {phase === 'PLAYER_INTRO'
@@ -1288,19 +1285,14 @@ export function PlayPage() {
             'Bombe désamorcée'
           )}
         </div>
-      ) : bomb && phase === 'ANSWERING' && bomb.holderId !== me.playerId ? (
-        <div className="m-auto flex flex-col items-center gap-6 text-center text-3xl font-black text-buzz-yellow">
-          💣 Bombe chez {holderName} !
-          <BuzzCountdownTimer
-            phaseEndsAt={snapshot.phaseEndsAt}
-            phaseStartedAt={snapshot.phaseStartedAt}
-            serverTimestamp={snapshot.serverTimestamp}
-            paused={snapshot.hostControls.paused}
-            remainingMsWhenPaused={snapshot.remainingMsWhenPaused}
-            size={112}
-          />
+      ) : bomb &&
+        (phase === 'ANSWERING' || phase === 'QUESTION_READING') &&
+        bomb.holderId !== me.playerId ? (
+        <div className="m-auto text-center text-3xl font-black text-buzz-yellow">
+          Bombe chez {holderName} !
         </div>
-      ) : phase === 'ANSWERING' ? (
+      ) : phase === 'ANSWERING' ||
+        (phase === 'QUESTION_READING' && (bomb || snapshot.roundState?.kind === 'high-stakes')) ? (
         /* MODE 2B : 4 buzzers tactiles couleur pure */
         <section className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
           {snapshot.currentRound?.id === 'stop-the-clock' && (
@@ -1315,25 +1307,6 @@ export function PlayPage() {
                 size={86}
               />
             </div>
-          )}
-          {bomb && (
-            <div
-              key={bomb.turnId}
-              className="flex items-center justify-center gap-2 text-center text-lg font-black text-buzz-yellow"
-            >
-              {bomb.lastFailed ? '❌ Raté ! Réessaie !' : '💣 À toi de passer !'}
-              <BuzzCountdownTimer
-                phaseEndsAt={snapshot.phaseEndsAt}
-                phaseStartedAt={snapshot.phaseStartedAt}
-                serverTimestamp={snapshot.serverTimestamp}
-                paused={snapshot.hostControls.paused}
-                remainingMsWhenPaused={snapshot.remainingMsWhenPaused}
-                size={64}
-              />
-            </div>
-          )}
-          {!me.hasAnswered && localChoiceIndex === null && (
-            <StakePicker snapshot={snapshot} id={me.playerId} choose={connection.submitWager} />
           )}
           {myTower && (
             <div className="flex shrink-0 items-center justify-between gap-2 rounded-2xl border-2 border-buzz-yellow bg-buzz-navy/85 px-3 py-1.5 text-xs font-black">
@@ -1373,23 +1346,38 @@ export function PlayPage() {
               <p className="mt-1 text-sm text-white/75">À vous les autres !</p>
             </div>
           ) : (
-            <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-4 gap-3">
-              {BUZZER_BUTTONS.map((btn) => (
-                <button
-                  key={btn.key}
-                  type="button"
-                  aria-label={`Réponse ${btn.key}`}
+            <div className="flex min-h-0 flex-1 gap-2">
+              <StakePicker snapshot={snapshot} id={me.playerId} choose={connection.submitWager} />
+              <div className="relative grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-4 gap-3">
+                {phase === 'QUESTION_READING' && (
+                  <span
+                    role="status"
+                    className="pointer-events-none absolute inset-x-0 top-1/2 z-10 -translate-y-1/2 rounded-xl bg-buzz-navy py-2 text-center font-bold text-white"
+                  >
+                    {bomb?.lastFailed ? 'Raté ! Écoute la suite…' : 'Écoute la question…'}
+                  </span>
+                )}
+                {BUZZER_BUTTONS.map((btn) => (
+                  <button
+                    key={btn.key}
+                    type="button"
+                    aria-label={`Réponse ${btn.key}`}
 
-                  onClick={() => handleAnswer(btn.idx)}
-                  disabled={snapshot.hostControls.paused}
-                  className={`quiz-answer h-full w-full active:translate-y-0.5 disabled:opacity-45 ${btn.bg}`}
-                >
-                  <FitText
-                    className="h-full flex-1 justify-center text-center text-2xl font-bold leading-tight"
-                    text={snapshot.currentQuestion?.choices[btn.idx] ?? ''}
-                  />
-                </button>
-              ))}
+                    onClick={() => handleAnswer(btn.idx)}
+                    disabled={snapshot.hostControls.paused || phase !== 'ANSWERING'}
+                    className={`quiz-answer h-full w-full active:translate-y-0.5 disabled:opacity-45 ${btn.bg}`}
+                  >
+                    <FitText
+                      className="h-full flex-1 justify-center text-center text-2xl font-bold leading-tight"
+                      text={
+                        phase === 'ANSWERING'
+                          ? (snapshot.currentQuestion?.choices[btn.idx] ?? '')
+                          : '…'
+                      }
+                    />
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </section>

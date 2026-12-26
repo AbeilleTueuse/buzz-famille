@@ -9,6 +9,7 @@ export function createPassTheBomb(): RoundPlugin {
   let lastFailed = false;
   let turnId = '';
   let exploded = false;
+  let deadline: number | null = null;
   return {
     definition: {
       id: 'pass-the-bomb',
@@ -31,6 +32,7 @@ export function createPassTheBomb(): RoundPlugin {
     },
     onQuestionStart({ questionIndex }) {
       holderId = seats[questionIndex % seats.length]!;
+      deadline = null;
       previousHolderId = null;
       lastFailed = exploded = false;
       turnId = crypto.randomUUID();
@@ -39,6 +41,12 @@ export function createPassTheBomb(): RoundPlugin {
     canPlayerAnswer: (id) => id === holderId,
     timedTurns: {
       id: () => turnId,
+      answerWindowMs(now) {
+        // Horloge serveur hors pauses. Une erreur ne recharge jamais la mèche.
+        deadline ??= now + 22_000 + Math.floor(Math.random() * 8001);
+        if (!lastFailed) deadline = Math.max(deadline, now + 2000);
+        return Math.max(0, deadline - now);
+      },
       advance(correct, now) {
         previousHolderId = holderId;
         if (correct) holderId = seats[(seats.indexOf(holderId) + 1) % seats.length]!;
