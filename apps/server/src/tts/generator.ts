@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { asc, eq } from 'drizzle-orm';
 import type { AppDatabase } from '../db/index.js';
 import { questions } from '../db/schema.js';
+import { normalizeFrenchTtsPronunciation } from './pronunciation.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -173,7 +174,7 @@ export async function callGeminiTtsApi(
         role: 'user',
         parts: [
           {
-            text: options.textTts,
+            text: normalizeFrenchTtsPronunciation(options.textTts),
             speech_metadata: {
               style: options.style,
             },

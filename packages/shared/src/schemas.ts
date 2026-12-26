@@ -3,6 +3,7 @@ import {
   BUZZER_SOUNDS,
   WAGER_AMOUNTS,
   ACTION_PHASE_KINDS,
+  CHARACTER_GENDERS,
   CHARACTER_POSES,
   CLIENT_ROLES,
   CONTROLLER_STATUSES,
@@ -249,12 +250,17 @@ export type HostNameTone = z.infer<typeof HostNameToneSchema>;
 export const HostNameSlotSchema = z.enum(HOST_NAME_SLOTS);
 export type HostNameSlot = z.infer<typeof HostNameSlotSchema>;
 
+export const CharacterGenderSchema = z.enum(CHARACTER_GENDERS);
+export const HostLineGenderSchema = CharacterGenderSchema;
+export type HostLineGender = z.infer<typeof HostLineGenderSchema>;
+
 export const HostLineEntrySchema = z.object({
   id: z.string().min(1),
   context: z.string().min(1),
   mood: HostMoodSchema,
   nameSlot: HostNameSlotSchema,
   nameTone: HostNameToneSchema.nullable(),
+  gender: HostLineGenderSchema.default('any'),
   textScreen: z.string().min(1),
   textTts: z.string().min(1),
   ttsStyle: z.string().min(1),

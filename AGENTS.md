@@ -60,6 +60,11 @@ Ce fichier définit les règles **strictes** à respecter par tout agent IA (et 
 - **À chaque ajout, renommage ou modification d'un script npm, d'une variable `.env` ou d'une option CLI**, l'agent doit obligatoirement mettre à jour [README.md](./README.md) dans la même branche.
 - Ne documenter dans `README.md` que des commandes, variables et options réellement présentes et vérifiées dans le dépôt.
 - **À chaque ajout d'une nouvelle grande catégorie de questions** (colonne 2 de `storage/openquizzdb/category/category.csv` / premier tag dans `questions.tags_json`), ajouter 3 à 5 répliques `theme.<slug>` dans `data/host_lines.json` puis lancer `npm run tts:host` (mode Gemini Batch) pour générer les MP3 correspondants. Sans cela, l'animateur bascule automatiquement sur `theme.generic`.
+- **Genre grammatical des commentaires animateur (`m` / `f` / `any`)** :
+  - Le genre est **fixé une fois pour toutes dans le code** sur chaque personnage de `DEFAULT_CHARACTERS` (`CharacterDescriptor.gender` dans `packages/shared/src/constants.ts`), **jamais choisi par le joueur** ni déduit de son prénom. À chaque ajout d'un nouveau personnage dans le dépôt, l'agent doit lui attribuer directement `'m'` (masculin) ou `'f'` (féminin) selon le personnage (et `'any'` uniquement si le personnage est volontairement neutre).
+  - Dans `data/host_lines.json`, privilégier une formulation neutre (`gender: "any"`, par défaut) dès qu'elle reste tout aussi percutante ; sinon, décliner la réplique en paire `gender: "m"` et `gender: "f"` (ID suffixé `-f`), puis lancer `npm run tts:host`.
+- **Prononciation TTS française** :
+  - Les règles de correction phonétique (mots à consonnes muettes ou pièges comme `cerf` → `cère`, `nerf` → `nère`, `faon` → `fan`, `Metz` → `Messe`, etc.) sont centralisées dans `normalizeFrenchTtsPronunciation()` (`apps/server/src/tts/pronunciation.ts`) et appliquées uniquement sur `textTts` avant envoi à Gemini TTS (sans jamais altérer `textScreen`).
 
 ## 9. Animations UI & performances cible PS4 Linux (`apps/web`)
 

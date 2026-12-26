@@ -10,6 +10,7 @@ import {
   CONTROLLER_COLORS,
   DEFAULT_CHARACTERS,
   GAME_PRESETS,
+  getCharacterGender,
   HOME_MENU_ITEMS,
   MAX_PLAYERS,
   PIE_FIGHT_CONFIG,
@@ -18,6 +19,7 @@ import {
   type AppSettingsPatch,
   type AudioReplayPayload,
   type CategoryStat,
+  type CharacterGender,
   type CharacterPose,
   type ConnectedClientsCount,
   type ControllerDevice,
@@ -2124,7 +2126,11 @@ export class GameEngine {
     const isReigningChampion = Boolean(
       this.reigningChampion && this.reigningChampion.playerId === effectiveProfile.id,
     );
-    const intro = this.hostCommentary.buildPlayerIntroCue(effectiveProfile, isReigningChampion);
+    const intro = this.hostCommentary.buildPlayerIntroCue(
+      effectiveProfile,
+      isReigningChampion,
+      inGame?.avatarId,
+    );
     this.currentPlayerIntro = {
       stepIndex: this.introStepIndex,
       totalSteps,
@@ -2388,8 +2394,15 @@ export class GameEngine {
     }
 
     const broadCategory = questionsForRound[0]?.tags[0] ?? null;
+    const chooserPlayer = this.themeSelection
+      ? this.playersById.get(this.themeSelection.chooserPlayerId)
+      : undefined;
     const chooser = this.themeSelection
-      ? { id: this.themeSelection.chooserPlayerId, name: this.themeSelection.chooserName }
+      ? {
+          id: this.themeSelection.chooserPlayerId,
+          name: this.themeSelection.chooserName,
+          gender: getCharacterGender(chooserPlayer?.avatarId),
+        }
       : null;
     const themeCue = this.hostCommentary?.buildThemeCue(broadCategory, chooser) ?? null;
     this.currentHostAudioCue = themeCue;
@@ -2905,6 +2918,13 @@ export class GameEngine {
     const eliminatedNames = eliminatedIds
       .map((id) => this.playersById.get(id)?.name)
       .filter((name): name is string => Boolean(name));
+    const singleEliminatedAvatarId =
+      eliminatedIds.length === 1 && eliminatedIds[0]
+        ? this.playersById.get(eliminatedIds[0])?.avatarId
+        : undefined;
+    const eliminatedGender = singleEliminatedAvatarId
+      ? getCharacterGender(singleEliminatedAvatarId)
+      : undefined;
     const sprintWinnerId = endedEarly ? (plugin.getFinalRankingOrder?.()?.[0] ?? null) : null;
     const sprintWinnerName = sprintWinnerId
       ? (this.playersById.get(sprintWinnerId)?.name ?? null)
@@ -2957,6 +2977,7 @@ export class GameEngine {
       kind: 'high_stakes_win' | 'high_stakes_fail';
       playerId: string;
       name: string;
+      gender: CharacterGender;
     } | null = null;
     if (roundConfig.roundTypeId === 'high-stakes') {
       const bigWinner = sortedPlayers.find((p) => p.lastPointsDelta >= 500);
@@ -2966,21 +2987,28 @@ export class GameEngine {
           kind: 'high_stakes_win',
           playerId: bigWinner.playerId,
           name: bigWinner.name,
+          gender: getCharacterGender(bigWinner.avatarId),
         };
       } else if (bigLoser) {
         highStakesOutcome = {
           kind: 'high_stakes_fail',
           playerId: bigLoser.playerId,
           name: bigLoser.name,
+          gender: getCharacterGender(bigLoser.avatarId),
         };
       }
     }
 
-    let bombExplodedPlayer: { playerId: string; name: string } | null = null;
+    let bombExplodedPlayer: { playerId: string; name: string; gender: CharacterGender } | null =
+      null;
     if (roundConfig.roundTypeId === 'pass-the-bomb') {
       const victim = sortedPlayers.find((p) => p.lastPointsDelta <= -300);
       if (victim) {
-        bombExplodedPlayer = { playerId: victim.playerId, name: victim.name };
+        bombExplodedPlayer = {
+          playerId: victim.playerId,
+          name: victim.name,
+          gender: getCharacterGender(victim.avatarId),
+        };
       }
     }
 
@@ -2991,11 +3019,16 @@ export class GameEngine {
         isNewLeader,
         newLeaderId,
         newLeaderName: nextLeaderCandidate?.name ?? null,
+        newLeaderGender: nextLeaderCandidate
+          ? getCharacterGender(nextLeaderCandidate.avatarId)
+          : undefined,
+        eliminatedGender,
         fastestCorrectPlayer: fastestCorrectEntry
           ? {
               playerId: fastestCorrectEntry.player.playerId,
               name: fastestCorrectEntry.player.name,
               responseTimeMs: fastestCorrectEntry.pending.responseTimeMs,
+              gender: getCharacterGender(fastestCorrectEntry.player.avatarId),
             }
           : null,
         brokenStreakPlayer: brokenStreakPlayer
@@ -3003,6 +3036,7 @@ export class GameEngine {
               playerId: brokenStreakPlayer.playerId,
               name: brokenStreakPlayer.name,
               previousStreak: prevStreaks.get(brokenStreakPlayer.playerId) ?? 0,
+              gender: getCharacterGender(brokenStreakPlayer.avatarId),
             }
           : null,
         hotStreakPlayer: hotStreakEntry
@@ -3010,6 +3044,7 @@ export class GameEngine {
               playerId: hotStreakEntry.playerId,
               name: hotStreakEntry.name,
               streak: hotStreakEntry.streak,
+              gender: getCharacterGender(hotStreakEntry.avatarId),
             }
           : null,
         highStakesOutcome,
@@ -3295,6 +3330,7 @@ export class GameEngine {
       this.hostCommentary?.buildActionCue(actionCueKind, {
         id: target.playerId,
         name: target.name,
+        gender: getCharacterGender(target.avatarId),
       }) ?? null;
     this.currentHostAudioCue = actionCue;
     if (this.playtestJournal && this.gameId) {
@@ -3513,7 +3549,13 @@ export class GameEngine {
     const winnerSnap = [...rankedForCue].sort((a, b) => a.rank - b.rank)[0];
     this.currentHostAudioCue =
       this.hostCommentary?.buildPodiumWinnerCue(
-        winnerSnap ? { id: winnerSnap.playerId, name: winnerSnap.name } : null,
+        winnerSnap
+          ? {
+              id: winnerSnap.playerId,
+              name: winnerSnap.name,
+              gender: getCharacterGender(winnerSnap.avatarId),
+            }
+          : null,
       ) ?? null;
 
     if (this.playtestJournal && this.gameId && this.currentHostAudioCue) {

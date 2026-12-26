@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { HostLinesCatalog, HostNameTone, PlayerProfile } from '@buzz/shared';
+import {
+  getCharacterGender,
+  type HostLinesCatalog,
+  type HostNameTone,
+  type PlayerProfile,
+} from '@buzz/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { MONOREPO_ROOT } from '../config.js';
 import { createDatabase, runMigrations } from '../db/index.js';
@@ -201,6 +206,73 @@ describe('HostLinesCatalog & HostCommentaryDirector', () => {
     });
     expect(cue).not.toBeNull();
     expect(cue?.lineId.startsWith('reveal-zero-')).toBe(true);
+  });
+
+  it('filtre les répliques selon le genre du personnage (m / f / any)', () => {
+    expect(getCharacterGender('char-1')).toBe('m');
+    expect(getCharacterGender('char-2')).toBe('m');
+    expect(getCharacterGender('char-3')).toBe('m');
+    expect(getCharacterGender('char-4')).toBe('m');
+    expect(getCharacterGender('unknown')).toBe('any');
+    expect(getCharacterGender(null)).toBe('any');
+
+    const catalog = loadHostLinesCatalog(CATALOG_PATH);
+    const directorF = new HostCommentaryDirector(createFakeLookup(catalog, new Set(['marie'])));
+    for (let i = 0; i < 30; i += 1) {
+      const cue = directorF.pickCue('intro.reigning_champion', {
+        id: 'p-f',
+        name: 'Marie',
+        gender: 'f',
+      });
+      const entry = catalog.lines.find((l) => l.id === cue?.lineId);
+      expect(entry).toBeDefined();
+      expect(entry?.gender).not.toBe('m');
+    }
+
+    const directorM = new HostCommentaryDirector(createFakeLookup(catalog, new Set(['paul'])));
+    for (let i = 0; i < 30; i += 1) {
+      const cue = directorM.pickCue('intro.reigning_champion', {
+        id: 'p-m',
+        name: 'Paul',
+        gender: 'm',
+      });
+      const entry = catalog.lines.find((l) => l.id === cue?.lineId);
+      expect(entry).toBeDefined();
+      expect(entry?.gender).not.toBe('f');
+    }
+
+    const directorAny = new HostCommentaryDirector(createFakeLookup(catalog, new Set(['alex'])));
+    for (let i = 0; i < 20; i += 1) {
+      const cue = directorAny.pickCue('intro.reigning_champion', {
+        id: 'p-a',
+        name: 'Alex',
+      });
+      const entry = catalog.lines.find((l) => l.id === cue?.lineId);
+      expect(entry).toBeDefined();
+      expect(entry?.gender ?? 'any').toBe('any');
+    }
+  });
+
+  it('féminise les libellés d’archétypes quand le genre est f', () => {
+    expect(
+      classifyPlayerIntroArchetype(makeProfile({ gamesPlayed: 5, wins: 3 }), true, 'f')
+        .archetypeLabel,
+    ).toBe('Championne en titre');
+    expect(
+      classifyPlayerIntroArchetype(makeProfile({ gamesPlayed: 5, wins: 3 }), true, 'm')
+        .archetypeLabel,
+    ).toBe('Champion en titre');
+    expect(
+      classifyPlayerIntroArchetype(makeProfile({ gamesPlayed: 5, wins: 0 }), false, 'f')
+        .archetypeLabel,
+    ).toBe('Abonnée au bas du tableau');
+    expect(
+      classifyPlayerIntroArchetype(
+        makeProfile({ gamesPlayed: 4, wins: 1, attacksSent: 6, attacksReceived: 1 }),
+        false,
+        'f',
+      ).archetypeLabel,
+    ).toBe('Reine des coups bas');
   });
 });
 

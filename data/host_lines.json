@@ -25,7 +25,8 @@
       "nameTone": null,
       "textScreen": "Bonsoir le salon ! Les projecteurs chauffent, les buzzers sont armés… que le meilleur gagne !",
       "textTts": "Bonsoir le salon ! Les projecteurs chauffent, les buzzers sont armés… <short pause> que le meilleur gagne !",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique, chaleureux, grande énergie de lancement d'émission."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique, chaleureux, grande énergie de lancement d'émission.",
+      "gender": "any"
     },
     {
       "id": "game-welcome-02",
@@ -35,7 +36,8 @@
       "nameTone": null,
       "textScreen": "Bienvenue sur le plateau ! Ici, on oublie les liens de famille : seul le score compte.",
       "textTts": "Bienvenue sur le plateau ! Ici, on oublie les liens de famille… <short pause> seul le score compte. <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, enjoué, taquin et complice."
+      "ttsStyle": "Animateur de jeu télévisé français, enjoué, taquin et complice.",
+      "gender": "any"
     },
     {
       "id": "game-welcome-03",
@@ -45,7 +47,8 @@
       "nameTone": null,
       "textScreen": "Installez-vous bien, vérifiez vos pouces : ce soir, ça va buzzer plus vite que votre ombre !",
       "textTts": "Installez-vous bien, vérifiez vos pouces ! <short pause> Ce soir, ça va buzzer plus vite que votre ombre !",
-      "ttsStyle": "Animateur de jeu télévisé français, rythmé, plein d'entrain et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, rythmé, plein d'entrain et enthousiaste.",
+      "gender": "any"
     },
     {
       "id": "game-welcome-04",
@@ -55,7 +58,8 @@
       "nameTone": null,
       "textScreen": "Bonsoir à tous ! J'espère que vous avez révisé… ou au moins que vous avez de la chance.",
       "textTts": "Bonsoir à tous ! J'espère que vous avez révisé… <short pause> ou au moins que vous avez de la chance. <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, ton joueur, légèrement ironique et chaleureux."
+      "ttsStyle": "Animateur de jeu télévisé français, ton joueur, légèrement ironique et chaleureux.",
+      "gender": "any"
     },
     {
       "id": "game-welcome-05",
@@ -65,7 +69,8 @@
       "nameTone": null,
       "textScreen": "Rideau levé, micros ouverts ! Préparez-vous pour une partie sans pitié.",
       "textTts": "Rideau levé, micros ouverts ! <short pause> Préparez-vous pour une partie sans pitié !",
-      "ttsStyle": "Animateur de jeu télévisé français, ton spectacle grand public, énergique et théâtral."
+      "ttsStyle": "Animateur de jeu télévisé français, ton spectacle grand public, énergique et théâtral.",
+      "gender": "any"
     },
     {
       "id": "game-welcome-06",
@@ -75,7 +80,8 @@
       "nameTone": null,
       "textScreen": "C'est l'heure du grand quiz ! Rappel du règlement : la mauvaise foi est tolérée, mais non récompensée.",
       "textTts": "C'est l'heure du grand quiz ! Rappel du règlement : <short pause> la mauvaise foi est tolérée, mais non récompensée.",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire, diction claire et sourire dans la voix."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire, diction claire et sourire dans la voix.",
+      "gender": "any"
     },
     {
       "id": "game-welcome-07",
@@ -85,7 +91,8 @@
       "nameTone": null,
       "textScreen": "Un plateau en feu, des candidats prêts à en découdre… c'est parti pour le show !",
       "textTts": "Un plateau en feu, des candidats prêts à en découdre… <short pause> c'est parti pour le show !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste, rythme rapide et festif."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste, rythme rapide et festif.",
+      "gender": "any"
     },
     {
       "id": "game-welcome-08",
@@ -95,9 +102,9 @@
       "nameTone": null,
       "textScreen": "On attaque ! Et je préviens tout de suite : inutile de râler contre le buzzer, il ne ment jamais.",
       "textTts": "On attaque ! Et je préviens tout de suite : <short pause> inutile de râler contre le buzzer, il ne ment jamais.",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux, taquin et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux, taquin et dynamique.",
+      "gender": "any"
     },
-
     {
       "id": "intro-champion-01",
       "context": "intro.reigning_champion",
@@ -106,7 +113,19 @@
       "nameTone": "hype",
       "textScreen": "Notre champion en titre revient défendre sa couronne ce soir !",
       "textTts": "Notre champion en titre revient défendre sa couronne ce soir !",
-      "ttsStyle": "Animateur de jeu télévisé français, ton admiratif et théâtral, grande annonce."
+      "ttsStyle": "Animateur de jeu télévisé français, ton admiratif et théâtral, grande annonce.",
+      "gender": "m"
+    },
+    {
+      "id": "intro-champion-01-f",
+      "context": "intro.reigning_champion",
+      "mood": "impressed",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "textScreen": "Notre championne en titre revient défendre sa couronne ce soir !",
+      "textTts": "Notre championne en titre revient défendre sa couronne ce soir !",
+      "ttsStyle": "Animateur de jeu télévisé français, ton admiratif et théâtral, grande annonce.",
+      "gender": "f"
     },
     {
       "id": "intro-champion-02",
@@ -116,7 +135,8 @@
       "nameTone": "tease",
       "textScreen": "Le trophée est encore tout chaud… voyons si ce n'était pas un coup de chance !",
       "textTts": "Le trophée est encore tout chaud… <short pause> voyons si ce n'était pas un coup de chance !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin, défi amical dans la voix."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin, défi amical dans la voix.",
+      "gender": "any"
     },
     {
       "id": "intro-champion-03",
@@ -124,9 +144,21 @@
       "mood": "celebrate",
       "nameSlot": "suffix",
       "nameTone": "hype",
-      "textScreen": "Cible numéro un du plateau, voici notre tenante ou tenant du titre…",
+      "textScreen": "Cible numéro un du plateau, voici notre champion en titre…",
       "textTts": "Cible numéro un du plateau, <short pause> applaudissez notre champion en titre !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et solennel."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et solennel.",
+      "gender": "m"
+    },
+    {
+      "id": "intro-champion-03-f",
+      "context": "intro.reigning_champion",
+      "mood": "celebrate",
+      "nameSlot": "suffix",
+      "nameTone": "hype",
+      "textScreen": "Cible numéro un du plateau, voici notre championne en titre…",
+      "textTts": "Cible numéro un du plateau, <short pause> applaudissez notre championne en titre !",
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et solennel.",
+      "gender": "f"
     },
     {
       "id": "intro-champion-04",
@@ -136,7 +168,8 @@
       "nameTone": "hype",
       "textScreen": "Attention tout le monde, la couronne est en jeu et le trône est déjà occupé !",
       "textTts": "Attention tout le monde, <short pause> la couronne est en jeu et le trône est déjà occupé !",
-      "ttsStyle": "Animateur de jeu télévisé français, ton dramatique et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, ton dramatique et joueur.",
+      "gender": "any"
     },
     {
       "id": "intro-champion-05",
@@ -146,7 +179,8 @@
       "nameTone": "tease",
       "textScreen": "Déjà au sommet la dernière fois… la pression est énorme, interdit de se louper !",
       "textTts": "Déjà au sommet la dernière fois… <short pause> la pression est énorme, interdit de se louper !",
-      "ttsStyle": "Animateur de jeu télévisé français, complice, moqueur mais bienveillant."
+      "ttsStyle": "Animateur de jeu télévisé français, complice, moqueur mais bienveillant.",
+      "gender": "any"
     },
     {
       "id": "intro-champion-06",
@@ -156,9 +190,53 @@
       "nameTone": null,
       "textScreen": "Le champion en titre est bien présent sur le plateau… qui osera le détrôner ce soir ?",
       "textTts": "Le champion en titre est bien présent sur le plateau… <short pause> qui osera le détrôner ce soir ?",
-      "ttsStyle": "Animateur de jeu télévisé français, ton de défi, dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, ton de défi, dynamique.",
+      "gender": "m"
     },
-
+    {
+      "id": "intro-champion-06-f",
+      "context": "intro.reigning_champion",
+      "mood": "impressed",
+      "nameSlot": "none",
+      "nameTone": null,
+      "textScreen": "La championne en titre est bien présente sur le plateau… qui osera la détrôner ce soir ?",
+      "textTts": "La championne en titre est bien présente sur le plateau… <short pause> qui osera la détrôner ce soir ?",
+      "ttsStyle": "Animateur de jeu télévisé français, ton de défi, dynamique.",
+      "gender": "f"
+    },
+    {
+      "id": "intro-champion-07",
+      "context": "intro.reigning_champion",
+      "mood": "impressed",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "gender": "any",
+      "textScreen": "Le trône tremble déjà : défendre une couronne, c'est toujours plus dur que de la gagner !",
+      "textTts": "Le trône tremble déjà ! <short pause> Défendre une couronne, c'est toujours plus dur que de la gagner !",
+      "ttsStyle": "Animateur de jeu télévisé français, ton de défi théâtral et enthousiaste."
+    },
+    {
+      "id": "intro-champion-08",
+      "context": "intro.reigning_champion",
+      "mood": "sarcastic",
+      "nameSlot": "suffix",
+      "nameTone": "tease",
+      "gender": "any",
+      "textScreen": "Tout le monde rêve de faire tomber la couronne de…",
+      "textTts": "Tout le monde rêve de faire tomber la couronne ce soir…",
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et plein de suspense."
+    },
+    {
+      "id": "intro-champion-09",
+      "context": "intro.reigning_champion",
+      "mood": "celebrate",
+      "nameSlot": "none",
+      "nameTone": null,
+      "gender": "any",
+      "textScreen": "Attention, la dernière victoire appartient à ce pupitre… la revanche est ouverte !",
+      "textTts": "Attention, la dernière victoire appartient à ce pupitre… <short pause> la revanche est ouverte !",
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et énergique."
+    },
     {
       "id": "intro-rookie-01",
       "context": "intro.rookie",
@@ -167,7 +245,8 @@
       "nameTone": "hype",
       "textScreen": "Grande première ce soir ! Zéro stat, zéro pression… ou presque.",
       "textTts": "Grande première ce soir ! Zéro stat, zéro pression… <short pause> ou presque. <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux, accueillant et taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux, accueillant et taquin.",
+      "gender": "any"
     },
     {
       "id": "intro-rookie-02",
@@ -177,7 +256,19 @@
       "nameTone": "tease",
       "textScreen": "Un petit nouveau dans l'arène ! Les vétérans se frottent déjà les mains.",
       "textTts": "Un petit nouveau dans l'arène ! <short pause> Les vétérans se frottent déjà les mains.",
-      "ttsStyle": "Animateur de jeu télévisé français, ton espiègle et malicieux."
+      "ttsStyle": "Animateur de jeu télévisé français, ton espiègle et malicieux.",
+      "gender": "m"
+    },
+    {
+      "id": "intro-rookie-02-f",
+      "context": "intro.rookie",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "textScreen": "Une petite nouvelle dans l'arène ! Les vétérans se frottent déjà les mains.",
+      "textTts": "Une petite nouvelle dans l'arène ! <short pause> Les vétérans se frottent déjà les mains.",
+      "ttsStyle": "Animateur de jeu télévisé français, ton espiègle et malicieux.",
+      "gender": "f"
     },
     {
       "id": "intro-rookie-03",
@@ -187,7 +278,8 @@
       "nameTone": "hype",
       "textScreen": "Première participation officielle ! Méfiez-vous, la chance du débutant fait souvent des dégâts.",
       "textTts": "Première participation officielle ! <short pause> Méfiez-vous, la chance du débutant fait souvent des dégâts.",
-      "ttsStyle": "Animateur de jeu télévisé français, enjoué et complice."
+      "ttsStyle": "Animateur de jeu télévisé français, enjoué et complice.",
+      "gender": "any"
     },
     {
       "id": "intro-rookie-04",
@@ -197,7 +289,8 @@
       "nameTone": "question",
       "textScreen": "Tu sais où est le buzzer au moins ? Allez, bienvenue dans le grand bain !",
       "textTts": "Tu sais où est le buzzer au moins ? <laugh> Allez, bienvenue dans le grand bain !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et chaleureux."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et chaleureux.",
+      "gender": "any"
     },
     {
       "id": "intro-rookie-05",
@@ -207,7 +300,8 @@
       "nameTone": "hype",
       "textScreen": "On accueille chaleureusement notre toute nouvelle recrue…",
       "textTts": "On accueille chaleureusement notre toute nouvelle recrue !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste, style présentation de candidat."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste, style présentation de candidat.",
+      "gender": "any"
     },
     {
       "id": "intro-rookie-06",
@@ -217,9 +311,42 @@
       "nameTone": null,
       "textScreen": "On a du sang neuf sur le plateau ce soir ! Voyons si la relève assure.",
       "textTts": "On a du sang neuf sur le plateau ce soir ! <short pause> Voyons si la relève assure.",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et curieux."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et curieux.",
+      "gender": "any"
     },
-
+    {
+      "id": "intro-rookie-07",
+      "context": "intro.rookie",
+      "mood": "celebrate",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "gender": "any",
+      "textScreen": "Premiers pas sous les projecteurs ! N'ayez aucune pitié, c'est comme ça qu'on apprend !",
+      "textTts": "Premiers pas sous les projecteurs ! <short pause> N'ayez aucune pitié, c'est comme ça qu'on apprend ! <laugh>",
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux, espiègle et festif."
+    },
+    {
+      "id": "intro-rookie-08",
+      "context": "intro.rookie",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "gender": "any",
+      "textScreen": "Pas encore de défaite au compteur… profite bien, ça pourrait ne pas durer !",
+      "textTts": "Pas encore de défaite au compteur… <short pause> profite bien, ça pourrait ne pas durer !",
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et taquin."
+    },
+    {
+      "id": "intro-rookie-09",
+      "context": "intro.rookie",
+      "mood": "speaking",
+      "nameSlot": "none",
+      "nameTone": null,
+      "gender": "any",
+      "textScreen": "C’est le baptême du feu ce soir ! Une première partie pleine de promesses !",
+      "textTts": "C’est le baptême du feu ce soir ! <short pause> Une première partie pleine de promesses !",
+      "ttsStyle": "Animateur de jeu télévisé français, accueillant et dynamique."
+    },
     {
       "id": "intro-speed-01",
       "context": "intro.speed_demon",
@@ -228,7 +355,8 @@
       "nameTone": "hype",
       "textScreen": "La gâchette la plus rapide du salon ! Parfois le pouce part même avant le cerveau.",
       "textTts": "La gâchette la plus rapide du salon ! <short pause> Parfois le pouce part même avant le cerveau. <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, vif, amusé et rythmé."
+      "ttsStyle": "Animateur de jeu télévisé français, vif, amusé et rythmé.",
+      "gender": "any"
     },
     {
       "id": "intro-speed-02",
@@ -238,7 +366,8 @@
       "nameTone": "hype",
       "textScreen": "Des réflexes de félin d'après nos statistiques ! Bonne chance pour lui piquer la première place au buzzer.",
       "textTts": "Des réflexes de félin d'après nos statistiques ! <short pause> Bonne chance pour lui piquer la première place au buzzer.",
-      "ttsStyle": "Animateur de jeu télévisé français, admiratif et énergique."
+      "ttsStyle": "Animateur de jeu télévisé français, admiratif et énergique.",
+      "gender": "any"
     },
     {
       "id": "intro-speed-03",
@@ -248,7 +377,19 @@
       "nameTone": "tease",
       "textScreen": "Toujours premier sur le bouton… reste à savoir si c'est sur le bon !",
       "textTts": "Toujours premier sur le bouton… <short pause> reste à savoir si c'est sur le bon !",
-      "ttsStyle": "Animateur de jeu télévisé français, ton moqueur et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, ton moqueur et joueur.",
+      "gender": "m"
+    },
+    {
+      "id": "intro-speed-03-f",
+      "context": "intro.speed_demon",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "textScreen": "Toujours première sur le bouton… reste à savoir si c'est sur le bon !",
+      "textTts": "Toujours première sur le bouton… <short pause> reste à savoir si c'est sur le bon !",
+      "ttsStyle": "Animateur de jeu télévisé français, ton moqueur et joueur.",
+      "gender": "f"
     },
     {
       "id": "intro-speed-04",
@@ -258,7 +399,8 @@
       "nameTone": "hype",
       "textScreen": "Dans la catégorie vitesse éclair, gardez un œil sur…",
       "textTts": "Dans la catégorie vitesse éclair, <short pause> gardez un œil sur notre fusée du soir !",
-      "ttsStyle": "Animateur de jeu télévisé français, rapide et excité."
+      "ttsStyle": "Animateur de jeu télévisé français, rapide et excité.",
+      "gender": "any"
     },
     {
       "id": "intro-speed-05",
@@ -268,7 +410,8 @@
       "nameTone": "hype",
       "textScreen": "À peine la question finie, c'est déjà validé. Un vrai cauchemar pour les adversaires !",
       "textTts": "À peine la question finie, c'est déjà validé ! <short pause> Un vrai cauchemar pour les adversaires.",
-      "ttsStyle": "Animateur de jeu télévisé français, impressionné et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, impressionné et dynamique.",
+      "gender": "any"
     },
     {
       "id": "intro-speed-06",
@@ -276,11 +419,44 @@
       "mood": "impressed",
       "nameSlot": "none",
       "nameTone": null,
-      "textScreen": "On a un véritable sprinter du buzzer parmi nous… les autres, réveillez vos réflexes !",
-      "textTts": "On a un véritable sprinter du buzzer parmi nous… <short pause> les autres, réveillez vos réflexes !",
-      "ttsStyle": "Animateur de jeu télévisé français, rythmé et motivant."
+      "textScreen": "On a une vraie fusée du buzzer parmi nous… les autres, réveillez vos réflexes !",
+      "textTts": "On a une vraie fusée du buzzer parmi nous… <short pause> les autres, réveillez vos réflexes !",
+      "ttsStyle": "Animateur de jeu télévisé français, rythmé et motivant.",
+      "gender": "any"
     },
-
+    {
+      "id": "intro-speed-07",
+      "context": "intro.speed_demon",
+      "mood": "impressed",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "gender": "any",
+      "textScreen": "Chrono en main, les réflexes sont affûtés comme une lame ! Clignez des yeux et vous êtes en retard !",
+      "textTts": "Chrono en main, les réflexes sont affûtés comme une lame ! <short pause> Clignez des yeux et vous êtes en retard !",
+      "ttsStyle": "Animateur de jeu télévisé français, rythme soutenu et sportif."
+    },
+    {
+      "id": "intro-speed-08",
+      "context": "intro.speed_demon",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "question",
+      "gender": "any",
+      "textScreen": "Tu réponds à la vitesse de la lumière… mais tu lis la question jusqu’au bout des fois ?",
+      "textTts": "Tu réponds à la vitesse de la lumière… <short pause> mais tu lis la question jusqu’au bout des fois ? <laugh>",
+      "ttsStyle": "Animateur de jeu télévisé français, amusé, taquin et vif."
+    },
+    {
+      "id": "intro-speed-09",
+      "context": "intro.speed_demon",
+      "mood": "impressed",
+      "nameSlot": "none",
+      "nameTone": null,
+      "gender": "any",
+      "textScreen": "Grosse rapidité d’exécution derrière ce pupitre ! À peine affiché, déjà buzzé !",
+      "textTts": "Grosse rapidité d’exécution derrière ce pupitre ! <short pause> À peine affiché, déjà buzzé !",
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et impressionné."
+    },
     {
       "id": "intro-sharpshooter-01",
       "context": "intro.sharpshooter",
@@ -289,7 +465,8 @@
       "nameTone": "hype",
       "textScreen": "Une précision chirurgicale ! Nos archives confirment que le hasard n'y est pour rien.",
       "textTts": "Une précision chirurgicale ! <short pause> Nos archives confirment que le hasard n'y est pour rien.",
-      "ttsStyle": "Animateur de jeu télévisé français, admiratif et posé."
+      "ttsStyle": "Animateur de jeu télévisé français, admiratif et posé.",
+      "gender": "any"
     },
     {
       "id": "intro-sharpshooter-02",
@@ -299,7 +476,8 @@
       "nameTone": "question",
       "textScreen": "Avoue… tu lis le dictionnaire avant de dormir, non ?",
       "textTts": "Avoue… <short pause> tu lis le dictionnaire avant de dormir, non ? <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin, complice et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin, complice et amusé.",
+      "gender": "any"
     },
     {
       "id": "intro-sharpshooter-03",
@@ -309,7 +487,8 @@
       "nameTone": "hype",
       "textScreen": "L'encyclopédie vivante du plateau ! Si vous hésitez, essayez de lire sur son visage.",
       "textTts": "L'encyclopédie vivante du plateau ! <short pause> Si vous hésitez, essayez de lire sur son visage.",
-      "ttsStyle": "Animateur de jeu télévisé français, joueur et malicieux."
+      "ttsStyle": "Animateur de jeu télévisé français, joueur et malicieux.",
+      "gender": "any"
     },
     {
       "id": "intro-sharpshooter-04",
@@ -319,7 +498,8 @@
       "nameTone": "hype",
       "textScreen": "Un taux de bonnes réponses qui fait peur à la concurrence !",
       "textTts": "Un taux de bonnes réponses qui fait peur à la concurrence !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et solennel."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et solennel.",
+      "gender": "any"
     },
     {
       "id": "intro-sharpshooter-05",
@@ -329,7 +509,8 @@
       "nameTone": "tease",
       "textScreen": "Tellement de bonnes réponses en stock… on va peut-être vérifier qu'il n'y a pas d'oreillette !",
       "textTts": "Tellement de bonnes réponses en stock… <short pause> on va peut-être vérifier qu'il n'y a pas d'oreillette !",
-      "ttsStyle": "Animateur de jeu télévisé français, chuchoté conspirateur puis amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, chuchoté conspirateur puis amusé.",
+      "gender": "any"
     },
     {
       "id": "intro-sharpshooter-06",
@@ -339,9 +520,42 @@
       "nameTone": null,
       "textScreen": "Gros calibre de culture générale sur le plateau ce soir, attention aux étincelles !",
       "textTts": "Gros calibre de culture générale sur le plateau ce soir, <short pause> attention aux étincelles !",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et impressionné."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et impressionné.",
+      "gender": "any"
     },
-
+    {
+      "id": "intro-sharpshooter-07",
+      "context": "intro.sharpshooter",
+      "mood": "impressed",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "gender": "any",
+      "textScreen": "Un vrai cerveau de compétition ! Chaque bonne réponse tombe comme une horloge suisse !",
+      "textTts": "Un vrai cerveau de compétition ! <short pause> Chaque bonne réponse tombe comme une horloge suisse !",
+      "ttsStyle": "Animateur de jeu télévisé français, admiratif et enjoué."
+    },
+    {
+      "id": "intro-sharpshooter-08",
+      "context": "intro.sharpshooter",
+      "mood": "sarcastic",
+      "nameSlot": "suffix",
+      "nameTone": "hype",
+      "gender": "any",
+      "textScreen": "Les statistiques crient danger pour le reste de la famille… méfiez-vous de…",
+      "textTts": "Les statistiques crient danger pour le reste de la famille… <short pause> méfiez-vous !",
+      "ttsStyle": "Animateur de jeu télévisé français, dramatique sur un ton joueur."
+    },
+    {
+      "id": "intro-sharpshooter-09",
+      "context": "intro.sharpshooter",
+      "mood": "impressed",
+      "nameSlot": "none",
+      "nameTone": null,
+      "gender": "any",
+      "textScreen": "Précision redoutable dans nos archives : mieux vaut avoir les idées claires en face !",
+      "textTts": "Précision redoutable dans nos archives ! <short pause> Mieux vaut avoir les idées claires en face !",
+      "ttsStyle": "Animateur de jeu télévisé français, posé, respectueux et dynamique."
+    },
     {
       "id": "intro-underdog-01",
       "context": "intro.underdog",
@@ -350,7 +564,8 @@
       "nameTone": "tease",
       "textScreen": "Les stats ne sont pas encore flatteuses, mais c'est ce soir que la légende commence !",
       "textTts": "Les stats ne sont pas encore flatteuses… <short pause> mais c'est ce soir que la légende commence !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin puis encourageant."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin puis encourageant.",
+      "gender": "any"
     },
     {
       "id": "intro-underdog-02",
@@ -360,7 +575,8 @@
       "nameTone": "tease",
       "textScreen": "L'important c'est de participer… et heureusement, parce que niveau victoires, le compteur attend toujours !",
       "textTts": "L'important c'est de participer… <sigh> et heureusement, parce que niveau victoires, le compteur attend toujours !",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique, pince-sans-rire et drôle."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique, pince-sans-rire et drôle.",
+      "gender": "any"
     },
     {
       "id": "intro-underdog-03",
@@ -370,7 +586,19 @@
       "nameTone": "tease",
       "textScreen": "Notre outsider préféré ! Personne ne te voit venir, c'est le moment parfait pour un hold-up.",
       "textTts": "Notre outsider préféré ! <short pause> Personne ne te voit venir, c'est le moment parfait pour un hold-up.",
-      "ttsStyle": "Animateur de jeu télévisé français, complice et malicieux."
+      "ttsStyle": "Animateur de jeu télévisé français, complice et malicieux.",
+      "gender": "m"
+    },
+    {
+      "id": "intro-underdog-03-f",
+      "context": "intro.underdog",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "textScreen": "Notre outsider préférée ! Personne ne te voit venir, c'est le moment parfait pour un hold-up.",
+      "textTts": "Notre outsider préférée ! <short pause> Personne ne te voit venir, c'est le moment parfait pour un hold-up.",
+      "ttsStyle": "Animateur de jeu télévisé français, complice et malicieux.",
+      "gender": "f"
     },
     {
       "id": "intro-underdog-04",
@@ -380,7 +608,8 @@
       "nameTone": "question",
       "textScreen": "Dis-moi, ce soir on vise le podium… ou juste d'éviter la dernière place ?",
       "textTts": "Dis-moi, ce soir on vise le podium… <short pause> ou juste d'éviter la dernière place ? <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, moqueur et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur et rieur.",
+      "gender": "any"
     },
     {
       "id": "intro-underdog-05",
@@ -390,7 +619,8 @@
       "nameTone": "hype",
       "textScreen": "La revanche est dans l'air ! Fais mentir les statistiques dès la première manche !",
       "textTts": "La revanche est dans l'air ! <short pause> Fais mentir les statistiques dès la première manche !",
-      "ttsStyle": "Animateur de jeu télévisé français, motivant et théâtral."
+      "ttsStyle": "Animateur de jeu télévisé français, motivant et théâtral.",
+      "gender": "any"
     },
     {
       "id": "intro-underdog-06",
@@ -400,9 +630,42 @@
       "nameTone": null,
       "textScreen": "Certains viennent pour le trophée, d'autres pour l'ambiance… mais on adore les surprises !",
       "textTts": "Certains viennent pour le trophée, d'autres pour l'ambiance… <short pause> mais on adore les surprises !",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et légèrement taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et légèrement taquin.",
+      "gender": "any"
     },
-
+    {
+      "id": "intro-underdog-07",
+      "context": "intro.underdog",
+      "mood": "speaking",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "gender": "any",
+      "textScreen": "Ne sous-estimez jamais la rage de vaincre ! Les plus beaux retournements naissent ici.",
+      "textTts": "Ne sous-estimez jamais la rage de vaincre ! <short pause> Les plus beaux retournements naissent ici.",
+      "ttsStyle": "Animateur de jeu télévisé français, inspirant et chaleureux."
+    },
+    {
+      "id": "intro-underdog-08",
+      "context": "intro.underdog",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "gender": "any",
+      "textScreen": "Les pronostics ne te donnent pas beaucoup de chances… raison de plus pour tout casser !",
+      "textTts": "Les pronostics ne te donnent pas beaucoup de chances… <short pause> raison de plus pour tout casser !",
+      "ttsStyle": "Animateur de jeu télévisé français, taquin puis encourageant."
+    },
+    {
+      "id": "intro-underdog-09",
+      "context": "intro.underdog",
+      "mood": "speaking",
+      "nameSlot": "none",
+      "nameTone": null,
+      "gender": "any",
+      "textScreen": "C’est l’heure de déjouer les pronostics ! Le plateau adore les belles surprises !",
+      "textTts": "C’est l’heure de déjouer les pronostics ! <short pause> Le plateau adore les belles surprises !",
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et bienveillant."
+    },
     {
       "id": "intro-troublemaker-01",
       "context": "intro.troublemaker",
@@ -411,7 +674,19 @@
       "nameTone": "tease",
       "textScreen": "Protégez vos points et vos visages : voici le grand spécialiste des coups bas !",
       "textTts": "Protégez vos points et vos visages ! <short pause> Voici le grand spécialiste des coups bas.",
-      "ttsStyle": "Animateur de jeu télévisé français, théâtral, amusé et conspirateur."
+      "ttsStyle": "Animateur de jeu télévisé français, théâtral, amusé et conspirateur.",
+      "gender": "m"
+    },
+    {
+      "id": "intro-troublemaker-01-f",
+      "context": "intro.troublemaker",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "textScreen": "Protégez vos points et vos visages : voici la grande spécialiste des coups bas !",
+      "textTts": "Protégez vos points et vos visages ! <short pause> Voici la grande spécialiste des coups bas.",
+      "ttsStyle": "Animateur de jeu télévisé français, théâtral, amusé et conspirateur.",
+      "gender": "f"
     },
     {
       "id": "intro-troublemaker-02",
@@ -421,7 +696,8 @@
       "nameTone": "tease",
       "textScreen": "Record d'attaques envoyées ! S'il y a une tarte ou un vol dans l'air, vous savez qui viser.",
       "textTts": "Record d'attaques envoyées ! <short pause> S'il y a une tarte ou un vol dans l'air, vous savez qui viser.",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et dynamique.",
+      "gender": "any"
     },
     {
       "id": "intro-troublemaker-03",
@@ -431,7 +707,8 @@
       "nameTone": "question",
       "textScreen": "Tu joues vraiment pour la culture générale, ou juste pour saboter les autres ?",
       "textTts": "Tu joues vraiment pour la culture générale… <short pause> ou juste pour saboter les autres ? <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur.",
+      "gender": "any"
     },
     {
       "id": "intro-troublemaker-04",
@@ -441,7 +718,19 @@
       "nameTone": "tease",
       "textScreen": "Zéro pitié, cent pour cent stratégie douteuse ! L'ennemi public numéro un du salon.",
       "textTts": "Zéro pitié, cent pour cent stratégie douteuse ! <short pause> L'ennemi public numéro un du salon.",
-      "ttsStyle": "Animateur de jeu télévisé français, ton dramatique exagéré et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, ton dramatique exagéré et amusé.",
+      "gender": "m"
+    },
+    {
+      "id": "intro-troublemaker-04-f",
+      "context": "intro.troublemaker",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "textScreen": "Zéro pitié, cent pour cent stratégie douteuse ! L'ennemie publique numéro un du salon.",
+      "textTts": "Zéro pitié, cent pour cent stratégie douteuse ! <short pause> L'ennemie publique numéro un du salon.",
+      "ttsStyle": "Animateur de jeu télévisé français, ton dramatique exagéré et amusé.",
+      "gender": "f"
     },
     {
       "id": "intro-troublemaker-05",
@@ -451,9 +740,42 @@
       "nameTone": null,
       "textScreen": "Vu le palmarès de tartes distribuées, personne n'est en sécurité sur ce plateau !",
       "textTts": "Vu le palmarès de tartes distribuées, <short pause> personne n'est en sécurité sur ce plateau !",
-      "ttsStyle": "Animateur de jeu télévisé français, joueur et malicieux."
+      "ttsStyle": "Animateur de jeu télévisé français, joueur et malicieux.",
+      "gender": "any"
     },
-
+    {
+      "id": "intro-troublemaker-06",
+      "context": "intro.troublemaker",
+      "mood": "clash",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "gender": "any",
+      "textScreen": "Main leste sur la chantilly et zéro remords ! On surveille ce pupitre de très près !",
+      "textTts": "Main leste sur la chantilly et zéro remords ! <short pause> On surveille ce pupitre de très près !",
+      "ttsStyle": "Animateur de jeu télévisé français, espiègle et théâtral."
+    },
+    {
+      "id": "intro-troublemaker-07",
+      "context": "intro.troublemaker",
+      "mood": "sarcastic",
+      "nameSlot": "suffix",
+      "nameTone": "tease",
+      "gender": "any",
+      "textScreen": "Si vos points disparaissent mystérieusement, cherchez du côté de…",
+      "textTts": "Si vos points disparaissent mystérieusement, <short pause> vous savez vers quel pupitre regarder !",
+      "ttsStyle": "Animateur de jeu télévisé français, conspirateur et amusé."
+    },
+    {
+      "id": "intro-troublemaker-08",
+      "context": "intro.troublemaker",
+      "mood": "sarcastic",
+      "nameSlot": "none",
+      "nameTone": null,
+      "gender": "any",
+      "textScreen": "Ambiance sabotage garantie derrière ce pupitre ! Gardez un œil sur vos scores !",
+      "textTts": "Ambiance sabotage garantie derrière ce pupitre ! <short pause> Gardez un œil sur vos scores !",
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et dynamique."
+    },
     {
       "id": "intro-punching-bag-01",
       "context": "intro.punching_bag",
@@ -462,7 +784,8 @@
       "nameTone": "tease",
       "textScreen": "La cible préférée de toute la famille ! J'espère que tu as prévu un essuie-tout pour la chantilly.",
       "textTts": "La cible préférée de toute la famille ! <short pause> J'espère que tu as prévu un essuie-tout pour la chantilly. <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, moqueur mais très sympathique."
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur mais très sympathique.",
+      "gender": "any"
     },
     {
       "id": "intro-punching-bag-02",
@@ -472,7 +795,8 @@
       "nameTone": "tease",
       "textScreen": "Avec tout ce que tu as encaissé dans les parties précédentes, tu mérites une prime de risque !",
       "textTts": "Avec tout ce que tu as encaissé dans les parties précédentes, <short pause> tu mérites une prime de risque !",
-      "ttsStyle": "Animateur de jeu télévisé français, empathique sur un ton comique."
+      "ttsStyle": "Animateur de jeu télévisé français, empathique sur un ton comique.",
+      "gender": "any"
     },
     {
       "id": "intro-punching-bag-03",
@@ -482,7 +806,8 @@
       "nameTone": "tease",
       "textScreen": "Aimant officiel à tartes et à vols de points… courage, ce soir ils seront peut-être gentils.",
       "textTts": "Aimant officiel à tartes et à vols de points… <sigh> courage, ce soir ils seront peut-être gentils.",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et compatissant."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et compatissant.",
+      "gender": "any"
     },
     {
       "id": "intro-punching-bag-04",
@@ -492,7 +817,19 @@
       "nameTone": "hype",
       "textScreen": "Toujours visé, jamais coulé ! Montre-leur que la vengeance est un plat qui se mange glacé.",
       "textTts": "Toujours visé, jamais coulé ! <short pause> Montre-leur que la vengeance est un plat qui se mange glacé.",
-      "ttsStyle": "Animateur de jeu télévisé français, encourageant et dramatique."
+      "ttsStyle": "Animateur de jeu télévisé français, encourageant et dramatique.",
+      "gender": "m"
+    },
+    {
+      "id": "intro-punching-bag-04-f",
+      "context": "intro.punching_bag",
+      "mood": "speaking",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "textScreen": "Toujours visée, jamais coulée ! Montre-leur que la vengeance est un plat qui se mange glacé.",
+      "textTts": "Toujours visée, jamais coulée ! <short pause> Montre-leur que la vengeance est un plat qui se mange glacé.",
+      "ttsStyle": "Animateur de jeu télévisé français, encourageant et dramatique.",
+      "gender": "f"
     },
     {
       "id": "intro-punching-bag-05",
@@ -502,9 +839,42 @@
       "nameTone": null,
       "textScreen": "Certains ont une cible dessinée dans le dos dès le générique… on compatit !",
       "textTts": "Certains ont une cible dessinée dans le dos dès le générique… <short pause> on compatit !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et complice."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et complice.",
+      "gender": "any"
     },
-
+    {
+      "id": "intro-punching-bag-06",
+      "context": "intro.punching_bag",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "gender": "any",
+      "textScreen": "La moitié de la chantilly du studio a fini sur ce pupitre ! Courage pour ce soir !",
+      "textTts": "La moitié de la chantilly du studio a fini sur ce pupitre ! <laugh> Courage pour ce soir !",
+      "ttsStyle": "Animateur de jeu télévisé français, rieur et compatissant."
+    },
+    {
+      "id": "intro-punching-bag-07",
+      "context": "intro.punching_bag",
+      "mood": "speaking",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "gender": "any",
+      "textScreen": "Cœur solide, nerfs d’acier… même sous une pluie de tartes, on reste debout !",
+      "textTts": "Cœur solide, nerfs d’acier… <short pause> même sous une pluie de tartes, on reste debout !",
+      "ttsStyle": "Animateur de jeu télévisé français, héroïque sur un ton léger."
+    },
+    {
+      "id": "intro-punching-bag-08",
+      "context": "intro.punching_bag",
+      "mood": "sarcastic",
+      "nameSlot": "none",
+      "nameTone": null,
+      "gender": "any",
+      "textScreen": "On a un record d’attaques encaissées ici… laissez un peu de répit ce soir !",
+      "textTts": "On a un record d’attaques encaissées ici… <short pause> laissez un peu de répit ce soir !",
+      "ttsStyle": "Animateur de jeu télévisé français, compatissant et taquin."
+    },
     {
       "id": "intro-veteran-01",
       "context": "intro.veteran",
@@ -513,7 +883,8 @@
       "nameTone": "hype",
       "textScreen": "Un vrai pilier du studio ! On va bientôt devoir graver ton nom sur le pupitre.",
       "textTts": "Un vrai pilier du studio ! <short pause> On va bientôt devoir graver ton nom sur le pupitre.",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et admiratif."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et admiratif.",
+      "gender": "any"
     },
     {
       "id": "intro-veteran-02",
@@ -523,7 +894,8 @@
       "nameTone": "tease",
       "textScreen": "Tellement de parties au compteur… tu connais sûrement les ficelles mieux que moi !",
       "textTts": "Tellement de parties au compteur… <short pause> tu connais sûrement les ficelles mieux que moi !",
-      "ttsStyle": "Animateur de jeu télévisé français, complice et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, complice et amusé.",
+      "gender": "any"
     },
     {
       "id": "intro-veteran-03",
@@ -533,7 +905,8 @@
       "nameTone": "hype",
       "textScreen": "L'expérience parle ! Attention, les habitués ne paniquent jamais sous la pression.",
       "textTts": "L'expérience parle ! <short pause> Attention, les habitués ne paniquent jamais sous la pression.",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique et respectueux."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et respectueux.",
+      "gender": "any"
     },
     {
       "id": "intro-veteran-04",
@@ -543,9 +916,42 @@
       "nameTone": null,
       "textScreen": "Des habitués du plateau sont là ce soir : le niveau promet d'être relevé !",
       "textTts": "Des habitués du plateau sont là ce soir : <short pause> le niveau promet d'être relevé !",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et enthousiaste.",
+      "gender": "any"
     },
-
+    {
+      "id": "intro-veteran-05",
+      "context": "intro.veteran",
+      "mood": "impressed",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "gender": "any",
+      "textScreen": "La maison n’a plus aucun secret pour cette légende du canapé !",
+      "textTts": "La maison n’a plus aucun secret pour cette légende du canapé !",
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et admiratif."
+    },
+    {
+      "id": "intro-veteran-06",
+      "context": "intro.veteran",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "gender": "any",
+      "textScreen": "À force de jouer ici, tu vas bientôt réclamer une part des recettes !",
+      "textTts": "À force de jouer ici, <short pause> tu vas bientôt réclamer une part des recettes ! <laugh>",
+      "ttsStyle": "Animateur de jeu télévisé français, complice et rieur."
+    },
+    {
+      "id": "intro-veteran-07",
+      "context": "intro.veteran",
+      "mood": "speaking",
+      "nameSlot": "none",
+      "nameTone": null,
+      "gender": "any",
+      "textScreen": "Gros kilométrage au compteur sur ce plateau ! Attention au sang-froid !",
+      "textTts": "Gros kilométrage au compteur sur ce plateau ! <short pause> Attention au sang-froid !",
+      "ttsStyle": "Animateur de jeu télévisé français, rythmé et enthousiaste."
+    },
     {
       "id": "reveal-zero-01",
       "context": "reveal.zero_correct",
@@ -554,7 +960,8 @@
       "nameTone": null,
       "textScreen": "Personne ?! Zéro sur toute la ligne… grand moment de solitude sur le plateau.",
       "textTts": "Personne ?! <gasp> Zéro sur toute la ligne… <short pause> grand moment de solitude sur le plateau.",
-      "ttsStyle": "Animateur de jeu télévisé français, stupéfait puis sarcastique."
+      "ttsStyle": "Animateur de jeu télévisé français, stupéfait puis sarcastique.",
+      "gender": "any"
     },
     {
       "id": "reveal-zero-02",
@@ -564,7 +971,8 @@
       "nameTone": null,
       "textScreen": "Même en cliquant les yeux fermés, statistiquement quelqu'un aurait dû trouver !",
       "textTts": "<sigh> Même en cliquant les yeux fermés, statistiquement quelqu'un aurait dû trouver !",
-      "ttsStyle": "Animateur de jeu télévisé français, exaspéré sur un ton comique."
+      "ttsStyle": "Animateur de jeu télévisé français, exaspéré sur un ton comique.",
+      "gender": "any"
     },
     {
       "id": "reveal-zero-03",
@@ -574,7 +982,8 @@
       "nameTone": null,
       "textScreen": "Allez, avouez que vous avez tous voté au hasard… et que le hasard vous déteste.",
       "textTts": "Allez, avouez que vous avez tous voté au hasard… <short pause> et que le hasard vous déteste. <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, moqueur et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur et rieur.",
+      "gender": "any"
     },
     {
       "id": "reveal-zero-04",
@@ -584,7 +993,8 @@
       "nameTone": null,
       "textScreen": "Un magnifique zéro pointé collectif ! On encadre cette question ou on l'oublie vite ?",
       "textTts": "Un magnifique zéro pointé collectif ! <short pause> On encadre cette question ou on l'oublie vite ?",
-      "ttsStyle": "Animateur de jeu télévisé français, ironique et rythmé."
+      "ttsStyle": "Animateur de jeu télévisé français, ironique et rythmé.",
+      "gender": "any"
     },
     {
       "id": "reveal-zero-05",
@@ -594,7 +1004,8 @@
       "nameTone": null,
       "textScreen": "Hum… je vais faire comme si je n'avais rien vu et passer très vite à la suivante.",
       "textTts": "<cough> Hum… je vais faire comme si je n'avais rien vu et passer très vite à la suivante.",
-      "ttsStyle": "Animateur de jeu télévisé français, faussement gêné, pince-sans-rire."
+      "ttsStyle": "Animateur de jeu télévisé français, faussement gêné, pince-sans-rire.",
+      "gender": "any"
     },
     {
       "id": "reveal-zero-06",
@@ -604,7 +1015,8 @@
       "nameTone": null,
       "textScreen": "C'est un naufrage en direct ! Tous dans le même bateau, et personne n'a de rames.",
       "textTts": "C'est un naufrage en direct ! <short pause> Tous dans le même bateau, et personne n'a de rames.",
-      "ttsStyle": "Animateur de jeu télévisé français, théâtral et moqueur."
+      "ttsStyle": "Animateur de jeu télévisé français, théâtral et moqueur.",
+      "gender": "any"
     },
     {
       "id": "reveal-zero-07",
@@ -614,7 +1026,8 @@
       "nameTone": null,
       "textScreen": "Pas une seule bonne réponse… rassurez-moi, vous lisez bien l'écran ?",
       "textTts": "Pas une seule bonne réponse… <short pause> rassurez-moi, vous lisez bien l'écran ?",
-      "ttsStyle": "Animateur de jeu télévisé français, sceptique et sarcastique."
+      "ttsStyle": "Animateur de jeu télévisé français, sceptique et sarcastique.",
+      "gender": "any"
     },
     {
       "id": "reveal-zero-08",
@@ -624,7 +1037,8 @@
       "nameTone": null,
       "textScreen": "Silence gênant dans le salon… même les grillons n'osent pas chanter.",
       "textTts": "Silence gênant dans le salon… <long pause> même les grillons n'osent pas chanter.",
-      "ttsStyle": "Animateur de jeu télévisé français, ton sec et pince-sans-rire."
+      "ttsStyle": "Animateur de jeu télévisé français, ton sec et pince-sans-rire.",
+      "gender": "any"
     },
     {
       "id": "reveal-zero-09",
@@ -634,7 +1048,8 @@
       "nameTone": null,
       "textScreen": "Bon, au moins personne n'est jaloux : zéro point pour tout le monde !",
       "textTts": "Bon, au moins personne n'est jaloux : <short pause> zéro point pour tout le monde !",
-      "ttsStyle": "Animateur de jeu télévisé français, faussement optimiste et ironique."
+      "ttsStyle": "Animateur de jeu télévisé français, faussement optimiste et ironique.",
+      "gender": "any"
     },
     {
       "id": "reveal-zero-10",
@@ -644,7 +1059,8 @@
       "nameTone": null,
       "textScreen": "Outch ! Celle-là vient de calmer tout le plateau d'un seul coup.",
       "textTts": "Outch ! <short pause> Celle-là vient de calmer tout le plateau d'un seul coup.",
-      "ttsStyle": "Animateur de jeu télévisé français, spontané et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, spontané et amusé.",
+      "gender": "any"
     },
     {
       "id": "reveal-zero-11",
@@ -654,7 +1070,8 @@
       "nameTone": null,
       "textScreen": "On dirait que j'ai trouvé votre point faible collectif… je note ça pour la suite.",
       "textTts": "On dirait que j'ai trouvé votre point faible collectif… <short pause> je note ça pour la suite.",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux, sourire en coin."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux, sourire en coin.",
+      "gender": "any"
     },
     {
       "id": "reveal-zero-12",
@@ -664,9 +1081,9 @@
       "nameTone": null,
       "textScreen": "Quatre choix, et vous avez réussi l'exploit d'éviter le bon à l'unanimité !",
       "textTts": "Quatre choix, et vous avez réussi l'exploit d'éviter le bon à l'unanimité ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, incrédule et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, incrédule et rieur.",
+      "gender": "any"
     },
-
     {
       "id": "reveal-all-01",
       "context": "reveal.all_correct",
@@ -675,7 +1092,8 @@
       "nameTone": null,
       "textScreen": "Sans-faute général ! Cent pour cent de réussite, chapeau tout le monde !",
       "textTts": "Sans-faute général ! Cent pour cent de réussite, <short pause> chapeau tout le monde !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et admiratif."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et admiratif.",
+      "gender": "any"
     },
     {
       "id": "reveal-all-02",
@@ -685,7 +1103,8 @@
       "nameTone": null,
       "textScreen": "Tout le monde a bon ? Avouez, quelqu'un a soufflé la réponse dans le canapé !",
       "textTts": "Tout le monde a bon ? <short pause> Avouez, quelqu'un a soufflé la réponse dans le canapé !",
-      "ttsStyle": "Animateur de jeu télévisé français, soupçonneux sur un ton drôle."
+      "ttsStyle": "Animateur de jeu télévisé français, soupçonneux sur un ton drôle.",
+      "gender": "any"
     },
     {
       "id": "reveal-all-03",
@@ -695,7 +1114,8 @@
       "nameTone": null,
       "textScreen": "Carton plein sur toute la ligne ! On va devoir monter la difficulté d'un cran.",
       "textTts": "Carton plein sur toute la ligne ! <short pause> On va devoir monter la difficulté d'un cran.",
-      "ttsStyle": "Animateur de jeu télévisé français, impressionné et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, impressionné et joueur.",
+      "gender": "any"
     },
     {
       "id": "reveal-all-04",
@@ -705,7 +1125,8 @@
       "nameTone": null,
       "textScreen": "Bon, celle-là c'était l'échauffement… ne prenez pas trop la confiance !",
       "textTts": "Bon, celle-là c'était l'échauffement… <short pause> ne prenez pas trop la confiance !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et dynamique.",
+      "gender": "any"
     },
     {
       "id": "reveal-all-05",
@@ -715,7 +1136,8 @@
       "nameTone": null,
       "textScreen": "Un vrai festival de bonnes réponses ! Le public est en délire !",
       "textTts": "Un vrai festival de bonnes réponses ! <short pause> Le public est en délire !",
-      "ttsStyle": "Animateur de jeu télévisé français, joyeux et théâtral."
+      "ttsStyle": "Animateur de jeu télévisé français, joyeux et théâtral.",
+      "gender": "any"
     },
     {
       "id": "reveal-all-06",
@@ -725,7 +1147,8 @@
       "nameTone": null,
       "textScreen": "Impressionnant ! Pas une seule fausse note sur cette question.",
       "textTts": "Impressionnant ! <short pause> Pas une seule fausse note sur cette question.",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et admiratif."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et admiratif.",
+      "gender": "any"
     },
     {
       "id": "reveal-all-07",
@@ -735,7 +1158,8 @@
       "nameTone": null,
       "textScreen": "Vous avez tous trouvé… j'ai presque l'impression d'avoir été trop gentil !",
       "textTts": "Vous avez tous trouvé… <short pause> j'ai presque l'impression d'avoir été trop gentil ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, amusé et taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, amusé et taquin.",
+      "gender": "any"
     },
     {
       "id": "reveal-all-08",
@@ -745,7 +1169,8 @@
       "nameTone": null,
       "textScreen": "Tout vert partout ! Quelle démonstration de culture générale !",
       "textTts": "Tout vert partout ! <short pause> Quelle démonstration de culture générale !",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et enthousiaste.",
+      "gender": "any"
     },
     {
       "id": "reveal-all-09",
@@ -755,7 +1180,8 @@
       "nameTone": null,
       "textScreen": "Égalité parfaite sur ce coup-là… personne ne lâche un millimètre !",
       "textTts": "Égalité parfaite sur ce coup-là… <short pause> personne ne lâche un millimètre !",
-      "ttsStyle": "Animateur de jeu télévisé français, rythme tendu et sportif."
+      "ttsStyle": "Animateur de jeu télévisé français, rythme tendu et sportif.",
+      "gender": "any"
     },
     {
       "id": "reveal-all-10",
@@ -765,9 +1191,9 @@
       "nameTone": null,
       "textScreen": "Bravo à toute la tablée ! À ce rythme-là, on va battre un record ce soir.",
       "textTts": "Bravo à toute la tablée ! <short pause> À ce rythme-là, on va battre un record ce soir.",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et festif."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et festif.",
+      "gender": "any"
     },
-
     {
       "id": "reveal-leader-01",
       "context": "reveal.new_leader",
@@ -776,7 +1202,19 @@
       "nameTone": "hype",
       "textScreen": "Changement de patron ! La première place vient de changer de mains !",
       "textTts": "Changement de patron ! <short pause> La première place vient de changer de mains !",
-      "ttsStyle": "Animateur de jeu télévisé français, excité, commentaire sportif en direct."
+      "ttsStyle": "Animateur de jeu télévisé français, excité, commentaire sportif en direct.",
+      "gender": "m"
+    },
+    {
+      "id": "reveal-leader-01-f",
+      "context": "reveal.new_leader",
+      "mood": "celebrate",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "textScreen": "Changement de patronne ! La première place vient de changer de mains !",
+      "textTts": "Changement de patronne ! <short pause> La première place vient de changer de mains !",
+      "ttsStyle": "Animateur de jeu télévisé français, excité, commentaire sportif en direct.",
+      "gender": "f"
     },
     {
       "id": "reveal-leader-02",
@@ -786,7 +1224,19 @@
       "nameTone": "hype",
       "textScreen": "Coup de théâtre au classement ! Notre nouveau leader, c'est…",
       "textTts": "Coup de théâtre au classement ! <short pause> Notre nouveau leader, c'est…",
-      "ttsStyle": "Animateur de jeu télévisé français, montée de suspense puis annonce éclatante."
+      "ttsStyle": "Animateur de jeu télévisé français, montée de suspense puis annonce éclatante.",
+      "gender": "m"
+    },
+    {
+      "id": "reveal-leader-02-f",
+      "context": "reveal.new_leader",
+      "mood": "celebrate",
+      "nameSlot": "suffix",
+      "nameTone": "hype",
+      "textScreen": "Coup de théâtre au classement ! Notre nouvelle leader, c’est…",
+      "textTts": "Coup de théâtre au classement ! <short pause> Notre nouvelle leader, c’est…",
+      "ttsStyle": "Animateur de jeu télévisé français, montée de suspense puis annonce éclatante.",
+      "gender": "f"
     },
     {
       "id": "reveal-leader-03",
@@ -796,7 +1246,8 @@
       "nameTone": "hype",
       "textScreen": "Dépassement par la droite et prise de pouvoir immédiate ! Quelle opération !",
       "textTts": "Dépassement par la droite et prise de pouvoir immédiate ! <short pause> Quelle opération !",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et enthousiaste.",
+      "gender": "any"
     },
     {
       "id": "reveal-leader-04",
@@ -806,7 +1257,8 @@
       "nameTone": "hype",
       "textScreen": "Pique la première place sans même prévenir ! L'ancien leader doit faire grise mine.",
       "textTts": "Pique la première place sans même prévenir ! <short pause> L'ancien leader doit faire grise mine.",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et rythmé."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et rythmé.",
+      "gender": "any"
     },
     {
       "id": "reveal-leader-05",
@@ -816,7 +1268,8 @@
       "nameTone": "hype",
       "textScreen": "S'empare du trône ! Attention, la couronne attire toutes les jalousies.",
       "textTts": "S'empare du trône ! <short pause> Attention, la couronne attire toutes les jalousies.",
-      "ttsStyle": "Animateur de jeu télévisé français, théâtral et malicieux."
+      "ttsStyle": "Animateur de jeu télévisé français, théâtral et malicieux.",
+      "gender": "any"
     },
     {
       "id": "reveal-leader-06",
@@ -826,7 +1279,8 @@
       "nameTone": "hype",
       "textScreen": "Et qui vient de s'installer tout en haut du tableau ? C'est…",
       "textTts": "Et qui vient de s'installer tout en haut du tableau ? <short pause> C'est…",
-      "ttsStyle": "Animateur de jeu télévisé français, enjoué avec suspense."
+      "ttsStyle": "Animateur de jeu télévisé français, enjoué avec suspense.",
+      "gender": "any"
     },
     {
       "id": "reveal-leader-07",
@@ -836,7 +1290,8 @@
       "nameTone": "hype",
       "textScreen": "Passe en tête ! Le plateau est complètement relancé !",
       "textTts": "Passe en tête ! <short pause> Le plateau est complètement relancé !",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique et vif."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et vif.",
+      "gender": "any"
     },
     {
       "id": "reveal-leader-08",
@@ -846,7 +1301,8 @@
       "nameTone": "hype",
       "textScreen": "Prend les commandes ! Reste à voir combien de questions ça va durer.",
       "textTts": "Prend les commandes ! <short pause> Reste à voir combien de questions ça va durer.",
-      "ttsStyle": "Animateur de jeu télévisé français, joueur et légèrement moqueur."
+      "ttsStyle": "Animateur de jeu télévisé français, joueur et légèrement moqueur.",
+      "gender": "any"
     },
     {
       "id": "reveal-leader-09",
@@ -856,7 +1312,19 @@
       "nameTone": null,
       "textScreen": "Et voilà un nouveau patron en tête du classement ! Tout peut basculer ici.",
       "textTts": "Et voilà un nouveau patron en tête du classement ! <short pause> Tout peut basculer ici.",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et dynamique.",
+      "gender": "m"
+    },
+    {
+      "id": "reveal-leader-09-f",
+      "context": "reveal.new_leader",
+      "mood": "celebrate",
+      "nameSlot": "none",
+      "nameTone": null,
+      "textScreen": "Et voilà une nouvelle patronne en tête du classement ! Tout peut basculer ici.",
+      "textTts": "Et voilà une nouvelle patronne en tête du classement ! <short pause> Tout peut basculer ici.",
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et dynamique.",
+      "gender": "f"
     },
     {
       "id": "reveal-leader-10",
@@ -866,9 +1334,9 @@
       "nameTone": null,
       "textScreen": "Retournement de situation ! Le trône vient officiellement de changer de propriétaire !",
       "textTts": "Retournement de situation ! <short pause> Le trône vient officiellement de changer de propriétaire !",
-      "ttsStyle": "Animateur de jeu télévisé français, excité et théâtral."
+      "ttsStyle": "Animateur de jeu télévisé français, excité et théâtral.",
+      "gender": "any"
     },
-
     {
       "id": "reveal-streak-hot-01",
       "context": "reveal.streak_hot",
@@ -877,7 +1345,8 @@
       "nameTone": "hype",
       "textScreen": "En feu total ! Qui va réussir à arrêter cette série ?",
       "textTts": "En feu total ! <short pause> Qui va réussir à arrêter cette série ?",
-      "ttsStyle": "Animateur de jeu télévisé français, impressionné et très dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, impressionné et très dynamique.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-hot-02",
@@ -887,7 +1356,8 @@
       "nameTone": "hype",
       "textScreen": "Encore une bonne réponse ! C'est un vrai récital ce soir !",
       "textTts": "Encore une bonne réponse ! <short pause> C'est un vrai récital ce soir !",
-      "ttsStyle": "Animateur de jeu télévisé français, admiratif et rythmé."
+      "ttsStyle": "Animateur de jeu télévisé français, admiratif et rythmé.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-hot-03",
@@ -897,7 +1367,8 @@
       "nameTone": "question",
       "textScreen": "Mais tu as piraté mes fiches ou quoi ? Impossible de t'arrêter !",
       "textTts": "Mais tu as piraté mes fiches ou quoi ? <laugh> Impossible de t'arrêter !",
-      "ttsStyle": "Animateur de jeu télévisé français, bluffé et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, bluffé et rieur.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-hot-04",
@@ -907,7 +1378,8 @@
       "nameTone": "hype",
       "textScreen": "Enchaîne les bonnes réponses comme des perles ! Magnifique série !",
       "textTts": "Enchaîne les bonnes réponses comme des perles ! <short pause> Magnifique série !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et fluide."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et fluide.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-hot-05",
@@ -917,7 +1389,8 @@
       "nameTone": "hype",
       "textScreen": "Inarrêtable ! On dirait un pilote automatique réglé sur la victoire.",
       "textTts": "Inarrêtable ! <short pause> On dirait un pilote automatique réglé sur la victoire.",
-      "ttsStyle": "Animateur de jeu télévisé français, admiratif et énergique."
+      "ttsStyle": "Animateur de jeu télévisé français, admiratif et énergique.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-hot-06",
@@ -927,7 +1400,8 @@
       "nameTone": "hype",
       "textScreen": "Encore dedans ! Laisse quand même quelques miettes aux autres !",
       "textTts": "Encore dedans ! <short pause> Laisse quand même quelques miettes aux autres ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et joyeux."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et joyeux.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-hot-07",
@@ -937,7 +1411,8 @@
       "nameTone": null,
       "textScreen": "Quelle série incroyable ! Le buzzer est littéralement en fusion !",
       "textTts": "Quelle série incroyable ! <short pause> Le buzzer est littéralement en fusion !",
-      "ttsStyle": "Animateur de jeu télévisé français, excité et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, excité et dynamique.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-hot-08",
@@ -947,9 +1422,9 @@
       "nameTone": null,
       "textScreen": "Ça enchaîne sans trembler ! On assiste à une vraie démonstration.",
       "textTts": "Ça enchaîne sans trembler ! <short pause> On assiste à une vraie démonstration.",
-      "ttsStyle": "Animateur de jeu télévisé français, admiratif et rythmé."
+      "ttsStyle": "Animateur de jeu télévisé français, admiratif et rythmé.",
+      "gender": "any"
     },
-
     {
       "id": "reveal-streak-broken-01",
       "context": "reveal.streak_broken",
@@ -958,7 +1433,8 @@
       "nameTone": "tease",
       "textScreen": "Aïe aïe aïe ! La belle série s'arrête net… retour sur terre !",
       "textTts": "Aïe aïe aïe ! <short pause> La belle série s'arrête net… retour sur terre !",
-      "ttsStyle": "Animateur de jeu télévisé français, moqueur et théâtral."
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur et théâtral.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-broken-02",
@@ -968,7 +1444,8 @@
       "nameTone": "tease",
       "textScreen": "On s'est un peu enflammé, non ? Fin de la série d'invincibilité !",
       "textTts": "On s'est un peu enflammé, non ? <laugh> Fin de la série d'invincibilité !",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et taquin.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-broken-03",
@@ -978,7 +1455,8 @@
       "nameTone": "question",
       "textScreen": "Mais qu'est-ce qui s'est passé ?! Une si belle série brisée en plein vol !",
       "textTts": "<gasp> Mais qu'est-ce qui s'est passé ?! Une si belle série brisée en plein vol !",
-      "ttsStyle": "Animateur de jeu télévisé français, faussement dramatique et surpris."
+      "ttsStyle": "Animateur de jeu télévisé français, faussement dramatique et surpris.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-broken-04",
@@ -988,7 +1466,8 @@
       "nameTone": "tease",
       "textScreen": "Oups ! Même les meilleurs finissent par glisser sur une peau de banane.",
       "textTts": "Oups ! <short pause> Même les meilleurs finissent par glisser sur une peau de banane.",
-      "ttsStyle": "Animateur de jeu télévisé français, amusé et taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, amusé et taquin.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-broken-05",
@@ -998,7 +1477,8 @@
       "nameTone": "tease",
       "textScreen": "Et c'est le coup de frein brutal ! Les autres poussent un grand soupir de soulagement.",
       "textTts": "Et c'est le coup de frein brutal ! <short pause> Les autres poussent un grand soupir de soulagement.",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et espiègle."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et espiègle.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-broken-06",
@@ -1008,7 +1488,8 @@
       "nameTone": "tease",
       "textScreen": "Adieu la série parfaite ! Ça va te calmer pour au moins deux secondes.",
       "textTts": "Adieu la série parfaite ! <short pause> Ça va te calmer pour au moins deux secondes.",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et moqueur."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et moqueur.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-broken-07",
@@ -1018,7 +1499,8 @@
       "nameTone": "tease",
       "textScreen": "Coup d'arrêt ! Comme quoi, personne n'est invulnérable sur ce plateau.",
       "textTts": "Coup d'arrêt ! <short pause> Comme quoi, personne n'est invulnérable sur ce plateau.",
-      "ttsStyle": "Animateur de jeu télévisé français, satisfait et malicieux."
+      "ttsStyle": "Animateur de jeu télévisé français, satisfait et malicieux.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-broken-08",
@@ -1028,7 +1510,8 @@
       "nameTone": "tease",
       "textScreen": "Dommage ! C'était presque parfait… presque.",
       "textTts": "Dommage ! C'était presque parfait… <short pause> presque.",
-      "ttsStyle": "Animateur de jeu télévisé français, ironique, appuyant sur le dernier mot."
+      "ttsStyle": "Animateur de jeu télévisé français, ironique, appuyant sur le dernier mot.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-broken-09",
@@ -1038,7 +1521,8 @@
       "nameTone": null,
       "textScreen": "Aïe ! Une grosse série vient de voler en éclats !",
       "textTts": "Aïe ! <short pause> Une grosse série vient de voler en éclats !",
-      "ttsStyle": "Animateur de jeu télévisé français, dramatique et vif."
+      "ttsStyle": "Animateur de jeu télévisé français, dramatique et vif.",
+      "gender": "any"
     },
     {
       "id": "reveal-streak-broken-10",
@@ -1048,9 +1532,9 @@
       "nameTone": null,
       "textScreen": "Fin de la série ! Comme quoi, il ne faut jamais crier victoire trop vite.",
       "textTts": "Fin de la série ! <short pause> Comme quoi, il ne faut jamais crier victoire trop vite.",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et moralisateur sur le ton de l'humour."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et moralisateur sur le ton de l'humour.",
+      "gender": "any"
     },
-
     {
       "id": "reveal-speed-01",
       "context": "reveal.speed_king",
@@ -1059,7 +1543,8 @@
       "nameTone": "hype",
       "textScreen": "Un réflexe de sniper ! Le buzzer n'a même pas eu le temps de comprendre !",
       "textTts": "Un réflexe de sniper ! <short pause> Le buzzer n'a même pas eu le temps de comprendre !",
-      "ttsStyle": "Animateur de jeu télévisé français, bluffé et très rythmé."
+      "ttsStyle": "Animateur de jeu télévisé français, bluffé et très rythmé.",
+      "gender": "any"
     },
     {
       "id": "reveal-speed-02",
@@ -1069,7 +1554,8 @@
       "nameTone": "hype",
       "textScreen": "Vitesse supersonique ! On appelle ça une réponse éclair !",
       "textTts": "Vitesse supersonique ! <short pause> On appelle ça une réponse éclair !",
-      "ttsStyle": "Animateur de jeu télévisé français, excité et énergique."
+      "ttsStyle": "Animateur de jeu télévisé français, excité et énergique.",
+      "gender": "any"
     },
     {
       "id": "reveal-speed-03",
@@ -1079,7 +1565,8 @@
       "nameTone": "question",
       "textScreen": "Attends… tu as vraiment eu le temps de lire les quatre choix ?!",
       "textTts": "Attends… <short pause> tu as vraiment eu le temps de lire les quatre choix ?!",
-      "ttsStyle": "Animateur de jeu télévisé français, sidéré et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, sidéré et amusé.",
+      "gender": "any"
     },
     {
       "id": "reveal-speed-04",
@@ -1089,7 +1576,8 @@
       "nameTone": "hype",
       "textScreen": "Rapide et juste ! C'est exactement comme ça qu'on gagne ici.",
       "textTts": "Rapide et juste ! <short pause> C'est exactement comme ça qu'on gagne ici.",
-      "ttsStyle": "Animateur de jeu télévisé français, admiratif et punchy."
+      "ttsStyle": "Animateur de jeu télévisé français, admiratif et punchy.",
+      "gender": "any"
     },
     {
       "id": "reveal-speed-05",
@@ -1099,7 +1587,8 @@
       "nameTone": "hype",
       "textScreen": "Dégaine plus vite que son ombre ! Les autres sont restés sur la ligne de départ.",
       "textTts": "Dégaine plus vite que son ombre ! <short pause> Les autres sont restés sur la ligne de départ.",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et taquin.",
+      "gender": "any"
     },
     {
       "id": "reveal-speed-06",
@@ -1109,7 +1598,8 @@
       "nameTone": "hype",
       "textScreen": "Et la médaille du réflexe fulgurant revient à…",
       "textTts": "Et la médaille du réflexe fulgurant revient à…",
-      "ttsStyle": "Animateur de jeu télévisé français, solennel puis enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, solennel puis enthousiaste.",
+      "gender": "any"
     },
     {
       "id": "reveal-speed-07",
@@ -1119,7 +1609,8 @@
       "nameTone": "hype",
       "textScreen": "Le doigt déjà posé sur l'écran ! C'est ce qu'on appelle ne pas hésiter.",
       "textTts": "Le doigt déjà posé sur l'écran ! <short pause> C'est ce qu'on appelle ne pas hésiter.",
-      "ttsStyle": "Animateur de jeu télévisé français, amusé et admiratif."
+      "ttsStyle": "Animateur de jeu télévisé français, amusé et admiratif.",
+      "gender": "any"
     },
     {
       "id": "reveal-speed-08",
@@ -1129,7 +1620,8 @@
       "nameTone": "hype",
       "textScreen": "Boum, instantané ! Faites attention, ça commence à chauffer !",
       "textTts": "Boum, instantané ! <short pause> Faites attention, ça commence à chauffer !",
-      "ttsStyle": "Animateur de jeu télévisé français, vif et survolté."
+      "ttsStyle": "Animateur de jeu télévisé français, vif et survolté.",
+      "gender": "any"
     },
     {
       "id": "reveal-speed-09",
@@ -1139,7 +1631,8 @@
       "nameTone": null,
       "textScreen": "Quelle vitesse de réaction ! Le chrono a à peine eu le temps de démarrer !",
       "textTts": "Quelle vitesse de réaction ! <short pause> Le chrono a à peine eu le temps de démarrer !",
-      "ttsStyle": "Animateur de jeu télévisé français, impressionné et énergique."
+      "ttsStyle": "Animateur de jeu télévisé français, impressionné et énergique.",
+      "gender": "any"
     },
     {
       "id": "reveal-speed-10",
@@ -1149,9 +1642,9 @@
       "nameTone": null,
       "textScreen": "Un tir éclair en plein dans le mille ! Magnifique !",
       "textTts": "Un tir éclair en plein dans le mille ! <short pause> Magnifique !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et percutant."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et percutant.",
+      "gender": "any"
     },
-
     {
       "id": "reveal-heavy-fail-01",
       "context": "reveal.heavy_fail",
@@ -1160,7 +1653,8 @@
       "nameTone": null,
       "textScreen": "Presque tout le monde dans le mur… joli tir groupé !",
       "textTts": "Presque tout le monde dans le mur… <short pause> joli tir groupé !",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et amusé.",
+      "gender": "any"
     },
     {
       "id": "reveal-heavy-fail-02",
@@ -1170,7 +1664,8 @@
       "nameTone": null,
       "textScreen": "Elle n'était pourtant pas piégeuse celle-là… enfin, je croyais !",
       "textTts": "Elle n'était pourtant pas piégeuse celle-là… <short pause> enfin, je croyais ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur.",
+      "gender": "any"
     },
     {
       "id": "reveal-heavy-fail-03",
@@ -1180,7 +1675,8 @@
       "nameTone": null,
       "textScreen": "Ça transpire fort dans le salon ce soir ! Belle hécatombe !",
       "textTts": "Ça transpire fort dans le salon ce soir ! <short pause> Belle hécatombe !",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique et moqueur."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et moqueur.",
+      "gender": "any"
     },
     {
       "id": "reveal-heavy-fail-04",
@@ -1190,7 +1686,8 @@
       "nameTone": null,
       "textScreen": "Aïe… vous êtes presque tous tombés dans le panneau à pieds joints !",
       "textTts": "Aïe… <short pause> vous êtes presque tous tombés dans le panneau à pieds joints !",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et content de son piège."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et content de son piège.",
+      "gender": "any"
     },
     {
       "id": "reveal-heavy-fail-05",
@@ -1200,7 +1697,8 @@
       "nameTone": null,
       "textScreen": "Une vraie pluie de mauvaises réponses ! Heureusement qu'il y en a un qui suit !",
       "textTts": "Une vraie pluie de mauvaises réponses ! <short pause> Heureusement qu'il y en a un qui suit !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et expressif."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et expressif.",
+      "gender": "any"
     },
     {
       "id": "reveal-heavy-fail-06",
@@ -1210,7 +1708,8 @@
       "nameTone": null,
       "textScreen": "Ouh là… ça commence à sentir le bluff à plein nez sur le plateau.",
       "textTts": "Ouh là… <short pause> ça commence à sentir le bluff à plein nez sur le plateau.",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire.",
+      "gender": "any"
     },
     {
       "id": "reveal-heavy-fail-07",
@@ -1220,7 +1719,8 @@
       "nameTone": null,
       "textScreen": "Quel carnage ! Les neurones demandent une pause café ?",
       "textTts": "Quel carnage ! <sigh> Les neurones demandent une pause café ?",
-      "ttsStyle": "Animateur de jeu télévisé français, moqueur et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur et amusé.",
+      "gender": "any"
     },
     {
       "id": "reveal-heavy-fail-08",
@@ -1230,7 +1730,8 @@
       "nameTone": null,
       "textScreen": "Le piège était gros comme une maison… et presque tout le monde a foncé dedans !",
       "textTts": "Le piège était gros comme une maison… <short pause> et presque tout le monde a foncé dedans !",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et joueur.",
+      "gender": "any"
     },
     {
       "id": "reveal-heavy-fail-09",
@@ -1240,7 +1741,8 @@
       "nameTone": null,
       "textScreen": "Ça fait mal au moral celle-là ! Allez, on se reprend !",
       "textTts": "Ça fait mal au moral celle-là ! <short pause> Allez, on se reprend !",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique, taquin mais encourageant."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique, taquin mais encourageant.",
+      "gender": "any"
     },
     {
       "id": "reveal-heavy-fail-10",
@@ -1250,9 +1752,9 @@
       "nameTone": null,
       "textScreen": "D'accord… on voit clairement qui révise et qui improvise !",
       "textTts": "D'accord… <short pause> on voit clairement qui révise et qui improvise !",
-      "ttsStyle": "Animateur de jeu télévisé français, ironique et complice."
+      "ttsStyle": "Animateur de jeu télévisé français, ironique et complice.",
+      "gender": "any"
     },
-
     {
       "id": "reveal-praise-01",
       "context": "reveal.default_praise",
@@ -1261,7 +1763,8 @@
       "nameTone": "hype",
       "textScreen": "Propre et sans bavure ! On enchaîne !",
       "textTts": "Propre et sans bavure ! <short pause> On enchaîne !",
-      "ttsStyle": "Animateur de jeu télévisé français, rythmé, positif et fluide."
+      "ttsStyle": "Animateur de jeu télévisé français, rythmé, positif et fluide.",
+      "gender": "any"
     },
     {
       "id": "reveal-praise-02",
@@ -1271,7 +1774,8 @@
       "nameTone": "hype",
       "textScreen": "Bien vu ! Ça c'est de la maîtrise !",
       "textTts": "Bien vu ! <short pause> Ça c'est de la maîtrise !",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et enthousiaste.",
+      "gender": "any"
     },
     {
       "id": "reveal-praise-03",
@@ -1281,7 +1785,8 @@
       "nameTone": "hype",
       "textScreen": "Solide ! Pas l'ombre d'un doute sur celle-là.",
       "textTts": "Solide ! <short pause> Pas l'ombre d'un doute sur celle-là.",
-      "ttsStyle": "Animateur de jeu télévisé français, admiratif et concis."
+      "ttsStyle": "Animateur de jeu télévisé français, admiratif et concis.",
+      "gender": "any"
     },
     {
       "id": "reveal-praise-04",
@@ -1291,7 +1796,8 @@
       "nameTone": "hype",
       "textScreen": "Dans le mille ! Les points tombent à pic.",
       "textTts": "Dans le mille ! <short pause> Les points tombent à pic.",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et joyeux."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et joyeux.",
+      "gender": "any"
     },
     {
       "id": "reveal-praise-05",
@@ -1301,7 +1807,8 @@
       "nameTone": null,
       "textScreen": "Joli coup ! La tension monte d'un cran sur le plateau.",
       "textTts": "Joli coup ! <short pause> La tension monte d'un cran sur le plateau.",
-      "ttsStyle": "Animateur de jeu télévisé français, enjoué et énergique."
+      "ttsStyle": "Animateur de jeu télévisé français, enjoué et énergique.",
+      "gender": "any"
     },
     {
       "id": "reveal-praise-06",
@@ -1311,7 +1818,8 @@
       "nameTone": null,
       "textScreen": "Bien joué ! Ça commence à bouger au classement.",
       "textTts": "Bien joué ! <short pause> Ça commence à bouger au classement.",
-      "ttsStyle": "Animateur de jeu télévisé français, naturel et rythmé."
+      "ttsStyle": "Animateur de jeu télévisé français, naturel et rythmé.",
+      "gender": "any"
     },
     {
       "id": "reveal-praise-07",
@@ -1321,7 +1829,8 @@
       "nameTone": null,
       "textScreen": "Carré ! Allez, place à la suivante !",
       "textTts": "Carré ! <short pause> Allez, place à la suivante !",
-      "ttsStyle": "Animateur de jeu télévisé français, vif et entraînant."
+      "ttsStyle": "Animateur de jeu télévisé français, vif et entraînant.",
+      "gender": "any"
     },
     {
       "id": "reveal-praise-08",
@@ -1331,7 +1840,8 @@
       "nameTone": null,
       "textScreen": "Y a du niveau ce soir, j'adore voir ça !",
       "textTts": "Y a du niveau ce soir, <short pause> j'adore voir ça !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et chaleureux."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et chaleureux.",
+      "gender": "any"
     },
     {
       "id": "reveal-praise-09",
@@ -1341,7 +1851,8 @@
       "nameTone": null,
       "textScreen": "Beau réflexe ! Les bons points s'accumulent.",
       "textTts": "Beau réflexe ! <short pause> Les bons points s'accumulent.",
-      "ttsStyle": "Animateur de jeu télévisé français, positif et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, positif et dynamique.",
+      "gender": "any"
     },
     {
       "id": "reveal-praise-10",
@@ -1351,9 +1862,9 @@
       "nameTone": null,
       "textScreen": "Propre, efficace, exactement ce qu'on attendait !",
       "textTts": "Propre, efficace, <short pause> exactement ce qu'on attendait !",
-      "ttsStyle": "Animateur de jeu télévisé français, posé et approuvant."
+      "ttsStyle": "Animateur de jeu télévisé français, posé et approuvant.",
+      "gender": "any"
     },
-
     {
       "id": "reveal-tease-01",
       "context": "reveal.default_tease",
@@ -1362,7 +1873,8 @@
       "nameTone": null,
       "textScreen": "Certains assurent, d'autres tentent clairement au feeling…",
       "textTts": "Certains assurent… <short pause> d'autres tentent clairement au feeling.",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et observateur."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et observateur.",
+      "gender": "any"
     },
     {
       "id": "reveal-tease-02",
@@ -1372,7 +1884,8 @@
       "nameTone": null,
       "textScreen": "Pas mal… mais on a déjà vu beaucoup plus convaincant !",
       "textTts": "Pas mal… <short pause> mais on a déjà vu beaucoup plus convaincant !",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et malicieux."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et malicieux.",
+      "gender": "any"
     },
     {
       "id": "reveal-tease-03",
@@ -1382,7 +1895,8 @@
       "nameTone": null,
       "textScreen": "On accélère avant que le dessert ne refroidisse !",
       "textTts": "On accélère avant que le dessert ne refroidisse !",
-      "ttsStyle": "Animateur de jeu télévisé français, joueur et rythmé."
+      "ttsStyle": "Animateur de jeu télévisé français, joueur et rythmé.",
+      "gender": "any"
     },
     {
       "id": "reveal-tease-04",
@@ -1392,7 +1906,8 @@
       "nameTone": null,
       "textScreen": "La chance du débutant, ça marche une fois… pas deux !",
       "textTts": "La chance du débutant, ça marche une fois… <short pause> pas deux !",
-      "ttsStyle": "Animateur de jeu télévisé français, moqueur et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur et amusé.",
+      "gender": "any"
     },
     {
       "id": "reveal-tease-05",
@@ -1402,7 +1917,8 @@
       "nameTone": null,
       "textScreen": "J'en vois qui font semblant d'avoir hésité avec la bonne réponse… on ne me la fait pas !",
       "textTts": "J'en vois qui font semblant d'avoir hésité avec la bonne réponse… <laugh> on ne me la fait pas !",
-      "ttsStyle": "Animateur de jeu télévisé français, complice, moqueur et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, complice, moqueur et rieur.",
+      "gender": "any"
     },
     {
       "id": "reveal-tease-06",
@@ -1412,7 +1928,8 @@
       "nameTone": null,
       "textScreen": "Eh oui ! C'est toujours facile une fois que la réponse s'affiche en vert !",
       "textTts": "Eh oui ! <short pause> C'est toujours facile une fois que la réponse s'affiche en vert !",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et amusé.",
+      "gender": "any"
     },
     {
       "id": "reveal-tease-07",
@@ -1422,7 +1939,8 @@
       "nameTone": null,
       "textScreen": "Ne regardez pas votre téléphone comme si c'était sa faute, c'est bien vous qui avez appuyé !",
       "textTts": "Ne regardez pas votre téléphone comme si c'était sa faute ! <short pause> C'est bien vous qui avez appuyé !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et espiègle."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et espiègle.",
+      "gender": "any"
     },
     {
       "id": "reveal-tease-08",
@@ -1432,7 +1950,8 @@
       "nameTone": null,
       "textScreen": "Le classement se dessine… et les excuses aussi !",
       "textTts": "Le classement se dessine… <short pause> et les excuses aussi !",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire.",
+      "gender": "any"
     },
     {
       "id": "reveal-tease-09",
@@ -1442,7 +1961,8 @@
       "nameTone": null,
       "textScreen": "Hum, intéressant… certaines stratégies restent un grand mystère pour la science.",
       "textTts": "Hum, intéressant… <short pause> certaines stratégies restent un grand mystère pour la science.",
-      "ttsStyle": "Animateur de jeu télévisé français, ironique, ton faux-sérieux."
+      "ttsStyle": "Animateur de jeu télévisé français, ironique, ton faux-sérieux.",
+      "gender": "any"
     },
     {
       "id": "reveal-tease-10",
@@ -1452,7 +1972,8 @@
       "nameTone": null,
       "textScreen": "Allez, on respire, on oublie les erreurs et on fait semblant de savoir la suite !",
       "textTts": "Allez, on respire, on oublie les erreurs… <short pause> et on fait semblant de savoir la suite !",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et moqueur."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et moqueur.",
+      "gender": "any"
     },
     {
       "id": "reveal-tease-11",
@@ -1462,7 +1983,8 @@
       "nameTone": null,
       "textScreen": "Je sens déjà quelques regards en coin dans le salon… l'ambiance est parfaite !",
       "textTts": "Je sens déjà quelques regards en coin dans le salon… <short pause> l'ambiance est parfaite !",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et ravi."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et ravi.",
+      "gender": "any"
     },
     {
       "id": "reveal-tease-12",
@@ -1472,9 +1994,9 @@
       "nameTone": null,
       "textScreen": "Bon, ça passe pour cette fois… mais je vous garde à l'œil !",
       "textTts": "Bon, ça passe pour cette fois… <short pause> mais je vous garde à l'œil !",
-      "ttsStyle": "Animateur de jeu télévisé français, joueur et complice."
+      "ttsStyle": "Animateur de jeu télévisé français, joueur et complice.",
+      "gender": "any"
     },
-
     {
       "id": "round-pie-hit-01",
       "context": "round.pie_hit",
@@ -1483,7 +2005,8 @@
       "nameTone": "tease",
       "textScreen": "En plein dans le mille ! Et avec supplément chantilly, s'il vous plaît !",
       "textTts": "En plein dans le mille ! <short pause> Et avec supplément chantilly, s'il vous plaît ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, hilare et énergique."
+      "ttsStyle": "Animateur de jeu télévisé français, hilare et énergique.",
+      "gender": "any"
     },
     {
       "id": "round-pie-hit-02",
@@ -1493,7 +2016,8 @@
       "nameTone": "tease",
       "textScreen": "Paf ! La tarte à la crème ne rate jamais sa cible !",
       "textTts": "Paf ! <short pause> La tarte à la crème ne rate jamais sa cible !",
-      "ttsStyle": "Animateur de jeu télévisé français, percutant et moqueur."
+      "ttsStyle": "Animateur de jeu télévisé français, percutant et moqueur.",
+      "gender": "any"
     },
     {
       "id": "round-pie-hit-03",
@@ -1503,7 +2027,8 @@
       "nameTone": "tease",
       "textScreen": "Un masque hydratant gratuit ! Ça te va plutôt bien, finalement.",
       "textTts": "Un masque hydratant gratuit ! <short pause> Ça te va plutôt bien, finalement. <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et taquin.",
+      "gender": "any"
     },
     {
       "id": "round-pie-hit-04",
@@ -1513,7 +2038,8 @@
       "nameTone": "tease",
       "textScreen": "Aïe ! Une vie en moins et de la crème plein les oreilles !",
       "textTts": "Aïe ! <short pause> Une vie en moins et de la crème plein les oreilles !",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et amusé.",
+      "gender": "any"
     },
     {
       "id": "round-pie-hit-05",
@@ -1523,7 +2049,8 @@
       "nameTone": "tease",
       "textScreen": "Service express en pleine figure ! Il y a clairement des comptes à régler ici.",
       "textTts": "Service express en pleine figure ! <short pause> Il y a clairement des comptes à régler ici.",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et ravi."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et ravi.",
+      "gender": "any"
     },
     {
       "id": "round-pie-hit-06",
@@ -1533,7 +2060,8 @@
       "nameTone": null,
       "textScreen": "Splat ! En plein visage ! Le pâtissier est en grande forme ce soir !",
       "textTts": "Splat ! En plein visage ! <short pause> Le pâtissier est en grande forme ce soir !",
-      "ttsStyle": "Animateur de jeu télévisé français, exubérant et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, exubérant et joueur.",
+      "gender": "any"
     },
     {
       "id": "round-pie-hit-07",
@@ -1543,7 +2071,8 @@
       "nameTone": null,
       "textScreen": "Et une tarte bien méritée ! Enfin… ça dépend à qui on demande.",
       "textTts": "Et une tarte bien méritée ! <short pause> Enfin… ça dépend à qui on demande.",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire.",
+      "gender": "any"
     },
     {
       "id": "round-pie-hit-08",
@@ -1553,9 +2082,9 @@
       "nameTone": null,
       "textScreen": "Directement dans le décor ! La guerre de la chantilly est officiellement déclarée !",
       "textTts": "Directement dans le décor ! <short pause> La guerre de la chantilly est officiellement déclarée !",
-      "ttsStyle": "Animateur de jeu télévisé français, survolté et théâtral."
+      "ttsStyle": "Animateur de jeu télévisé français, survolté et théâtral.",
+      "gender": "any"
     },
-
     {
       "id": "round-pie-self-01",
       "context": "round.pie_self_hit",
@@ -1564,7 +2093,19 @@
       "nameTone": "question",
       "textScreen": "Non mais tu viens vraiment de t'entarter tout seul ?! Grandiose !",
       "textTts": "<gasp> Non mais tu viens vraiment de t'entarter tout seul ?! <laugh> Grandiose !",
-      "ttsStyle": "Animateur de jeu télévisé français, mort de rire et incrédule."
+      "ttsStyle": "Animateur de jeu télévisé français, mort de rire et incrédule.",
+      "gender": "m"
+    },
+    {
+      "id": "round-pie-self-01-f",
+      "context": "round.pie_self_hit",
+      "mood": "clash",
+      "nameSlot": "prefix",
+      "nameTone": "question",
+      "textScreen": "Non mais tu viens vraiment de t'entarter toute seule ?! Grandiose !",
+      "textTts": "<gasp> Non mais tu viens vraiment de t'entarter toute seule ?! <laugh> Grandiose !",
+      "ttsStyle": "Animateur de jeu télévisé français, mort de rire et incrédule.",
+      "gender": "f"
     },
     {
       "id": "round-pie-self-02",
@@ -1574,7 +2115,8 @@
       "nameTone": "tease",
       "textScreen": "Retour de flamme magistral ! La roulette n'a aucune pitié !",
       "textTts": "Retour de flamme magistral ! <short pause> La roulette n'a aucune pitié ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, hilare et taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, hilare et taquin.",
+      "gender": "any"
     },
     {
       "id": "round-pie-self-03",
@@ -1584,7 +2126,8 @@
       "nameTone": "tease",
       "textScreen": "Gagner la question pour se mettre sa propre tarte… il fallait oser !",
       "textTts": "Gagner la question pour se mettre sa propre tarte… <short pause> il fallait oser !",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et sarcastique."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et sarcastique.",
+      "gender": "any"
     },
     {
       "id": "round-pie-self-04",
@@ -1594,7 +2137,8 @@
       "nameTone": "tease",
       "textScreen": "Auto-entartage certifié ! Le karma vient de frapper à vitesse grand V !",
       "textTts": "Auto-entartage certifié ! <short pause> Le karma vient de frapper à vitesse grand V !",
-      "ttsStyle": "Animateur de jeu télévisé français, excité et moqueur."
+      "ttsStyle": "Animateur de jeu télévisé français, excité et moqueur.",
+      "gender": "any"
     },
     {
       "id": "round-pie-self-05",
@@ -1602,9 +2146,10 @@
       "mood": "clash",
       "nameSlot": "none",
       "nameTone": null,
-      "textScreen": "Oh le gag ! Il s'est envoyé la tarte directement dans sa propre figure !",
-      "textTts": "Oh le gag ! <laugh> Il s'est envoyé la tarte directement dans sa propre figure !",
-      "ttsStyle": "Animateur de jeu télévisé français, rieur et surpris."
+      "textScreen": "Oh le gag ! Un auto-entartage en direct dans sa propre figure !",
+      "textTts": "Oh le gag ! <laugh> Un auto-entartage en direct dans sa propre figure !",
+      "ttsStyle": "Animateur de jeu télévisé français, rieur et surpris.",
+      "gender": "any"
     },
     {
       "id": "round-pie-self-06",
@@ -1614,9 +2159,9 @@
       "nameTone": null,
       "textScreen": "Un but contre son camp version pâtisserie ! On n'est pas prêts d'oublier celle-là !",
       "textTts": "Un but contre son camp version pâtisserie ! <short pause> On n'est pas prêts d'oublier celle-là !",
-      "ttsStyle": "Animateur de jeu télévisé français, amusé et taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, amusé et taquin.",
+      "gender": "any"
     },
-
     {
       "id": "round-eliminated-01",
       "context": "round.eliminated",
@@ -1625,7 +2170,19 @@
       "nameTone": "tease",
       "textScreen": "Prend la porte ! Merci d'être venu, la sortie est par là !",
       "textTts": "Prend la porte ! <short pause> Merci d'être venu, la sortie est par là !",
-      "ttsStyle": "Animateur de jeu télévisé français, sans pitié mais joueur et théâtral."
+      "ttsStyle": "Animateur de jeu télévisé français, sans pitié mais joueur et théâtral.",
+      "gender": "m"
+    },
+    {
+      "id": "round-eliminated-01-f",
+      "context": "round.eliminated",
+      "mood": "clash",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "textScreen": "Prend la porte ! Merci d'être venue, la sortie est par là !",
+      "textTts": "Prend la porte ! <short pause> Merci d'être venue, la sortie est par là !",
+      "ttsStyle": "Animateur de jeu télévisé français, sans pitié mais joueur et théâtral.",
+      "gender": "f"
     },
     {
       "id": "round-eliminated-02",
@@ -1635,7 +2192,8 @@
       "nameTone": "tease",
       "textScreen": "Élimination immédiate ! Retour dans le public pour encourager les survivants !",
       "textTts": "Élimination immédiate ! <short pause> Retour dans le public pour encourager les survivants !",
-      "ttsStyle": "Animateur de jeu télévisé français, dramatique et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, dramatique et dynamique.",
+      "gender": "any"
     },
     {
       "id": "round-eliminated-03",
@@ -1645,7 +2203,8 @@
       "nameTone": "tease",
       "textScreen": "C'est fini pour cette manche… tu peux poser le téléphone et grignoter tranquille.",
       "textTts": "C'est fini pour cette manche… <sigh> tu peux poser le téléphone et grignoter tranquille.",
-      "ttsStyle": "Animateur de jeu télévisé français, compatissant sur un ton moqueur."
+      "ttsStyle": "Animateur de jeu télévisé français, compatissant sur un ton moqueur.",
+      "gender": "any"
     },
     {
       "id": "round-eliminated-04",
@@ -1653,9 +2212,10 @@
       "mood": "clash",
       "nameSlot": "suffix",
       "nameTone": "tease",
-      "textScreen": "On dit au revoir à un candidat de plus… fin de parcours pour…",
-      "textTts": "On dit au revoir à un candidat de plus… <short pause> fin de parcours pour…",
-      "ttsStyle": "Animateur de jeu télévisé français, solennel et légèrement ironique."
+      "textScreen": "On dit au revoir à un pupitre de plus… fin de parcours pour…",
+      "textTts": "On dit au revoir à un pupitre de plus… <short pause> fin de parcours pour…",
+      "ttsStyle": "Animateur de jeu télévisé français, solennel et légèrement ironique.",
+      "gender": "any"
     },
     {
       "id": "round-eliminated-05",
@@ -1665,7 +2225,8 @@
       "nameTone": "tease",
       "textScreen": "Game over ! La sentence est irrévocable !",
       "textTts": "Game over ! <short pause> La sentence est irrévocable !",
-      "ttsStyle": "Animateur de jeu télévisé français, dramatique façon émission de survie."
+      "ttsStyle": "Animateur de jeu télévisé français, dramatique façon émission de survie.",
+      "gender": "any"
     },
     {
       "id": "round-eliminated-06",
@@ -1675,7 +2236,8 @@
       "nameTone": "tease",
       "textScreen": "Aïe… ça pique un peu ! Heureusement, tu auras le meilleur point de vue depuis le canapé.",
       "textTts": "Aïe… ça pique un peu ! <short pause> Heureusement, tu auras le meilleur point de vue depuis le canapé.",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et bienveillant."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et bienveillant.",
+      "gender": "any"
     },
     {
       "id": "round-eliminated-07",
@@ -1683,9 +2245,10 @@
       "mood": "clash",
       "nameSlot": "none",
       "nameTone": null,
-      "textScreen": "Et un de moins sur le plateau ! Le cercle se resserre !",
-      "textTts": "Et un de moins sur le plateau ! <short pause> Le cercle se resserre !",
-      "ttsStyle": "Animateur de jeu télévisé français, tendu et dramatique."
+      "textScreen": "Et un pupitre de moins sur le plateau ! Le cercle se resserre !",
+      "textTts": "Et un pupitre de moins sur le plateau ! <short pause> Le cercle se resserre !",
+      "ttsStyle": "Animateur de jeu télévisé français, tendu et dramatique.",
+      "gender": "any"
     },
     {
       "id": "round-eliminated-08",
@@ -1693,11 +2256,11 @@
       "mood": "clash",
       "nameSlot": "none",
       "nameTone": null,
-      "textScreen": "Élimination sans pitié ! Qui sera le prochain à tomber ?",
-      "textTts": "Élimination sans pitié ! <short pause> Qui sera le prochain à tomber ?",
-      "ttsStyle": "Animateur de jeu télévisé français, suspense et rythme rapide."
+      "textScreen": "Élimination sans pitié ! Qui tombera sur la prochaine question ?",
+      "textTts": "Élimination sans pitié ! <short pause> Qui tombera sur la prochaine question ?",
+      "ttsStyle": "Animateur de jeu télévisé français, suspense et rythme rapide.",
+      "gender": "any"
     },
-
     {
       "id": "round-steal-01",
       "context": "round.point_steal",
@@ -1706,7 +2269,8 @@
       "nameTone": "tease",
       "textScreen": "Trois cents points envolés en plein jour ! Appelez la police du quiz !",
       "textTts": "Trois cents points envolés en plein jour ! <short pause> Appelez la police du quiz !",
-      "ttsStyle": "Animateur de jeu télévisé français, théâtral et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, théâtral et amusé.",
+      "gender": "any"
     },
     {
       "id": "round-steal-02",
@@ -1716,7 +2280,8 @@
       "nameTone": "tease",
       "textScreen": "Braquage propre et sans bavure ! Les amitiés vont souffrir ce soir.",
       "textTts": "Braquage propre et sans bavure ! <short pause> Les amitiés vont souffrir ce soir. <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et rieur.",
+      "gender": "any"
     },
     {
       "id": "round-steal-03",
@@ -1726,7 +2291,8 @@
       "nameTone": "tease",
       "textScreen": "Dévalisé en direct ! On dirait que quelqu'un avait une dent contre toi.",
       "textTts": "Dévalisé en direct ! <short pause> On dirait que quelqu'un avait une dent contre toi.",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et espiègle."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et espiègle.",
+      "gender": "any"
     },
     {
       "id": "round-steal-04",
@@ -1736,7 +2302,8 @@
       "nameTone": "tease",
       "textScreen": "C'est cadeau ! Enfin… pas vraiment, mais merci quand même pour les points !",
       "textTts": "C'est cadeau ! <short pause> Enfin… pas vraiment, mais merci quand même pour les points !",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et joueur.",
+      "gender": "any"
     },
     {
       "id": "round-steal-05",
@@ -1746,7 +2313,8 @@
       "nameTone": "tease",
       "textScreen": "Un hold-up chirurgical ! La vengeance promet d'être terrible.",
       "textTts": "Un hold-up chirurgical ! <short pause> La vengeance promet d'être terrible.",
-      "ttsStyle": "Animateur de jeu télévisé français, dramatique et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, dramatique et amusé.",
+      "gender": "any"
     },
     {
       "id": "round-steal-06",
@@ -1756,7 +2324,8 @@
       "nameTone": null,
       "textScreen": "Hop, dans la poche ! Zéro scrupule sur ce plateau, j'adore !",
       "textTts": "Hop, dans la poche ! <short pause> Zéro scrupule sur ce plateau, j'adore !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et malicieux."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et malicieux.",
+      "gender": "any"
     },
     {
       "id": "round-steal-07",
@@ -1766,7 +2335,8 @@
       "nameTone": null,
       "textScreen": "Vol à main armée de buzzer ! Ça va laisser des traces jusqu'au dessert.",
       "textTts": "Vol à main armée de buzzer ! <short pause> Ça va laisser des traces jusqu'au dessert.",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et drôle."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et drôle.",
+      "gender": "any"
     },
     {
       "id": "round-steal-08",
@@ -1776,9 +2346,9 @@
       "nameTone": null,
       "textScreen": "Et trois cents points qui changent de propriétaire ! C'est beau la générosité forcée !",
       "textTts": "Et trois cents points qui changent de propriétaire ! <short pause> C'est beau la générosité forcée !",
-      "ttsStyle": "Animateur de jeu télévisé français, ironique et rythmé."
+      "ttsStyle": "Animateur de jeu télévisé français, ironique et rythmé.",
+      "gender": "any"
     },
-
     {
       "id": "round-bomb-01",
       "context": "round.bomb_explode",
@@ -1787,7 +2357,8 @@
       "nameTone": "tease",
       "textScreen": "Boum ! Trop tard ! La bombe vient de te péter entre les mains !",
       "textTts": "Boum ! Trop tard ! <short pause> La bombe vient de te péter entre les mains !",
-      "ttsStyle": "Animateur de jeu télévisé français, explosif et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, explosif et amusé.",
+      "gender": "any"
     },
     {
       "id": "round-bomb-02",
@@ -1797,7 +2368,8 @@
       "nameTone": "tease",
       "textScreen": "Et voilà trois cents points partis en fumée ! Ça sent le roussi !",
       "textTts": "Et voilà trois cents points partis en fumée ! <short pause> Ça sent le roussi !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et dynamique.",
+      "gender": "any"
     },
     {
       "id": "round-bomb-03",
@@ -1807,7 +2379,8 @@
       "nameTone": "question",
       "textScreen": "Tu comptais la garder en souvenir cette bombe ? Elle n'attend personne !",
       "textTts": "Tu comptais la garder en souvenir cette bombe ? <laugh> Elle n'attend personne !",
-      "ttsStyle": "Animateur de jeu télévisé français, moqueur et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur et rieur.",
+      "gender": "any"
     },
     {
       "id": "round-bomb-04",
@@ -1817,7 +2390,8 @@
       "nameTone": "tease",
       "textScreen": "Panique à bord et explosion garantie ! J'espère que les sourcils vont bien.",
       "textTts": "Panique à bord et explosion garantie ! <short pause> J'espère que les sourcils vont bien.",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et drôle."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et drôle.",
+      "gender": "any"
     },
     {
       "id": "round-bomb-05",
@@ -1827,7 +2401,8 @@
       "nameTone": "tease",
       "textScreen": "La mèche est arrivée au bout ! Le stress a encore fait une victime !",
       "textTts": "La mèche est arrivée au bout ! <short pause> Le stress a encore fait une victime !",
-      "ttsStyle": "Animateur de jeu télévisé français, dramatique et vif."
+      "ttsStyle": "Animateur de jeu télévisé français, dramatique et vif.",
+      "gender": "any"
     },
     {
       "id": "round-bomb-06",
@@ -1837,7 +2412,8 @@
       "nameTone": null,
       "textScreen": "Boum ! Explosion en direct ! Moins trois cents points dans la caisse !",
       "textTts": "Boum ! Explosion en direct ! <short pause> Moins trois cents points dans la caisse !",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique et théâtral."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et théâtral.",
+      "gender": "any"
     },
     {
       "id": "round-bomb-07",
@@ -1847,7 +2423,8 @@
       "nameTone": null,
       "textScreen": "Oh le mauvais timing ! C'était vraiment pas le moment de bloquer !",
       "textTts": "Oh le mauvais timing ! <short pause> C'était vraiment pas le moment de bloquer !",
-      "ttsStyle": "Animateur de jeu télévisé français, amusé et compatissant."
+      "ttsStyle": "Animateur de jeu télévisé français, amusé et compatissant.",
+      "gender": "any"
     },
     {
       "id": "round-bomb-08",
@@ -1855,11 +2432,11 @@
       "mood": "clash",
       "nameSlot": "none",
       "nameTone": null,
-      "textScreen": "Ça a pété ! La patate chaude a encore choisi son perdant !",
-      "textTts": "Ça a pété ! <short pause> La patate chaude a encore choisi son perdant !",
-      "ttsStyle": "Animateur de jeu télévisé français, rythmé et joueur."
+      "textScreen": "Ça a pété ! La patate chaude a encore fait une victime !",
+      "textTts": "Ça a pété ! <short pause> La patate chaude a encore fait une victime !",
+      "ttsStyle": "Animateur de jeu télévisé français, rythmé et joueur.",
+      "gender": "any"
     },
-
     {
       "id": "round-stakes-win-01",
       "context": "round.high_stakes_win",
@@ -1868,7 +2445,8 @@
       "nameTone": "hype",
       "textScreen": "Tapis maximal et ça passe crème ! Quel sang-froid !",
       "textTts": "Tapis maximal et ça passe crème ! <short pause> Quel sang-froid !",
-      "ttsStyle": "Animateur de jeu télévisé français, bluffé et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, bluffé et enthousiaste.",
+      "gender": "any"
     },
     {
       "id": "round-stakes-win-02",
@@ -1878,7 +2456,8 @@
       "nameTone": "hype",
       "textScreen": "Cinq cents points dans la besace ! La prise de risque a payé cash !",
       "textTts": "Cinq cents points dans la besace ! <short pause> La prise de risque a payé cash !",
-      "ttsStyle": "Animateur de jeu télévisé français, excité, façon casino."
+      "ttsStyle": "Animateur de jeu télévisé français, excité, façon casino.",
+      "gender": "any"
     },
     {
       "id": "round-stakes-win-03",
@@ -1888,7 +2467,8 @@
       "nameTone": "hype",
       "textScreen": "Gros pari, gros jackpot ! Les autres tremblent déjà !",
       "textTts": "Gros pari, gros jackpot ! <short pause> Les autres tremblent déjà !",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique et admiratif."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et admiratif.",
+      "gender": "any"
     },
     {
       "id": "round-stakes-win-04",
@@ -1898,7 +2478,8 @@
       "nameTone": null,
       "textScreen": "Qui ne tente rien n'a rien… et là, le pari à cinq cents points fait mouche !",
       "textTts": "Qui ne tente rien n'a rien… <short pause> et là, le pari à cinq cents points fait mouche !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et fluide."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et fluide.",
+      "gender": "any"
     },
     {
       "id": "round-stakes-win-05",
@@ -1908,9 +2489,9 @@
       "nameTone": null,
       "textScreen": "Jackpot sur le plateau ! Un coup de poker magistral !",
       "textTts": "Jackpot sur le plateau ! <short pause> Un coup de poker magistral !",
-      "ttsStyle": "Animateur de jeu télévisé français, théâtral et admiratif."
+      "ttsStyle": "Animateur de jeu télévisé français, théâtral et admiratif.",
+      "gender": "any"
     },
-
     {
       "id": "round-stakes-fail-01",
       "context": "round.high_stakes_fail",
@@ -1919,7 +2500,8 @@
       "nameTone": "tease",
       "textScreen": "Aïe aïe aïe ! Miser cinq cents points pour se tromper… la banque te remercie !",
       "textTts": "Aïe aïe aïe ! Miser cinq cents points pour se tromper… <laugh> la banque te remercie !",
-      "ttsStyle": "Animateur de jeu télévisé français, moqueur et ravi."
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur et ravi.",
+      "gender": "any"
     },
     {
       "id": "round-stakes-fail-02",
@@ -1929,7 +2511,8 @@
       "nameTone": "tease",
       "textScreen": "C'est le crash boursier ! Cinq cents points qui disparaissent d'un coup !",
       "textTts": "<gasp> C'est le crash boursier ! Cinq cents points qui disparaissent d'un coup !",
-      "ttsStyle": "Animateur de jeu télévisé français, dramatique et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, dramatique et amusé.",
+      "gender": "any"
     },
     {
       "id": "round-stakes-fail-03",
@@ -1937,9 +2520,10 @@
       "mood": "sarcastic",
       "nameSlot": "prefix",
       "nameTone": "question",
-      "textScreen": "Un peu gourmand sur la mise, non ? La prudence, ça a du bon parfois !",
-      "textTts": "Un peu gourmand sur la mise, non ? <short pause> La prudence, ça a du bon parfois !",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et taquin."
+      "textScreen": "Un pari un peu trop risqué sur la mise, non ? La prudence, ça a du bon parfois !",
+      "textTts": "Un pari un peu trop risqué sur la mise, non ? <short pause> La prudence, ça a du bon parfois !",
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et taquin.",
+      "gender": "any"
     },
     {
       "id": "round-stakes-fail-04",
@@ -1949,7 +2533,8 @@
       "nameTone": null,
       "textScreen": "Grosse mise, grosse gamelle ! Le casino gagne toujours à la fin !",
       "textTts": "Grosse mise, grosse gamelle ! <short pause> Le casino gagne toujours à la fin !",
-      "ttsStyle": "Animateur de jeu télévisé français, espiègle et énergique."
+      "ttsStyle": "Animateur de jeu télévisé français, espiègle et énergique.",
+      "gender": "any"
     },
     {
       "id": "round-stakes-fail-05",
@@ -1959,9 +2544,9 @@
       "nameTone": null,
       "textScreen": "Outch… le portefeuille vient de prendre un sérieux coup de froid !",
       "textTts": "Outch… <short pause> le portefeuille vient de prendre un sérieux coup de froid !",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire.",
+      "gender": "any"
     },
-
     {
       "id": "scoreboard-dominant-01",
       "context": "scoreboard.dominant_leader",
@@ -1970,7 +2555,19 @@
       "nameTone": "hype",
       "textScreen": "Seul au monde en tête du classement ! Il va falloir sortir les jumelles pour rattraper ce retard !",
       "textTts": "Seul au monde en tête du classement ! <short pause> Il va falloir sortir les jumelles pour rattraper ce retard !",
-      "ttsStyle": "Animateur de jeu télévisé français, impressionné et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, impressionné et joueur.",
+      "gender": "m"
+    },
+    {
+      "id": "scoreboard-dominant-01-f",
+      "context": "scoreboard.dominant_leader",
+      "mood": "impressed",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "textScreen": "Seule au monde en tête du classement ! Il va falloir sortir les jumelles pour rattraper ce retard !",
+      "textTts": "Seule au monde en tête du classement ! <short pause> Il va falloir sortir les jumelles pour rattraper ce retard !",
+      "ttsStyle": "Animateur de jeu télévisé français, impressionné et joueur.",
+      "gender": "f"
     },
     {
       "id": "scoreboard-dominant-02",
@@ -1980,7 +2577,8 @@
       "nameTone": "hype",
       "textScreen": "Écrase la concurrence pour l'instant… les autres, vous comptez jouer ou vous regardez juste le spectacle ?",
       "textTts": "Écrase la concurrence pour l'instant… <short pause> les autres, vous comptez jouer ou vous regardez juste le spectacle ?",
-      "ttsStyle": "Animateur de jeu télévisé français, provocateur gentil et taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, provocateur gentil et taquin.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-dominant-03",
@@ -1990,7 +2588,8 @@
       "nameTone": "hype",
       "textScreen": "Fin de manche ! Et loin, très loin devant tout le monde, on retrouve…",
       "textTts": "Fin de manche ! Et loin, très loin devant tout le monde, <short pause> on retrouve…",
-      "ttsStyle": "Animateur de jeu télévisé français, solennel et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, solennel et enthousiaste.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-dominant-04",
@@ -2000,7 +2599,8 @@
       "nameTone": "hype",
       "textScreen": "Quelle avance confortable ! Mais attention, dans ce jeu tout peut fondre en une manche.",
       "textTts": "Quelle avance confortable ! <short pause> Mais attention, dans ce jeu tout peut fondre en une manche.",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et plein de suspense."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et plein de suspense.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-dominant-05",
@@ -2010,7 +2610,8 @@
       "nameTone": "hype",
       "textScreen": "En tête avec une avance insolente ! Je sens qu'une alliance va vite se former dans le canapé.",
       "textTts": "En tête avec une avance insolente ! <short pause> Je sens qu'une alliance va vite se former dans le canapé.",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et complice."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et complice.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-dominant-06",
@@ -2020,7 +2621,19 @@
       "nameTone": null,
       "textScreen": "On a un patron incontesté à la fin de cette manche ! Qui va lancer la contre-attaque ?",
       "textTts": "On a un patron incontesté à la fin de cette manche ! <short pause> Qui va lancer la contre-attaque ?",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique et stimulant."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et stimulant.",
+      "gender": "m"
+    },
+    {
+      "id": "scoreboard-dominant-06-f",
+      "context": "scoreboard.dominant_leader",
+      "mood": "impressed",
+      "nameSlot": "none",
+      "nameTone": null,
+      "textScreen": "On a une patronne incontestée à la fin de cette manche ! Qui va lancer la contre-attaque ?",
+      "textTts": "On a une patronne incontestée à la fin de cette manche ! <short pause> Qui va lancer la contre-attaque ?",
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et stimulant.",
+      "gender": "f"
     },
     {
       "id": "scoreboard-dominant-07",
@@ -2030,9 +2643,9 @@
       "nameTone": null,
       "textScreen": "L'écart se creuse en tête… réveillez-vous, ou la soirée va être courte !",
       "textTts": "L'écart se creuse en tête… <short pause> réveillez-vous, ou la soirée va être courte !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et dynamique.",
+      "gender": "any"
     },
-
     {
       "id": "scoreboard-close-01",
       "context": "scoreboard.close_race",
@@ -2041,7 +2654,8 @@
       "nameTone": null,
       "textScreen": "Regardez-moi ce classement ! C'est au coude-à-coude, rien n'est joué !",
       "textTts": "Regardez-moi ce classement ! <short pause> C'est au coude-à-coude, rien n'est joué !",
-      "ttsStyle": "Animateur de jeu télévisé français, excité et tendu."
+      "ttsStyle": "Animateur de jeu télévisé français, excité et tendu.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-close-02",
@@ -2051,7 +2665,8 @@
       "nameTone": null,
       "textScreen": "Un mouchoir de poche entre les premiers ! La prochaine manche va être électrique !",
       "textTts": "Un mouchoir de poche entre les premiers ! <short pause> La prochaine manche va être électrique !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et rythmé."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et rythmé.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-close-03",
@@ -2061,7 +2676,8 @@
       "nameTone": null,
       "textScreen": "Suspense absolu au tableau des scores ! Une seule bonne réponse peut tout renverser !",
       "textTts": "Suspense absolu au tableau des scores ! <short pause> Une seule bonne réponse peut tout renverser !",
-      "ttsStyle": "Animateur de jeu télévisé français, dramatique et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, dramatique et dynamique.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-close-04",
@@ -2071,7 +2687,8 @@
       "nameTone": null,
       "textScreen": "C'est ultra serré ! On sent la pression monter jusqu'au plafond !",
       "textTts": "C'est ultra serré ! <short pause> On sent la pression monter jusqu'au plafond !",
-      "ttsStyle": "Animateur de jeu télévisé français, vif et survolté."
+      "ttsStyle": "Animateur de jeu télévisé français, vif et survolté.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-close-05",
@@ -2081,7 +2698,8 @@
       "nameTone": null,
       "textScreen": "Quel duel ! Personne ne veut lâcher la première place !",
       "textTts": "Quel duel ! <short pause> Personne ne veut lâcher la première place !",
-      "ttsStyle": "Animateur de jeu télévisé français, commentaire sportif enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, commentaire sportif enthousiaste.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-close-06",
@@ -2091,7 +2709,8 @@
       "nameTone": null,
       "textScreen": "Tellement serré qu'on dirait que vous faites exprès pour le spectacle !",
       "textTts": "Tellement serré qu'on dirait que vous faites exprès pour le spectacle ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, ravi et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, ravi et rieur.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-close-07",
@@ -2101,9 +2720,9 @@
       "nameTone": null,
       "textScreen": "Les scores se tiennent dans un rien… chaque point va compter double pour le moral !",
       "textTts": "Les scores se tiennent dans un rien… <short pause> chaque point va compter double pour le moral !",
-      "ttsStyle": "Animateur de jeu télévisé français, posé avec une pointe de suspense."
+      "ttsStyle": "Animateur de jeu télévisé français, posé avec une pointe de suspense.",
+      "gender": "any"
     },
-
     {
       "id": "scoreboard-comeback-01",
       "context": "scoreboard.comeback",
@@ -2112,7 +2731,8 @@
       "nameTone": "hype",
       "textScreen": "Quelle remontada ! Personne ne l'avait vue venir celle-là !",
       "textTts": "Quelle remontada ! <short pause> Personne ne l'avait vue venir celle-là !",
-      "ttsStyle": "Animateur de jeu télévisé français, bluffé et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, bluffé et enthousiaste.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-comeback-02",
@@ -2122,7 +2742,8 @@
       "nameTone": "hype",
       "textScreen": "Grosse percée au classement ! Le turbo vient de s'enclencher !",
       "textTts": "Grosse percée au classement ! <short pause> Le turbo vient de s'enclencher !",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique et rythmé."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et rythmé.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-comeback-03",
@@ -2132,7 +2753,8 @@
       "nameTone": "hype",
       "textScreen": "Vient de griller la politesse à tout le monde sur cette manche ! Chapeau !",
       "textTts": "Vient de griller la politesse à tout le monde sur cette manche ! <short pause> Chapeau !",
-      "ttsStyle": "Animateur de jeu télévisé français, admiratif et enjoué."
+      "ttsStyle": "Animateur de jeu télévisé français, admiratif et enjoué.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-comeback-04",
@@ -2142,7 +2764,8 @@
       "nameTone": "hype",
       "textScreen": "Réveil spectaculaire ! Il fallait juste attendre que le moteur chauffe !",
       "textTts": "Réveil spectaculaire ! <short pause> Il fallait juste attendre que le moteur chauffe !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et enthousiaste.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-comeback-05",
@@ -2152,7 +2775,8 @@
       "nameTone": null,
       "textScreen": "Superbe remontée au tableau des scores ! Comme quoi, rien n'est jamais perdu !",
       "textTts": "Superbe remontée au tableau des scores ! <short pause> Comme quoi, rien n'est jamais perdu !",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et motivant."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et motivant.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-comeback-06",
@@ -2162,9 +2786,9 @@
       "nameTone": null,
       "textScreen": "Ça bouge fort dans le classement ! Les outsiders se réveillent !",
       "textTts": "Ça bouge fort dans le classement ! <short pause> Les outsiders se réveillent !",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et excité."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et excité.",
+      "gender": "any"
     },
-
     {
       "id": "scoreboard-last-01",
       "context": "scoreboard.last_place",
@@ -2173,7 +2797,19 @@
       "nameTone": "tease",
       "textScreen": "Toujours bon dernier… mais au moins tu as une vue imprenable sur tout le monde !",
       "textTts": "Toujours bon dernier… <short pause> mais au moins tu as une vue imprenable sur tout le monde ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, moqueur et affectueux."
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur et affectueux.",
+      "gender": "m"
+    },
+    {
+      "id": "scoreboard-last-01-f",
+      "context": "scoreboard.last_place",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "textScreen": "Toujours bonne dernière… mais au moins tu as une vue imprenable sur tout le monde !",
+      "textTts": "Toujours bonne dernière… <short pause> mais au moins tu as une vue imprenable sur tout le monde ! <laugh>",
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur et affectueux.",
+      "gender": "f"
     },
     {
       "id": "scoreboard-last-02",
@@ -2183,7 +2819,8 @@
       "nameTone": "tease",
       "textScreen": "En bas du tableau pour l'instant… tu gardes tes forces pour la fin, c'est ça ?",
       "textTts": "En bas du tableau pour l'instant… <short pause> tu gardes tes forces pour la fin, c'est ça ?",
-      "ttsStyle": "Animateur de jeu télévisé français, ironique et complice."
+      "ttsStyle": "Animateur de jeu télévisé français, ironique et complice.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-last-03",
@@ -2193,7 +2830,8 @@
       "nameTone": "tease",
       "textScreen": "Lanterne rouge officielle de la manche ! Allez, un petit sursaut d'orgueil !",
       "textTts": "Lanterne rouge officielle de la manche ! <short pause> Allez, un petit sursaut d'orgueil !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin puis encourageant."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin puis encourageant.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-last-04",
@@ -2203,7 +2841,8 @@
       "nameTone": "tease",
       "textScreen": "Bon, bonne nouvelle : tu ne peux plus descendre plus bas ! Maintenant, on remonte !",
       "textTts": "Bon, bonne nouvelle : tu ne peux plus descendre plus bas ! <short pause> Maintenant, on remonte !",
-      "ttsStyle": "Animateur de jeu télévisé français, faussement rassurant et drôle."
+      "ttsStyle": "Animateur de jeu télévisé français, faussement rassurant et drôle.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-last-05",
@@ -2213,7 +2852,8 @@
       "nameTone": null,
       "textScreen": "En bas du classement, ça commence à prier pour un miracle… on croise les doigts !",
       "textTts": "En bas du classement, ça commence à prier pour un miracle… <short pause> on croise les doigts !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et amusé.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-last-06",
@@ -2223,9 +2863,9 @@
       "nameTone": null,
       "textScreen": "Courage à la lanterne rouge : les plus belles victoires commencent souvent de tout en bas !",
       "textTts": "Courage à la lanterne rouge : <short pause> les plus belles victoires commencent souvent de tout en bas !",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux avec un sourire en coin."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux avec un sourire en coin.",
+      "gender": "any"
     },
-
     {
       "id": "scoreboard-next-01",
       "context": "scoreboard.next_round",
@@ -2234,7 +2874,8 @@
       "nameTone": null,
       "textScreen": "On souffle deux secondes et on repart ! La manche suivante arrive !",
       "textTts": "On souffle deux secondes et on repart ! <short pause> La manche suivante arrive !",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et fluide."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et fluide.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-next-02",
@@ -2244,7 +2885,8 @@
       "nameTone": null,
       "textScreen": "Ne rangez pas vos buzzers, la suite risque de faire des étincelles !",
       "textTts": "Ne rangez pas vos buzzers, <short pause> la suite risque de faire des étincelles !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et rythmé."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et rythmé.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-next-03",
@@ -2254,7 +2896,8 @@
       "nameTone": null,
       "textScreen": "Place à la manche suivante ! Tout le monde a encore sa chance !",
       "textTts": "Place à la manche suivante ! <short pause> Tout le monde a encore sa chance !",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et entraînant."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et entraînant.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-next-04",
@@ -2264,7 +2907,8 @@
       "nameTone": null,
       "textScreen": "Voilà pour les comptes ! Maintenant, voyons qui garde son sang-froid pour la suite.",
       "textTts": "Voilà pour les comptes ! <short pause> Maintenant, voyons qui garde son sang-froid pour la suite.",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et curieux."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et curieux.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-next-05",
@@ -2274,7 +2918,8 @@
       "nameTone": null,
       "textScreen": "On ne lâche rien ! Nouveau défi, nouvelles règles, c'est parti !",
       "textTts": "On ne lâche rien ! Nouveau défi, nouvelles règles, <short pause> c'est parti !",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique et spectacle."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et spectacle.",
+      "gender": "any"
     },
     {
       "id": "scoreboard-next-06",
@@ -2284,9 +2929,9 @@
       "nameTone": null,
       "textScreen": "Fin d'entracte ! Reconcentrez-vous, la suite arrive tout de suite.",
       "textTts": "Fin d'entracte ! <short pause> Reconcentrez-vous, la suite arrive tout de suite.",
-      "ttsStyle": "Animateur de jeu télévisé français, pro et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, pro et dynamique.",
+      "gender": "any"
     },
-
     {
       "id": "podium-winner-01",
       "context": "podium.winner",
@@ -2295,7 +2940,8 @@
       "nameTone": "hype",
       "textScreen": "Roulement de tambour… la grande victoire de ce soir revient à…",
       "textTts": "Roulement de tambour… <long pause> la grande victoire de ce soir revient à…",
-      "ttsStyle": "Animateur de jeu télévisé français, grand suspense de finale puis explosion de joie."
+      "ttsStyle": "Animateur de jeu télévisé français, grand suspense de finale puis explosion de joie.",
+      "gender": "any"
     },
     {
       "id": "podium-winner-02",
@@ -2305,7 +2951,8 @@
       "nameTone": "hype",
       "textScreen": "Décroche la couronne ce soir ! Victoire magistrale, un tonnerre d'applaudissements !",
       "textTts": "Décroche la couronne ce soir ! <short pause> Victoire magistrale, un tonnerre d'applaudissements !",
-      "ttsStyle": "Animateur de jeu télévisé français, euphorique et triomphal."
+      "ttsStyle": "Animateur de jeu télévisé français, euphorique et triomphal.",
+      "gender": "any"
     },
     {
       "id": "podium-winner-03",
@@ -2315,7 +2962,8 @@
       "nameTone": "hype",
       "textScreen": "Met tout le monde d'accord ! C'est officiel, voilà le cerveau du salon !",
       "textTts": "Met tout le monde d'accord ! <short pause> C'est officiel, voilà le cerveau du salon !",
-      "ttsStyle": "Animateur de jeu télévisé français, admiratif et festif."
+      "ttsStyle": "Animateur de jeu télévisé français, admiratif et festif.",
+      "gender": "any"
     },
     {
       "id": "podium-winner-04",
@@ -2325,7 +2973,8 @@
       "nameTone": "hype",
       "textScreen": "C'est plié ! La coupe reste à la maison et tu as le droit de fanfaronner toute la semaine !",
       "textTts": "C'est plié ! <short pause> La coupe reste à la maison et tu as le droit de fanfaronner toute la semaine !",
-      "ttsStyle": "Animateur de jeu télévisé français, joyeux et taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, joyeux et taquin.",
+      "gender": "any"
     },
     {
       "id": "podium-winner-05",
@@ -2335,7 +2984,19 @@
       "nameTone": "hype",
       "textScreen": "Tout en haut du podium, inclinons-nous devant notre champion du soir…",
       "textTts": "Tout en haut du podium, <short pause> inclinons-nous devant notre champion du soir !",
-      "ttsStyle": "Animateur de jeu télévisé français, théâtral et chaleureux."
+      "ttsStyle": "Animateur de jeu télévisé français, théâtral et chaleureux.",
+      "gender": "m"
+    },
+    {
+      "id": "podium-winner-05-f",
+      "context": "podium.winner",
+      "mood": "celebrate",
+      "nameSlot": "suffix",
+      "nameTone": "hype",
+      "textScreen": "Tout en haut du podium, inclinons-nous devant notre championne du soir…",
+      "textTts": "Tout en haut du podium, <short pause> inclinons-nous devant notre championne du soir !",
+      "ttsStyle": "Animateur de jeu télévisé français, théâtral et chaleureux.",
+      "gender": "f"
     },
     {
       "id": "podium-winner-06",
@@ -2345,7 +3006,8 @@
       "nameTone": "hype",
       "textScreen": "Survole la soirée du début à la fin ! Chapeau bas !",
       "textTts": "Survole la soirée du début à la fin ! <short pause> Chapeau bas !",
-      "ttsStyle": "Animateur de jeu télévisé français, respectueux et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, respectueux et enthousiaste.",
+      "gender": "any"
     },
     {
       "id": "podium-winner-07",
@@ -2355,7 +3017,19 @@
       "nameTone": null,
       "textScreen": "Quel final ! Un grand bravo à notre grand vainqueur de la soirée !",
       "textTts": "Quel final ! <short pause> Un grand bravo à notre grand vainqueur de la soirée !",
-      "ttsStyle": "Animateur de jeu télévisé français, euphorique et festif."
+      "ttsStyle": "Animateur de jeu télévisé français, euphorique et festif.",
+      "gender": "m"
+    },
+    {
+      "id": "podium-winner-07-f",
+      "context": "podium.winner",
+      "mood": "celebrate",
+      "nameSlot": "none",
+      "nameTone": null,
+      "textScreen": "Quel final ! Un grand bravo à notre grande gagnante de la soirée !",
+      "textTts": "Quel final ! <short pause> Un grand bravo à notre grande gagnante de la soirée !",
+      "ttsStyle": "Animateur de jeu télévisé français, euphorique et festif.",
+      "gender": "f"
     },
     {
       "id": "podium-winner-08",
@@ -2365,9 +3039,20 @@
       "nameTone": null,
       "textScreen": "Et voilà notre champion ! Les confettis pleuvent, la gloire est éternelle !",
       "textTts": "Et voilà notre champion ! <short pause> Les confettis pleuvent, la gloire est éternelle !",
-      "ttsStyle": "Animateur de jeu télévisé français, triomphal et joyeux."
+      "ttsStyle": "Animateur de jeu télévisé français, triomphal et joyeux.",
+      "gender": "m"
     },
-
+    {
+      "id": "podium-winner-08-f",
+      "context": "podium.winner",
+      "mood": "celebrate",
+      "nameSlot": "none",
+      "nameTone": null,
+      "textScreen": "Et voilà notre championne ! Les confettis pleuvent, la gloire est éternelle !",
+      "textTts": "Et voilà notre championne ! <short pause> Les confettis pleuvent, la gloire est éternelle !",
+      "ttsStyle": "Animateur de jeu télévisé français, triomphal et joyeux.",
+      "gender": "f"
+    },
     {
       "id": "podium-last-01",
       "context": "podium.last_place_roast",
@@ -2376,7 +3061,8 @@
       "nameTone": "tease",
       "textScreen": "Tu repars avec la cuillère en bois… mais aussi tout notre amour !",
       "textTts": "Tu repars avec la cuillère en bois… <short pause> mais aussi tout notre amour ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, tendrement moqueur et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, tendrement moqueur et rieur.",
+      "gender": "any"
     },
     {
       "id": "podium-last-02",
@@ -2386,7 +3072,19 @@
       "nameTone": "tease",
       "textScreen": "Bon dernier, certes… mais premier dans nos cœurs ! Et puis quelqu'un devait bien débarrasser la table.",
       "textTts": "Bon dernier, certes… mais premier dans nos cœurs ! <short pause> Et puis quelqu'un devait bien débarrasser la table.",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et chaleureux."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et chaleureux.",
+      "gender": "m"
+    },
+    {
+      "id": "podium-last-02-f",
+      "context": "podium.last_place_roast",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "textScreen": "Bonne dernière, certes… mais première dans nos cœurs ! Et puis quelqu'un devait bien débarrasser la table.",
+      "textTts": "Bonne dernière, certes… mais première dans nos cœurs ! <short pause> Et puis quelqu'un devait bien débarrasser la table.",
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et chaleureux.",
+      "gender": "f"
     },
     {
       "id": "podium-last-03",
@@ -2396,7 +3094,8 @@
       "nameTone": "tease",
       "textScreen": "Ça mérite une revanche immédiate, non ? Histoire de ne pas rester là-dessus !",
       "textTts": "Ça mérite une revanche immédiate, non ? <short pause> Histoire de ne pas rester là-dessus !",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et motivant."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et motivant.",
+      "gender": "any"
     },
     {
       "id": "podium-last-04",
@@ -2406,9 +3105,9 @@
       "nameTone": null,
       "textScreen": "Une pensée émue pour notre lanterne rouge : la revanche n'attend que vous !",
       "textTts": "Une pensée émue pour notre lanterne rouge : <short pause> la revanche n'attend que vous !",
-      "ttsStyle": "Animateur de jeu télévisé français, ironique et sympathique."
+      "ttsStyle": "Animateur de jeu télévisé français, ironique et sympathique.",
+      "gender": "any"
     },
-
     {
       "id": "podium-outro-01",
       "context": "podium.outro",
@@ -2417,7 +3116,8 @@
       "nameTone": null,
       "textScreen": "Merci à tous pour cette superbe partie ! On remet ça quand vous voulez !",
       "textTts": "Merci à tous pour cette superbe partie ! <short pause> On remet ça quand vous voulez !",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux, souriant, mot de fin d'émission."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux, souriant, mot de fin d'émission.",
+      "gender": "any"
     },
     {
       "id": "podium-outro-02",
@@ -2427,7 +3127,8 @@
       "nameTone": null,
       "textScreen": "C'était Rick en direct du salon ! Qui demande sa revanche tout de suite ?",
       "textTts": "C'était Rick en direct du salon ! <short pause> Qui demande sa revanche tout de suite ?",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et complice."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et complice.",
+      "gender": "any"
     },
     {
       "id": "podium-outro-03",
@@ -2437,7 +3138,8 @@
       "nameTone": null,
       "textScreen": "Bravo à tout le monde ! Gardez les téléphones au chaud, la prochaine partie n'est jamais loin !",
       "textTts": "Bravo à tout le monde ! <short pause> Gardez les téléphones au chaud, la prochaine partie n'est jamais loin !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et convivial."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et convivial.",
+      "gender": "any"
     },
     {
       "id": "podium-outro-04",
@@ -2447,9 +3149,9 @@
       "nameTone": null,
       "textScreen": "Les scores sont gravés dans le marbre… jusqu'à la prochaine revanche ! À très vite !",
       "textTts": "Les scores sont gravés dans le marbre… <short pause> jusqu'à la prochaine revanche ! À très vite !",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et chaleureux."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et chaleureux.",
+      "gender": "any"
     },
-
     {
       "id": "intro-frequent-loser-01",
       "context": "intro.frequent_loser",
@@ -2458,7 +3160,8 @@
       "nameTone": "tease",
       "textScreen": "Fidèle au poste malgré un palmarès… comment dire… complètement vierge ! Chapeau la persévérance.",
       "textTts": "Fidèle au poste malgré un palmarès… <short pause> comment dire… complètement vierge ! <laugh> Chapeau la persévérance.",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique, moqueur et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique, moqueur et rieur.",
+      "gender": "any"
     },
     {
       "id": "intro-frequent-loser-02",
@@ -2468,7 +3171,19 @@
       "nameTone": "tease",
       "textScreen": "Abonné officiel au bas du tableau ! Si on donnait un trophée à la constance dans la défaite, tu serais déjà champion.",
       "textTts": "Abonné officiel au bas du tableau ! <short pause> Si on donnait un trophée à la constance dans la défaite, tu serais déjà champion.",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire, clash amical et drôle."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire, clash amical et drôle.",
+      "gender": "m"
+    },
+    {
+      "id": "intro-frequent-loser-02-f",
+      "context": "intro.frequent_loser",
+      "mood": "clash",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "textScreen": "Abonnée officielle au bas du tableau ! Si on donnait un trophée à la constance dans la défaite, tu serais déjà championne.",
+      "textTts": "Abonnée officielle au bas du tableau ! <short pause> Si on donnait un trophée à la constance dans la défaite, tu serais déjà championne.",
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire, clash amical et drôle.",
+      "gender": "f"
     },
     {
       "id": "intro-frequent-loser-03",
@@ -2478,7 +3193,8 @@
       "nameTone": "question",
       "textScreen": "Toujours là, jamais sur la première marche… tu viens vraiment pour gagner ou juste pour la compagnie ?",
       "textTts": "Toujours là, jamais sur la première marche… <short pause> tu viens vraiment pour gagner ou juste pour la compagnie ? <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin, sourire dans la voix."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin, sourire dans la voix.",
+      "gender": "any"
     },
     {
       "id": "intro-frequent-loser-04",
@@ -2488,7 +3204,8 @@
       "nameTone": "tease",
       "textScreen": "Les statistiques sont formelles : tu fais briller les autres par contraste ! Mais ce soir, tout peut changer… en théorie.",
       "textTts": "Les statistiques sont formelles : tu fais briller les autres par contraste ! <sigh> Mais ce soir, tout peut changer… en théorie.",
-      "ttsStyle": "Animateur de jeu télévisé français, ironique et sarcastique."
+      "ttsStyle": "Animateur de jeu télévisé français, ironique et sarcastique.",
+      "gender": "any"
     },
     {
       "id": "intro-frequent-loser-05",
@@ -2498,7 +3215,19 @@
       "nameTone": "tease",
       "textScreen": "Un collectionneur de défaites historiques ! Allez, prouve-moi que j'ai tort ce soir !",
       "textTts": "Un collectionneur de défaites historiques ! <short pause> Allez, prouve-moi que j'ai tort ce soir !",
-      "ttsStyle": "Animateur de jeu télévisé français, provocateur gentil et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, provocateur gentil et dynamique.",
+      "gender": "m"
+    },
+    {
+      "id": "intro-frequent-loser-05-f",
+      "context": "intro.frequent_loser",
+      "mood": "clash",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "textScreen": "Une collectionneuse de défaites historiques ! Allez, prouve-moi que j'ai tort ce soir !",
+      "textTts": "Une collectionneuse de défaites historiques ! <short pause> Allez, prouve-moi que j'ai tort ce soir !",
+      "ttsStyle": "Animateur de jeu télévisé français, provocateur gentil et dynamique.",
+      "gender": "f"
     },
     {
       "id": "intro-frequent-loser-06",
@@ -2508,9 +3237,42 @@
       "nameTone": null,
       "textScreen": "Certains accumulent les trophées, d'autres accumulent les excuses… on va voir si la malédiction tombe ce soir !",
       "textTts": "Certains accumulent les trophées, d'autres accumulent les excuses… <short pause> on va voir si la malédiction tombe ce soir !",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et joueur.",
+      "gender": "any"
     },
-
+    {
+      "id": "intro-frequent-loser-07",
+      "context": "intro.frequent_loser",
+      "mood": "clash",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "gender": "any",
+      "textScreen": "On a déjà essayé de t’offrir le trophée en chocolat, mais même là c’est serré !",
+      "textTts": "On a déjà essayé de t’offrir le trophée en chocolat… <laugh> mais même là c’est serré !",
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur mais très chaleureux."
+    },
+    {
+      "id": "intro-frequent-loser-08",
+      "context": "intro.frequent_loser",
+      "mood": "speaking",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "gender": "any",
+      "textScreen": "Allez, on efface l’ardoise ! Ce soir, c’est la remontée du siècle !",
+      "textTts": "Allez, on efface l’ardoise ! <short pause> Ce soir, c’est la remontée du siècle !",
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et motivant."
+    },
+    {
+      "id": "intro-frequent-loser-09",
+      "context": "intro.frequent_loser",
+      "mood": "sarcastic",
+      "nameSlot": "none",
+      "nameTone": null,
+      "gender": "any",
+      "textScreen": "La victoire se fait encore désirer à ce pupitre… mais la persévérance finit toujours par payer !",
+      "textTts": "La victoire se fait encore désirer à ce pupitre… <short pause> mais la persévérance finit toujours par payer !",
+      "ttsStyle": "Animateur de jeu télévisé français, taquin puis encourageant."
+    },
     {
       "id": "intro-low-acc-01",
       "context": "intro.low_accuracy",
@@ -2519,7 +3281,8 @@
       "nameTone": "tease",
       "textScreen": "Adepte de la technique ancestrale du clic au hasard ! Parfois ça passe… souvent ça casse.",
       "textTts": "Adepte de la technique ancestrale du clic au hasard ! <short pause> Parfois ça passe… souvent ça casse. <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, moqueur et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur et rieur.",
+      "gender": "any"
     },
     {
       "id": "intro-low-acc-02",
@@ -2529,7 +3292,8 @@
       "nameTone": "question",
       "textScreen": "Une chance sur quatre à chaque question, et tu arrives quand même à faire moins… respect pour l'exploit !",
       "textTts": "Une chance sur quatre à chaque question, et tu arrives quand même à faire moins… <short pause> respect pour l'exploit !",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et sarcastique."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et sarcastique.",
+      "gender": "any"
     },
     {
       "id": "intro-low-acc-03",
@@ -2539,7 +3303,8 @@
       "nameTone": "tease",
       "textScreen": "Si tu hésites entre deux réponses, choisis l'autre ! Vu tes stats, ça ne peut que t'aider.",
       "textTts": "Si tu hésites entre deux réponses, choisis l'autre ! <laugh> Vu tes stats, ça ne peut que t'aider.",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et espiègle."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et espiègle.",
+      "gender": "any"
     },
     {
       "id": "intro-low-acc-04",
@@ -2549,7 +3314,8 @@
       "nameTone": "tease",
       "textScreen": "Un vrai détecteur de mauvaises réponses ! Les pièges, tu les repères tous… en sautant dedans.",
       "textTts": "Un vrai détecteur de mauvaises réponses ! <short pause> Les pièges, tu les repères tous… en sautant dedans.",
-      "ttsStyle": "Animateur de jeu télévisé français, ironique et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, ironique et amusé.",
+      "gender": "any"
     },
     {
       "id": "intro-low-acc-05",
@@ -2559,7 +3325,8 @@
       "nameTone": "tease",
       "textScreen": "La culture générale et toi, c'est une relation compliquée… mais on t'aime quand même !",
       "textTts": "La culture générale et toi, c'est une relation compliquée… <short pause> mais on t'aime quand même !",
-      "ttsStyle": "Animateur de jeu télévisé français, moqueur mais chaleureux."
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur mais chaleureux.",
+      "gender": "any"
     },
     {
       "id": "intro-low-acc-06",
@@ -2567,11 +3334,44 @@
       "mood": "sarcastic",
       "nameSlot": "none",
       "nameTone": null,
-      "textScreen": "On a un grand fan de l'improvisation totale sur le plateau ! Attention aux réponses surprises !",
-      "textTts": "On a un grand fan de l'improvisation totale sur le plateau ! <short pause> Attention aux réponses surprises !",
-      "ttsStyle": "Animateur de jeu télévisé français, joueur et taquin."
+      "textScreen": "L'improvisation totale est à l'honneur sur ce plateau ! Attention aux réponses surprises !",
+      "textTts": "L'improvisation totale est à l'honneur sur ce plateau ! <short pause> Attention aux réponses surprises !",
+      "ttsStyle": "Animateur de jeu télévisé français, joueur et taquin.",
+      "gender": "any"
     },
-
+    {
+      "id": "intro-low-acc-07",
+      "context": "intro.low_accuracy",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "gender": "any",
+      "textScreen": "Un instinct très… créatif sur les réponses ! On ne sait jamais à quoi s’attendre !",
+      "textTts": "Un instinct très… <short pause> créatif sur les réponses ! <laugh> On ne sait jamais à quoi s’attendre !",
+      "ttsStyle": "Animateur de jeu télévisé français, amusé et diplomatiquement moqueur."
+    },
+    {
+      "id": "intro-low-acc-08",
+      "context": "intro.low_accuracy",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "question",
+      "gender": "any",
+      "textScreen": "Tu joues à pile ou face, ou tu as une stratégie secrète qui nous échappe ?",
+      "textTts": "Tu joues à pile ou face… <short pause> ou tu as une stratégie secrète qui nous échappe ?",
+      "ttsStyle": "Animateur de jeu télévisé français, curieux et malicieux."
+    },
+    {
+      "id": "intro-low-acc-09",
+      "context": "intro.low_accuracy",
+      "mood": "sarcastic",
+      "nameSlot": "none",
+      "nameTone": null,
+      "gender": "any",
+      "textScreen": "Statistiquement, toutes les mauvaises réponses finiront bien par être épuisées !",
+      "textTts": "Statistiquement, toutes les mauvaises réponses finiront bien par être épuisées ! <laugh>",
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et drôle."
+    },
     {
       "id": "intro-slow-01",
       "context": "intro.slow_poke",
@@ -2580,7 +3380,8 @@
       "nameTone": "tease",
       "textScreen": "Prend toujours le temps de bien réfléchir… parfois jusqu'après la fin du chrono !",
       "textTts": "Prend toujours le temps de bien réfléchir… <short pause> parfois jusqu'après la fin du chrono ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur.",
+      "gender": "any"
     },
     {
       "id": "intro-slow-02",
@@ -2590,7 +3391,8 @@
       "nameTone": "tease",
       "textScreen": "Temps de réaction olympique… catégorie tortue ! Ce soir, on accélère le pouce !",
       "textTts": "Temps de réaction olympique… <short pause> catégorie tortue ! Ce soir, on accélère le pouce !",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et dynamique.",
+      "gender": "any"
     },
     {
       "id": "intro-slow-03",
@@ -2600,7 +3402,8 @@
       "nameTone": "question",
       "textScreen": "Tu sais qu'il y a un chronomètre dans ce jeu, rassure-moi ?",
       "textTts": "Tu sais qu'il y a un chronomètre dans ce jeu, <short pause> rassure-moi ?",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et sceptique."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et sceptique.",
+      "gender": "any"
     },
     {
       "id": "intro-slow-04",
@@ -2610,7 +3413,8 @@
       "nameTone": "tease",
       "textScreen": "Force tranquille du plateau ! Tellement tranquille que le buzzer a le temps de s'endormir.",
       "textTts": "Force tranquille du plateau ! <short pause> Tellement tranquille que le buzzer a le temps de s'endormir.",
-      "ttsStyle": "Animateur de jeu télévisé français, moqueur et posé."
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur et posé.",
+      "gender": "any"
     },
     {
       "id": "intro-slow-05",
@@ -2620,9 +3424,42 @@
       "nameTone": null,
       "textScreen": "Ici on préfère la réflexion lente et profonde… espérons que le chrono soit patient !",
       "textTts": "Ici on préfère la réflexion lente et profonde… <short pause> espérons que le chrono soit patient !",
-      "ttsStyle": "Animateur de jeu télévisé français, ironique et chaleureux."
+      "ttsStyle": "Animateur de jeu télévisé français, ironique et chaleureux.",
+      "gender": "any"
     },
-
+    {
+      "id": "intro-slow-06",
+      "context": "intro.slow_poke",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "gender": "any",
+      "textScreen": "Ici on savoure chaque seconde… quitte à faire stresser le réalisateur en régie !",
+      "textTts": "Ici on savoure chaque seconde… <short pause> quitte à faire stresser le réalisateur en régie !",
+      "ttsStyle": "Animateur de jeu télévisé français, amusé et théâtral."
+    },
+    {
+      "id": "intro-slow-07",
+      "context": "intro.slow_poke",
+      "mood": "speaking",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "gender": "any",
+      "textScreen": "Rien ne sert de courir, il faut buzzer juste ! Voyons si le calme fait la différence.",
+      "textTts": "Rien ne sert de courir, il faut buzzer juste ! <short pause> Voyons si le calme fait la différence.",
+      "ttsStyle": "Animateur de jeu télévisé français, posé et bienveillant."
+    },
+    {
+      "id": "intro-slow-08",
+      "context": "intro.slow_poke",
+      "mood": "sarcastic",
+      "nameSlot": "none",
+      "nameTone": null,
+      "gender": "any",
+      "textScreen": "La vitesse de croisière est réglée sur zen… attention au décompte !",
+      "textTts": "La vitesse de croisière est réglée sur zen… <short pause> attention au décompte !",
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et calme."
+    },
     {
       "id": "intro-balanced-01",
       "context": "intro.balanced",
@@ -2631,7 +3468,19 @@
       "nameTone": "hype",
       "textScreen": "Solide, imprévisible et prêt à bondir ! Méfiez-vous de l'eau qui dort.",
       "textTts": "Solide, imprévisible et prêt à bondir ! <short pause> Méfiez-vous de l'eau qui dort.",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et malicieux."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et malicieux.",
+      "gender": "m"
+    },
+    {
+      "id": "intro-balanced-01-f",
+      "context": "intro.balanced",
+      "mood": "speaking",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "textScreen": "Solide, imprévisible et prête à bondir ! Méfiez-vous de l'eau qui dort.",
+      "textTts": "Solide, imprévisible et prête à bondir ! <short pause> Méfiez-vous de l'eau qui dort.",
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et malicieux.",
+      "gender": "f"
     },
     {
       "id": "intro-balanced-02",
@@ -2641,7 +3490,8 @@
       "nameTone": "hype",
       "textScreen": "En place derrière le pupitre, regard déterminé… ça sent le gros match ce soir !",
       "textTts": "En place derrière le pupitre, regard déterminé… <short pause> ça sent le gros match ce soir !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et sportif."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et sportif.",
+      "gender": "any"
     },
     {
       "id": "intro-balanced-03",
@@ -2651,7 +3501,8 @@
       "nameTone": "tease",
       "textScreen": "Ni le pire, ni le meilleur dans les archives… le profil parfait pour créer la surprise !",
       "textTts": "Ni le pire, ni le meilleur dans les archives… <short pause> le profil parfait pour créer la surprise !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et joueur.",
+      "gender": "any"
     },
     {
       "id": "intro-balanced-04",
@@ -2661,7 +3512,8 @@
       "nameTone": "hype",
       "textScreen": "Capable du meilleur comme du pire, c'est exactement ce qu'on adore sur ce plateau !",
       "textTts": "Capable du meilleur comme du pire, <short pause> c'est exactement ce qu'on adore sur ce plateau !",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et amusé.",
+      "gender": "any"
     },
     {
       "id": "intro-balanced-05",
@@ -2671,7 +3523,19 @@
       "nameTone": "tease",
       "textScreen": "Reste discret pendant l'échauffement… mais je parie qu'il y a un plan secret derrière ce sourire.",
       "textTts": "Reste discret pendant l'échauffement… <short pause> mais je parie qu'il y a un plan secret derrière ce sourire.",
-      "ttsStyle": "Animateur de jeu télévisé français, complice et conspirateur."
+      "ttsStyle": "Animateur de jeu télévisé français, complice et conspirateur.",
+      "gender": "m"
+    },
+    {
+      "id": "intro-balanced-05-f",
+      "context": "intro.balanced",
+      "mood": "sarcastic",
+      "nameSlot": "prefix",
+      "nameTone": "tease",
+      "textScreen": "Reste discrète pendant l'échauffement… mais je parie qu'il y a un plan secret derrière ce sourire.",
+      "textTts": "Reste discrète pendant l'échauffement… <short pause> mais je parie qu'il y a un plan secret derrière ce sourire.",
+      "ttsStyle": "Animateur de jeu télévisé français, complice et conspirateur.",
+      "gender": "f"
     },
     {
       "id": "intro-balanced-06",
@@ -2681,9 +3545,53 @@
       "nameTone": null,
       "textScreen": "Encore un candidat prêt à tout donner ! Les buzzers vont chauffer !",
       "textTts": "Encore un candidat prêt à tout donner ! <short pause> Les buzzers vont chauffer !",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et enthousiaste.",
+      "gender": "m"
     },
-
+    {
+      "id": "intro-balanced-06-f",
+      "context": "intro.balanced",
+      "mood": "celebrate",
+      "nameSlot": "none",
+      "nameTone": null,
+      "textScreen": "Encore une candidate prête à tout donner ! Les buzzers vont chauffer !",
+      "textTts": "Encore une candidate prête à tout donner ! <short pause> Les buzzers vont chauffer !",
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et enthousiaste.",
+      "gender": "f"
+    },
+    {
+      "id": "intro-balanced-07",
+      "context": "intro.balanced",
+      "mood": "speaking",
+      "nameSlot": "prefix",
+      "nameTone": "hype",
+      "gender": "any",
+      "textScreen": "Un profil redoutablement complet ! La victoire est à portée de buzzer !",
+      "textTts": "Un profil redoutablement complet ! <short pause> La victoire est à portée de buzzer !",
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et rythmé."
+    },
+    {
+      "id": "intro-balanced-08",
+      "context": "intro.balanced",
+      "mood": "celebrate",
+      "nameSlot": "suffix",
+      "nameTone": "hype",
+      "gender": "any",
+      "textScreen": "Tout peut arriver ce soir avec…",
+      "textTts": "On peut s’attendre à tout ce soir sur ce pupitre !",
+      "ttsStyle": "Animateur de jeu télévisé français, enjoué et plein d’allant."
+    },
+    {
+      "id": "intro-balanced-09",
+      "context": "intro.balanced",
+      "mood": "celebrate",
+      "nameSlot": "none",
+      "nameTone": null,
+      "gender": "any",
+      "textScreen": "Bonne humeur, esprit vif et gros potentiel : on est partis pour un super match !",
+      "textTts": "Bonne humeur, esprit vif et gros potentiel… <short pause> on est partis pour un super match !",
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et festif."
+    },
     {
       "id": "theme-animaux-01",
       "context": "theme.animaux",
@@ -2692,7 +3600,8 @@
       "nameTone": "hype",
       "textScreen": "Direction le règne animal ! Voyons qui survit dans la jungle ce soir !",
       "textTts": "Direction le règne animal ! <short pause> Voyons qui survit dans la jungle ce soir !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et joueur.",
+      "gender": "any"
     },
     {
       "id": "theme-animaux-02",
@@ -2702,7 +3611,8 @@
       "nameTone": null,
       "textScreen": "Des animaux ! J'espère que vous êtes plus malins qu'un poisson rouge.",
       "textTts": "Des animaux ! <short pause> J'espère que vous êtes plus malins qu'un poisson rouge. <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur.",
+      "gender": "any"
     },
     {
       "id": "theme-animaux-03",
@@ -2712,7 +3622,8 @@
       "nameTone": null,
       "textScreen": "Place à nos amies les bêtes ! Sortez vos jumelles de safari !",
       "textTts": "Place à nos amies les bêtes ! <short pause> Sortez vos jumelles de safari !",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et dynamique.",
+      "gender": "any"
     },
     {
       "id": "theme-animaux-04",
@@ -2722,9 +3633,9 @@
       "nameTone": "tease",
       "textScreen": "Un choix très nature ! Espérons que personne ne fasse l'autruche devant les questions.",
       "textTts": "Un choix très nature ! <short pause> Espérons que personne ne fasse l'autruche devant les questions.",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et pince-sans-rire."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et pince-sans-rire.",
+      "gender": "any"
     },
-
     {
       "id": "theme-archeologie-01",
       "context": "theme.archeologie",
@@ -2733,7 +3644,8 @@
       "nameTone": "hype",
       "textScreen": "Sortez les pelles et les chapeaux d'aventurier : on part en archéologie !",
       "textTts": "Sortez les pelles et les chapeaux d'aventurier ! <short pause> On part en archéologie !",
-      "ttsStyle": "Animateur de jeu télévisé français, ton aventure épique et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, ton aventure épique et dynamique.",
+      "gender": "any"
     },
     {
       "id": "theme-archeologie-02",
@@ -2743,7 +3655,8 @@
       "nameTone": null,
       "textScreen": "Archéologie ! Il va falloir dépoussiérer vos vieux souvenirs d'école !",
       "textTts": "Archéologie ! <short pause> Il va falloir dépoussiérer vos vieux souvenirs d'école !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et joueur.",
+      "gender": "any"
     },
     {
       "id": "theme-archeologie-03",
@@ -2753,7 +3666,8 @@
       "nameTone": null,
       "textScreen": "Cap sur les civilisations anciennes ! Attention aux pièges enfouis !",
       "textTts": "Cap sur les civilisations anciennes ! <short pause> Attention aux pièges enfouis !",
-      "ttsStyle": "Animateur de jeu télévisé français, mystérieux et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, mystérieux et dynamique.",
+      "gender": "any"
     },
     {
       "id": "theme-archeologie-04",
@@ -2763,9 +3677,9 @@
       "nameTone": "tease",
       "textScreen": "De l'archéologie, rien que ça ! Un choix audacieux pour semer le reste du canapé.",
       "textTts": "De l'archéologie, rien que ça ! <short pause> Un choix audacieux pour semer le reste du canapé.",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et impressionné."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et impressionné.",
+      "gender": "any"
     },
-
     {
       "id": "theme-arts-01",
       "context": "theme.arts",
@@ -2774,7 +3688,8 @@
       "nameTone": "hype",
       "textScreen": "On met le béret et on entre au musée : place aux arts !",
       "textTts": "On met le béret et on entre au musée ! <short pause> Place aux arts !",
-      "ttsStyle": "Animateur de jeu télévisé français, élégant et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, élégant et amusé.",
+      "gender": "any"
     },
     {
       "id": "theme-arts-02",
@@ -2784,7 +3699,8 @@
       "nameTone": null,
       "textScreen": "Culture artistique ! On va vite voir qui fréquente les musées… et qui s'arrête à la boutique souvenirs.",
       "textTts": "Culture artistique ! <short pause> On va vite voir qui fréquente les musées… et qui s'arrête à la boutique souvenirs.",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et pince-sans-rire."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et pince-sans-rire.",
+      "gender": "any"
     },
     {
       "id": "theme-arts-03",
@@ -2794,7 +3710,8 @@
       "nameTone": null,
       "textScreen": "Place aux chefs-d'œuvre ! Voyons si vos réponses seront dignes du Louvre.",
       "textTts": "Place aux chefs-d'œuvre ! <short pause> Voyons si vos réponses seront dignes du Louvre.",
-      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et raffiné sur un ton joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, chaleureux et raffiné sur un ton joueur.",
+      "gender": "any"
     },
     {
       "id": "theme-arts-04",
@@ -2804,9 +3721,9 @@
       "nameTone": "tease",
       "textScreen": "Choix très raffiné ! J'espère que tu maîtrises ton sujet, sinon ça va faire tache sur la toile.",
       "textTts": "Choix très raffiné ! <short pause> J'espère que tu maîtrises ton sujet, sinon ça va faire tache sur la toile.",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et complice."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et complice.",
+      "gender": "any"
     },
-
     {
       "id": "theme-bd-01",
       "context": "theme.bd",
@@ -2815,7 +3732,8 @@
       "nameTone": "hype",
       "textScreen": "Direction la bande dessinée ! Attention, ça va faire bim, bam, boum sur les buzzers !",
       "textTts": "Direction la bande dessinée ! <short pause> Attention, ça va faire bim, bam, boum sur les buzzers !",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique, fun et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique, fun et dynamique.",
+      "gender": "any"
     },
     {
       "id": "theme-bd-02",
@@ -2825,7 +3743,8 @@
       "nameTone": null,
       "textScreen": "De la BD ! Enfin un sujet où lire sous la couette avec une lampe de poche rapporte des points !",
       "textTts": "De la BD ! <short pause> Enfin un sujet où lire sous la couette avec une lampe de poche rapporte des points !",
-      "ttsStyle": "Animateur de jeu télévisé français, nostalgique, amusé et chaleureux."
+      "ttsStyle": "Animateur de jeu télévisé français, nostalgique, amusé et chaleureux.",
+      "gender": "any"
     },
     {
       "id": "theme-bd-03",
@@ -2835,7 +3754,8 @@
       "nameTone": null,
       "textScreen": "Neuvième art à l'honneur ! Voyons qui connaît ses classiques bulle par bulle.",
       "textTts": "Neuvième art à l'honneur ! <short pause> Voyons qui connaît ses classiques bulle par bulle.",
-      "ttsStyle": "Animateur de jeu télévisé français, enjoué et rythmé."
+      "ttsStyle": "Animateur de jeu télévisé français, enjoué et rythmé.",
+      "gender": "any"
     },
     {
       "id": "theme-bd-04",
@@ -2845,9 +3765,9 @@
       "nameTone": "tease",
       "textScreen": "Tu mises sur la BD ! Stratégie de fan ou piège tendu aux autres ?",
       "textTts": "Tu mises sur la BD ! <short pause> Stratégie de fan ou piège tendu aux autres ?",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et joueur.",
+      "gender": "any"
     },
-
     {
       "id": "theme-cinema-01",
       "context": "theme.cinema",
@@ -2856,7 +3776,8 @@
       "nameTone": "hype",
       "textScreen": "Silence, moteur, action ! Sortez le pop-corn, on part au cinéma !",
       "textTts": "Silence, moteur, action ! <short pause> Sortez le pop-corn, on part au cinéma !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et cinématographique."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et cinématographique.",
+      "gender": "any"
     },
     {
       "id": "theme-cinema-02",
@@ -2866,7 +3787,8 @@
       "nameTone": null,
       "textScreen": "Du cinéma ! Voyons qui regarde vraiment les films et qui s'endort au bout de dix minutes !",
       "textTts": "Du cinéma ! <short pause> Voyons qui regarde vraiment les films et qui s'endort au bout de dix minutes ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur.",
+      "gender": "any"
     },
     {
       "id": "theme-cinema-03",
@@ -2876,7 +3798,8 @@
       "nameTone": null,
       "textScreen": "Tapis rouge déroulé sur le plateau ! Le septième art va départager tout le monde !",
       "textTts": "Tapis rouge déroulé sur le plateau ! <short pause> Le septième art va départager tout le monde !",
-      "ttsStyle": "Animateur de jeu télévisé français, théâtral et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, théâtral et dynamique.",
+      "gender": "any"
     },
     {
       "id": "theme-cinema-04",
@@ -2886,7 +3809,8 @@
       "nameTone": "tease",
       "textScreen": "Choix cinéma ! On espère que toutes ces heures devant l'écran vont enfin servir à quelque chose.",
       "textTts": "Choix cinéma ! <short pause> On espère que toutes ces heures devant l'écran vont enfin servir à quelque chose.",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et amusé.",
+      "gender": "any"
     },
     {
       "id": "theme-cinema-05",
@@ -2896,9 +3820,9 @@
       "nameTone": null,
       "textScreen": "Cinéma au programme ! Pas de doublure cascade ici, c'est en direct !",
       "textTts": "Cinéma au programme ! <short pause> Pas de doublure cascade ici, c'est en direct !",
-      "ttsStyle": "Animateur de jeu télévisé français, vif et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, vif et enthousiaste.",
+      "gender": "any"
     },
-
     {
       "id": "theme-culture-01",
       "context": "theme.culture-generale",
@@ -2907,7 +3831,8 @@
       "nameTone": "hype",
       "textScreen": "Culture générale ! Le grand classique où il n'y a aucune excuse pour sécher !",
       "textTts": "Culture générale ! <short pause> Le grand classique où il n'y a aucune excuse pour sécher !",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et taquin.",
+      "gender": "any"
     },
     {
       "id": "theme-culture-02",
@@ -2917,7 +3842,8 @@
       "nameTone": null,
       "textScreen": "De la culture générale… c'est là qu'on reconnaît ceux qui brillent aux dîners de famille !",
       "textTts": "De la culture générale… <short pause> c'est là qu'on reconnaît ceux qui brillent aux dîners de famille !",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et malicieux."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et malicieux.",
+      "gender": "any"
     },
     {
       "id": "theme-culture-03",
@@ -2927,7 +3853,8 @@
       "nameTone": null,
       "textScreen": "Un peu de tout, beaucoup de pièges : la culture générale est dans la place !",
       "textTts": "Un peu de tout, beaucoup de pièges ! <short pause> La culture générale est dans la place !",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et joueur.",
+      "gender": "any"
     },
     {
       "id": "theme-culture-04",
@@ -2935,9 +3862,10 @@
       "mood": "sarcastic",
       "nameSlot": "prefix",
       "nameTone": "tease",
-      "textScreen": "Tu choisis la culture générale ! Confiant… ou juste envie de voir tout le monde souffrir ?",
-      "textTts": "Tu choisis la culture générale ! <short pause> Confiant… ou juste envie de voir tout le monde souffrir ? <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, moqueur et rieur."
+      "textScreen": "Tu choisis la culture générale ! Gros excès de confiance… ou juste envie de voir tout le monde souffrir ?",
+      "textTts": "Tu choisis la culture générale ! <short pause> Gros excès de confiance… ou juste envie de voir tout le monde souffrir ? <laugh>",
+      "ttsStyle": "Animateur de jeu télévisé français, moqueur et rieur.",
+      "gender": "any"
     },
     {
       "id": "theme-culture-05",
@@ -2947,9 +3875,9 @@
       "nameTone": null,
       "textScreen": "Attention, sujet ouvert : ici, tout peut tomber ! Restez bien concentrés.",
       "textTts": "Attention, sujet ouvert : <short pause> ici, tout peut tomber ! Restez bien concentrés.",
-      "ttsStyle": "Animateur de jeu télévisé français, posé et plein de suspense."
+      "ttsStyle": "Animateur de jeu télévisé français, posé et plein de suspense.",
+      "gender": "any"
     },
-
     {
       "id": "theme-gastronomie-01",
       "context": "theme.gastronomie",
@@ -2958,7 +3886,8 @@
       "nameTone": "hype",
       "textScreen": "À table ! Direction la gastronomie ! J'espère que vous n'avez pas le ventre vide !",
       "textTts": "À table ! Direction la gastronomie ! <short pause> J'espère que vous n'avez pas le ventre vide !",
-      "ttsStyle": "Animateur de jeu télévisé français, gourmand, joyeux et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, gourmand, joyeux et enthousiaste.",
+      "gender": "any"
     },
     {
       "id": "theme-gastronomie-02",
@@ -2968,7 +3897,8 @@
       "nameTone": null,
       "textScreen": "Gastronomie ! Enfin un thème où les gourmands du salon partent favoris !",
       "textTts": "Gastronomie ! <short pause> Enfin un thème où les gourmands du salon partent favoris ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur.",
+      "gender": "any"
     },
     {
       "id": "theme-gastronomie-03",
@@ -2978,7 +3908,8 @@
       "nameTone": null,
       "textScreen": "On passe en cuisine ! Voyons qui mérite ses étoiles et qui fait brûler l'eau des pâtes.",
       "textTts": "On passe en cuisine ! <short pause> Voyons qui mérite ses étoiles et qui fait brûler l'eau des pâtes.",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et pince-sans-rire."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et pince-sans-rire.",
+      "gender": "any"
     },
     {
       "id": "theme-gastronomie-04",
@@ -2988,9 +3919,9 @@
       "nameTone": "tease",
       "textScreen": "Un choix très gourmand ! Ça sent déjà bon… sauf si tu te trompes sur la recette !",
       "textTts": "Un choix très gourmand ! <short pause> Ça sent déjà bon… sauf si tu te trompes sur la recette !",
-      "ttsStyle": "Animateur de jeu télévisé français, joueur et taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, joueur et taquin.",
+      "gender": "any"
     },
-
     {
       "id": "theme-geographie-01",
       "context": "theme.geographie",
@@ -2999,7 +3930,8 @@
       "nameTone": "hype",
       "textScreen": "Bouclez vos ceintures, on décolle pour la géographie !",
       "textTts": "Bouclez vos ceintures, <short pause> on décolle pour la géographie !",
-      "ttsStyle": "Animateur de jeu télévisé français, énergique et aventurier."
+      "ttsStyle": "Animateur de jeu télévisé français, énergique et aventurier.",
+      "gender": "any"
     },
     {
       "id": "theme-geographie-02",
@@ -3009,7 +3941,8 @@
       "nameTone": null,
       "textScreen": "Géographie ! GPS interdit, va falloir retrouver le nord tout seul !",
       "textTts": "Géographie ! <short pause> GPS interdit, va falloir retrouver le nord tout seul !",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et amusé."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et amusé.",
+      "gender": "any"
     },
     {
       "id": "theme-geographie-03",
@@ -3019,7 +3952,8 @@
       "nameTone": null,
       "textScreen": "Sortez la mappemonde ! On va voir qui voyage vraiment et qui confond la Suisse et la Suède.",
       "textTts": "Sortez la mappemonde ! <short pause> On va voir qui voyage vraiment et qui confond la Suisse et la Suède.",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et dynamique.",
+      "gender": "any"
     },
     {
       "id": "theme-geographie-04",
@@ -3029,9 +3963,9 @@
       "nameTone": "tease",
       "textScreen": "Cap sur la géo ! Attention à ne pas perdre la boussole en route.",
       "textTts": "Cap sur la géo ! <short pause> Attention à ne pas perdre la boussole en route.",
-      "ttsStyle": "Animateur de jeu télévisé français, malicieux et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, malicieux et joueur.",
+      "gender": "any"
     },
-
     {
       "id": "theme-histoire-01",
       "context": "theme.histoire",
@@ -3040,7 +3974,8 @@
       "nameTone": "hype",
       "textScreen": "En route pour la machine à remonter le temps : place à l'histoire !",
       "textTts": "En route pour la machine à remonter le temps ! <short pause> Place à l'histoire !",
-      "ttsStyle": "Animateur de jeu télévisé français, théâtral et enthousiaste."
+      "ttsStyle": "Animateur de jeu télévisé français, théâtral et enthousiaste.",
+      "gender": "any"
     },
     {
       "id": "theme-histoire-02",
@@ -3050,7 +3985,8 @@
       "nameTone": null,
       "textScreen": "De l'histoire ! C'est le moment de vérifier qui écoutait en cours et qui dessinait dans la marge !",
       "textTts": "De l'histoire ! <short pause> C'est le moment de vérifier qui écoutait en cours et qui dessinait dans la marge ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et rieur.",
+      "gender": "any"
     },
     {
       "id": "theme-histoire-03",
@@ -3060,7 +3996,8 @@
       "nameTone": null,
       "textScreen": "Retour dans le passé ! Attention aux dates, elles ne pardonnent pas.",
       "textTts": "Retour dans le passé ! <short pause> Attention aux dates, elles ne pardonnent pas.",
-      "ttsStyle": "Animateur de jeu télévisé français, dramatique et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, dramatique et joueur.",
+      "gender": "any"
     },
     {
       "id": "theme-histoire-04",
@@ -3070,9 +4007,9 @@
       "nameTone": "tease",
       "textScreen": "Choix historique ! Reste à voir si ta performance restera dans les livres… ou dans les bêtisiers.",
       "textTts": "Choix historique ! <short pause> Reste à voir si ta performance restera dans les livres… ou dans les bêtisiers.",
-      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et moqueur."
+      "ttsStyle": "Animateur de jeu télévisé français, pince-sans-rire et moqueur.",
+      "gender": "any"
     },
-
     {
       "id": "theme-informatique-01",
       "context": "theme.informatique",
@@ -3081,7 +4018,8 @@
       "nameTone": "hype",
       "textScreen": "Mode geek activé ! On plonge dans l'informatique !",
       "textTts": "Mode geek activé ! <short pause> On plonge dans l'informatique !",
-      "ttsStyle": "Animateur de jeu télévisé français, vif, fun et dynamique."
+      "ttsStyle": "Animateur de jeu télévisé français, vif, fun et dynamique.",
+      "gender": "any"
     },
     {
       "id": "theme-informatique-02",
@@ -3091,7 +4029,8 @@
       "nameTone": null,
       "textScreen": "Informatique ! Je sens déjà la moitié du salon qui cherche le bouton redémarrer !",
       "textTts": "Informatique ! <short pause> Je sens déjà la moitié du salon qui cherche le bouton redémarrer ! <laugh>",
-      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et rieur."
+      "ttsStyle": "Animateur de jeu télévisé français, sarcastique et rieur.",
+      "gender": "any"
     },
     {
       "id": "theme-informatique-03",
@@ -3101,7 +4040,8 @@
       "nameTone": null,
       "textScreen": "Place à la tech ! Attention à ne pas faire d'écran bleu devant les questions !",
       "textTts": "Place à la tech ! <short pause> Attention à ne pas faire d'écran bleu devant les questions !",
-      "ttsStyle": "Animateur de jeu télévisé français, joueur et malicieux."
+      "ttsStyle": "Animateur de jeu télévisé français, joueur et malicieux.",
+      "gender": "any"
     },
     {
       "id": "theme-informatique-04",
@@ -3111,9 +4051,9 @@
       "nameTone": "tease",
       "textScreen": "Informatique, carrément ! On dirait que quelqu'un essaie de jouer à domicile !",
       "textTts": "Informatique, carrément ! <short pause> On dirait que quelqu'un essaie de jouer à domicile !",
-      "ttsStyle": "Animateur de jeu télévisé français, complice et taquin."
+      "ttsStyle": "Animateur de jeu télévisé français, complice et taquin.",
+      "gender": "any"
     },
-
     {
       "id": "theme-generic-01",
       "context": "theme.generic",
@@ -3122,7 +4062,8 @@
       "nameTone": "hype",
       "textScreen": "Le thème est verrouillé ! Voyons si ce choix était un coup de génie ou un piège !",
       "textTts": "Le thème est verrouillé ! <short pause> Voyons si ce choix était un coup de génie ou un piège !",
-      "ttsStyle": "Animateur de jeu télévisé français, dynamique et joueur."
+      "ttsStyle": "Animateur de jeu télévisé français, dynamique et joueur.",
+      "gender": "any"
     },
     {
       "id": "theme-generic-02",
@@ -3132,7 +4073,8 @@
       "nameTone": null,
       "textScreen": "Sujet validé ! Trop tard pour changer d'avis, on fonce !",
       "textTts": "Sujet validé ! <short pause> Trop tard pour changer d'avis, on fonce !",
-      "ttsStyle": "Animateur de jeu télévisé français, rythmé et malicieux."
+      "ttsStyle": "Animateur de jeu télévisé français, rythmé et malicieux.",
+      "gender": "any"
     },
     {
       "id": "theme-generic-03",
@@ -3142,7 +4084,8 @@
       "nameTone": null,
       "textScreen": "Très bon choix ! Enfin… on va vite savoir pour qui !",
       "textTts": "Très bon choix ! <short pause> Enfin… on va vite savoir pour qui !",
-      "ttsStyle": "Animateur de jeu télévisé français, taquin et complice."
+      "ttsStyle": "Animateur de jeu télévisé français, taquin et complice.",
+      "gender": "any"
     },
     {
       "id": "theme-generic-04",
@@ -3152,7 +4095,8 @@
       "nameTone": "hype",
       "textScreen": "C'est parti sur ce thème ! Préparez les buzzers, ça va démarrer fort !",
       "textTts": "C'est parti sur ce thème ! <short pause> Préparez les buzzers, ça va démarrer fort !",
-      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et énergique."
+      "ttsStyle": "Animateur de jeu télévisé français, enthousiaste et énergique.",
+      "gender": "any"
     }
   ]
 }
