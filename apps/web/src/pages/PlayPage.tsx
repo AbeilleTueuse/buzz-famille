@@ -66,6 +66,7 @@ export function PlayPage() {
   const [hostPromotedToast, setHostPromotedToast] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [showFullscreenTip, setShowFullscreenTip] = useState(false);
+  const [showDisconnectedOverlay, setShowDisconnectedOverlay] = useState(false);
   const [ps4PowerAvailable, setPs4PowerAvailable] = useState(false);
   const [powerModalStep, setPowerModalStep] = useState<
     'closed' | 'confirm1' | 'confirm2' | 'sending' | 'sent' | 'error'
@@ -378,6 +379,17 @@ export function PlayPage() {
       setPowerModalStep('error');
     }
   };
+  useEffect(() => {
+    if (connection.status === 'connected') {
+      setShowDisconnectedOverlay(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setShowDisconnectedOverlay(true);
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [connection.status]);
+
   const readyControllersCount =
     snapshot?.connectedControllers.filter((c) => c.status === 'ready').length ?? 0;
 
@@ -657,6 +669,19 @@ export function PlayPage() {
               </svg>
             </button>
           )}
+          {snapshot && isActiveGameMode && (
+            <button
+              type="button"
+              onClick={() => {
+                navigator.vibrate?.(15);
+                setConfirmQuit(false);
+                setShowPauseMenu((v) => !v);
+              }}
+              className="rounded-xl border-2 border-white/25 bg-white/10 px-3 py-1 text-xs font-black uppercase text-white hover:bg-white/20"
+            >
+              Menu
+            </button>
+          )}
           {!fullscreen.isStandalone && (
             <button
               type="button"
@@ -704,42 +729,6 @@ export function PlayPage() {
               )}
             </button>
           )}
-          {snapshot && isActiveGameMode && (
-            <button
-              type="button"
-              onClick={() => {
-                navigator.vibrate?.(15);
-                setConfirmQuit(false);
-                setShowPauseMenu((v) => !v);
-              }}
-              className="rounded-xl border-2 border-white/25 bg-white/10 px-3 py-1 text-xs font-black uppercase text-white hover:bg-white/20"
-            >
-              Menu
-            </button>
-          )}
-          <span
-            role="status"
-            className="flex items-center gap-1 rounded-full bg-buzz-navy px-2 py-1 text-xs font-bold tabular-nums"
-          >
-            <span
-              className={
-                connection.status === 'connected'
-                  ? 'h-2 w-2 rounded-full bg-buzz-green'
-                  : 'h-2 w-2 rounded-full bg-buzz-coral'
-              }
-            />
-            <span aria-hidden="true">
-              📱{' '}
-              {connection.status === 'connected'
-                ? (snapshot?.connectedControllers.length ?? 0)
-                : '—'}
-            </span>
-            <span className="sr-only">
-              {connection.status === 'connected'
-                ? (snapshot?.connectedControllers.length ?? 0) + ' manettes connectées'
-                : 'Hors connexion'}
-            </span>
-          </span>
         </div>
       </header>
 
@@ -950,6 +939,54 @@ export function PlayPage() {
               className="mt-1 rounded-2xl border-4 border-buzz-navy bg-buzz-cyan py-2.5 text-sm font-black uppercase text-buzz-navy shadow-cartoon active:translate-y-0.5"
             >
               Compris
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Alerte visible en cas de perte de connexion prolongée (> 2 s) */}
+      {showDisconnectedOverlay && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="disconnect-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-5 backdrop-blur-sm"
+        >
+          <div className="flex w-full max-w-sm flex-col items-center gap-3.5 rounded-3xl border-4 border-buzz-coral bg-buzz-surface p-6 text-center shadow-cartoon">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full border-4 border-buzz-navy bg-buzz-coral/20 text-buzz-coral">
+              <svg
+                className="h-7 w-7"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <line x1="2" y1="2" x2="22" y2="22" />
+                <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+                <path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
+                <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
+                <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
+                <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+                <line x1="12" y1="20" x2="12.01" y2="20" />
+              </svg>
+            </div>
+            <h2 id="disconnect-title" className="text-xl font-black uppercase text-buzz-coral">
+              Connexion perdue
+            </h2>
+            <p className="text-sm font-semibold text-white/80">
+              {formatFrenchTypography(
+                'Reconnexion automatique en cours… Si cela ne revient pas, recharge la page.',
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-1 w-full rounded-2xl border-4 border-buzz-navy bg-buzz-yellow py-3 text-base font-black uppercase text-buzz-navy shadow-cartoon transition active:translate-y-0.5"
+            >
+              Recharger la page
             </button>
           </div>
         </div>
