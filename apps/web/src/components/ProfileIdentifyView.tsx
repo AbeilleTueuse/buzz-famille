@@ -397,7 +397,7 @@ export function ProfileIdentifyView({
       <section className="flex min-h-0 flex-1 flex-col gap-3 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-4 shadow-cartoon">
         <div className="shrink-0">
           <h1 className="text-xl font-black text-buzz-yellow">
-            {allowCancel ? 'Choisir un profil' : 'Qui joue ?'}
+            {allowCancel ? 'Choisir un profil' : 'Charger un profil'}
           </h1>
         </div>
 
