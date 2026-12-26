@@ -165,6 +165,8 @@ export function ProfileIdentifyView({
   const [openedConfirmDirectly, setOpenedConfirmDirectly] = useState(
     Boolean(startInEditor && rememberedProfile),
   );
+  const [pickReturnProfile, setPickReturnProfile] = useState<PlayerProfile | null>(null);
+  const [pickReturnDirect, setPickReturnDirect] = useState(false);
   const [nameInput, setNameInput] = useState('');
   const [createAvatarId, setCreateAvatarId] = useState<string | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(
@@ -176,6 +178,8 @@ export function ProfileIdentifyView({
 
   const openChooseView = useCallback((): void => {
     setOpenedConfirmDirectly(false);
+    setPickReturnProfile(null);
+    setPickReturnDirect(false);
     setEditorView('choose');
     setSelectedProfileId(null);
     setExistingAvatarId(null);
@@ -184,18 +188,25 @@ export function ProfileIdentifyView({
     setSound(null);
   }, []);
 
-  const openPickView = useCallback((): void => {
-    setOpenedConfirmDirectly(false);
-    setEditorView(profiles.length > 0 ? 'pick' : 'choose');
-    setSelectedProfileId(null);
-    setExistingAvatarId(null);
-    setNameInput('');
-    setCreateAvatarId(null);
-    setSound(null);
-  }, [profiles.length]);
+  const openPickView = useCallback(
+    (returnTo?: { profile: PlayerProfile; direct: boolean }): void => {
+      setOpenedConfirmDirectly(false);
+      setPickReturnProfile(returnTo?.profile ?? null);
+      setPickReturnDirect(returnTo?.direct ?? false);
+      setEditorView(profiles.length > 0 ? 'pick' : 'choose');
+      setSelectedProfileId(null);
+      setExistingAvatarId(null);
+      setNameInput('');
+      setCreateAvatarId(null);
+      setSound(null);
+    },
+    [profiles.length],
+  );
 
   const openCreateView = useCallback((): void => {
     setOpenedConfirmDirectly(false);
+    setPickReturnProfile(null);
+    setPickReturnDirect(false);
     setEditorView('create');
     setSelectedProfileId(null);
     setExistingAvatarId(null);
@@ -206,6 +217,8 @@ export function ProfileIdentifyView({
 
   const openConfirmView = useCallback((profile: PlayerProfile, direct = false): void => {
     setOpenedConfirmDirectly(direct);
+    setPickReturnProfile(null);
+    setPickReturnDirect(false);
     setEditorView('confirm');
     setSelectedProfileId(profile.id);
     setExistingAvatarId(profile.avatarId);
@@ -262,7 +275,7 @@ export function ProfileIdentifyView({
   // Cas B — Téléphone déjà reconnu : accueil rapide en 1 tap
   if (!editing && rememberedProfile) {
     return (
-      <section className="flex min-h-0 flex-1 flex-col items-center justify-between gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 text-center shadow-cartoon">
+      <section className="flex min-h-0 flex-1 flex-col items-center justify-between gap-3 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-4 text-center shadow-cartoon">
         <div className="flex flex-1 flex-col items-center justify-center gap-3">
           <CharacterAvatar avatarId={rememberedProfile.avatarId} pose="happy" size={112} />
           <h1 className="text-[clamp(1.4rem,6vw,1.9rem)] font-black text-buzz-yellow">
@@ -275,21 +288,7 @@ export function ProfileIdentifyView({
           )}
         </div>
 
-        <div className="flex w-full shrink-0 flex-col gap-2.5">
-          <button
-            type="button"
-            disabled={!connected || rememberedTakenByOther}
-            onClick={() => {
-              navigator.vibrate?.(25);
-              onIdentify({
-                playerId: rememberedProfile.id,
-                avatarId: rememberedProfile.avatarId,
-              });
-            }}
-            className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3.5 text-base font-black uppercase text-buzz-navy shadow-cartoon active:translate-y-0.5 disabled:opacity-45"
-          >
-            Valider
-          </button>
+        <div className="mb-2 flex w-full shrink-0 flex-col gap-2.5">
           <button
             type="button"
             onClick={() => {
@@ -300,15 +299,31 @@ export function ProfileIdentifyView({
           >
             Changer de profil
           </button>
-          {allowCancel && onCancel && (
+          <div className={`grid gap-2.5 ${allowCancel && onCancel ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {allowCancel && onCancel && (
+              <button
+                type="button"
+                onClick={onCancel}
+                className="rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3 text-base font-black uppercase text-white shadow-cartoon transition active:translate-y-0.5"
+              >
+                Retour
+              </button>
+            )}
             <button
               type="button"
-              onClick={onCancel}
-              className="mx-auto mb-3 w-3/4 max-w-[14.5rem] rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3 text-sm font-black uppercase text-white shadow-cartoon active:translate-y-0.5"
+              disabled={!connected || rememberedTakenByOther}
+              onClick={() => {
+                navigator.vibrate?.(25);
+                onIdentify({
+                  playerId: rememberedProfile.id,
+                  avatarId: rememberedProfile.avatarId,
+                });
+              }}
+              className="rounded-2xl border-4 border-buzz-navy bg-buzz-green py-3 text-base font-black uppercase text-buzz-navy shadow-cartoon transition active:translate-y-0.5 disabled:opacity-45"
             >
-              Retour
+              Valider
             </button>
-          )}
+          </div>
         </div>
       </section>
     );
@@ -336,7 +351,7 @@ export function ProfileIdentifyView({
   if (resolvedView === 'choose') {
     const hasProfiles = profiles.length > 0;
     return (
-      <section className="flex min-h-0 flex-1 flex-col justify-between gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 shadow-cartoon">
+      <section className="flex min-h-0 flex-1 flex-col justify-between gap-3 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-4 shadow-cartoon">
         <div className="flex flex-1 flex-col justify-center gap-4">
           <button
             type="button"
@@ -424,7 +439,13 @@ export function ProfileIdentifyView({
         <div className="mb-2 shrink-0">
           <button
             type="button"
-            onClick={openChooseView}
+            onClick={() => {
+              if (pickReturnProfile) {
+                openConfirmView(pickReturnProfile, pickReturnDirect);
+              } else {
+                openChooseView();
+              }
+            }}
             className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3 text-base font-black uppercase text-white shadow-cartoon transition active:translate-y-0.5"
           >
             Retour
@@ -482,7 +503,9 @@ export function ProfileIdentifyView({
           {profiles.length > 1 && (
             <button
               type="button"
-              onClick={openPickView}
+              onClick={() =>
+                openPickView({ profile: selectedProfile, direct: openedConfirmDirectly })
+              }
               className="shrink-0 rounded-xl border border-white/20 bg-white/10 px-2.5 py-1.5 text-[11px] font-black uppercase text-white/90 hover:bg-white/20"
             >
               Changer
