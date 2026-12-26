@@ -1,4 +1,9 @@
-import type { AppSettings, BuzzerSoundId, HostAudioClip } from '@buzz/shared';
+import type {
+  AppSettings,
+  BuzzerSoundId,
+  HostAudioClip,
+  TvAudioTelemetryPayload,
+} from '@buzz/shared';
 import { Howl, Howler } from 'howler';
 import { listAssets, loadAssetsManifest } from './assetsManifest';
 
@@ -9,6 +14,11 @@ export interface PlayTtsCallbacks {
   onEnd?: () => void;
   onUnavailable?: () => void;
   onAutoplayBlocked?: () => void;
+  telemetryMeta?: {
+    occurrenceKey: string;
+    kind: 'host' | 'question' | 'sfx';
+    lineId: string;
+  };
 }
 
 export type BgMusicMode = 'off' | 'menu' | 'game' | 'final';
@@ -69,6 +79,35 @@ class AudioEngine {
   private unlocked = false;
   private listeners = new Set<() => void>();
   private stingerDuckTimer: number | null = null;
+  private telemetryReporter: ((payload: TvAudioTelemetryPayload) => void) | null = null;
+  private activeVoiceMeta: {
+    occurrenceKey: string;
+    kind: 'host' | 'question' | 'sfx';
+    lineId: string;
+    startedAtMs: number | null;
+  } | null = null;
+  private readonly tabId = `tv-${Math.random().toString(36).slice(2, 10)}`;
+
+  setTelemetryReporter(cb: ((payload: TvAudioTelemetryPayload) => void) | null): void {
+    this.telemetryReporter = cb;
+  }
+
+  private reportTelemetry(
+    meta: { occurrenceKey: string; kind: 'host' | 'question' | 'sfx'; lineId: string } | undefined,
+    partial: Omit<TvAudioTelemetryPayload, 'occurrenceKey' | 'kind' | 'lineId' | 'eventAtMs' | 'tabId'>,
+  ): void {
+    if (!this.telemetryReporter || !meta) {
+      return;
+    }
+    this.telemetryReporter({
+      occurrenceKey: meta.occurrenceKey,
+      kind: meta.kind,
+      lineId: meta.lineId,
+      tabId: this.tabId,
+      eventAtMs: Date.now(),
+      ...partial,
+    });
+  }
 
   constructor() {
     this.muted = this.readInitialMuted();
@@ -647,20 +686,41 @@ class AudioEngine {
   }
 
   playTts(filename: string | null, callbacks: PlayTtsCallbacks = {}): void {
+    const overlapDetected = this.activeVoiceMeta !== null;
     this.stopTts();
     this.ttsPaused = false;
+    const meta = callbacks.telemetryMeta;
+    this.reportTelemetry(meta, { status: 'received', overlapDetected });
     if (!filename) {
+      this.reportTelemetry(meta, { status: 'unavailable', errorMessage: 'missing_filename' });
       callbacks.onUnavailable?.();
       return;
     }
 
     const safeName = encodeURIComponent(filename);
     let settled = false;
-    const finishOnce = (cb?: () => void): void => {
+    let startedAtMs: number | null = null;
+    const finishOnce = (
+      status: TvAudioTelemetryPayload['status'],
+      cb?: () => void,
+      errorMessage?: string,
+    ): void => {
       if (settled || this.currentTts !== howl) {
         return;
       }
       settled = true;
+      const endedAtMs = Date.now();
+      const actualDurationMs =
+        startedAtMs !== null ? Math.max(0, endedAtMs - startedAtMs) : null;
+      this.activeVoiceMeta = null;
+      this.reportTelemetry(meta, {
+        status,
+        startedAtMs,
+        endedAtMs,
+        actualDurationMs,
+        overlapDetected,
+        errorMessage: errorMessage ?? null,
+      });
       this.duckBackground(false);
       cb?.();
     };
@@ -685,17 +745,24 @@ class AudioEngine {
 
     howl.once('play', () => {
       if (this.currentTts !== howl) return;
+      startedAtMs = Date.now();
+      if (meta) {
+        this.activeVoiceMeta = { ...meta, startedAtMs };
+      }
+      this.reportTelemetry(meta, { status: 'started', startedAtMs, overlapDetected });
       this.unlocked = true;
       this.notifyListeners();
       this.duckBackground(true);
       callbacks.onStart?.();
     });
-    howl.once('end', () => finishOnce(callbacks.onEnd));
-    howl.once('loaderror', () => finishOnce(callbacks.onUnavailable));
+    howl.once('end', () => finishOnce('completed', callbacks.onEnd));
+    howl.once('loaderror', () =>
+      finishOnce('unavailable', callbacks.onUnavailable, 'loaderror'),
+    );
     howl.once('playerror', () => {
       if (this.currentTts !== howl) return;
       this.markBlocked();
-      finishOnce(callbacks.onAutoplayBlocked ?? callbacks.onUnavailable);
+      finishOnce('blocked', callbacks.onAutoplayBlocked ?? callbacks.onUnavailable, 'playerror');
     });
 
     this.currentTts = howl;
@@ -709,9 +776,30 @@ class AudioEngine {
     callbacks: PlayTtsCallbacks = {},
     elapsedMs = 0,
   ): void {
+    const overlapDetected = this.activeVoiceMeta !== null;
     this.stopTts();
     this.ttsPaused = false;
+    const meta = callbacks.telemetryMeta;
+    const clipTelemetry = clips.map((clip) => ({
+      url: clip.url,
+      expectedDurationMs: clip.durationMs,
+      gapAfterMs: clip.gapAfterMs ?? 0,
+      actualDurationMs: null as number | null,
+      startedAtMs: null as number | null,
+      endedAtMs: null as number | null,
+      status: 'received' as TvAudioTelemetryPayload['status'],
+    }));
+    this.reportTelemetry(meta, {
+      status: 'received',
+      overlapDetected,
+      clips: clipTelemetry,
+    });
     if (clips.length === 0) {
+      this.reportTelemetry(meta, {
+        status: 'unavailable',
+        errorMessage: 'empty_sequence',
+        clips: clipTelemetry,
+      });
       callbacks.onUnavailable?.();
       return;
     }
@@ -730,12 +818,30 @@ class AudioEngine {
 
     let started = false;
     let settled = false;
+    let sequenceStartedAtMs: number | null = null;
 
-    const finishSequence = (cb?: () => void): void => {
+    const finishSequence = (
+      status: TvAudioTelemetryPayload['status'],
+      cb?: () => void,
+      errorMessage?: string,
+    ): void => {
       if (settled || this.sequenceRunId !== runId) {
         return;
       }
       settled = true;
+      const endedAtMs = Date.now();
+      const actualDurationMs =
+        sequenceStartedAtMs !== null ? Math.max(0, endedAtMs - sequenceStartedAtMs) : null;
+      this.activeVoiceMeta = null;
+      this.reportTelemetry(meta, {
+        status,
+        startedAtMs: sequenceStartedAtMs,
+        endedAtMs,
+        actualDurationMs,
+        overlapDetected,
+        errorMessage: errorMessage ?? null,
+        clips: clipTelemetry,
+      });
       this.currentTts = null;
       this.duckBackground(false);
       for (const h of howls) {
@@ -754,8 +860,9 @@ class AudioEngine {
       }
       const howl = howls[idx];
       const clip = clips[idx];
+      const clipState = clipTelemetry[idx];
       if (!howl || !clip) {
-        finishSequence(callbacks.onEnd);
+        finishSequence('completed', callbacks.onEnd);
         return;
       }
 
@@ -768,20 +875,42 @@ class AudioEngine {
 
       howl.once('play', () => {
         if (this.sequenceRunId !== runId) return;
+        const nowMs = Date.now();
+        if (clipState) {
+          clipState.startedAtMs = nowMs;
+          clipState.status = 'started';
+        }
         this.unlocked = true;
         this.notifyListeners();
         this.duckBackground(true);
         if (!started) {
           started = true;
+          sequenceStartedAtMs = nowMs;
+          if (meta) {
+            this.activeVoiceMeta = { ...meta, startedAtMs: nowMs };
+          }
+          this.reportTelemetry(meta, {
+            status: 'started',
+            startedAtMs: nowMs,
+            overlapDetected,
+            clips: clipTelemetry,
+          });
           callbacks.onStart?.();
         }
       });
 
       howl.once('end', () => {
         if (this.sequenceRunId !== runId) return;
+        if (clipState) {
+          const endMs = Date.now();
+          clipState.endedAtMs = endMs;
+          clipState.actualDurationMs =
+            clipState.startedAtMs !== null ? Math.max(0, endMs - clipState.startedAtMs) : null;
+          clipState.status = 'completed';
+        }
         const nextIdx = idx + 1;
         if (nextIdx >= howls.length) {
-          finishSequence(callbacks.onEnd);
+          finishSequence('completed', callbacks.onEnd);
           return;
         }
         const gapMs = Math.max(0, clip.gapAfterMs ?? 0);
@@ -797,18 +926,28 @@ class AudioEngine {
 
       howl.once('loaderror', () => {
         if (this.sequenceRunId !== runId) return;
+        if (clipState) {
+          clipState.status = 'unavailable';
+        }
         const nextIdx = idx + 1;
         if (nextIdx < howls.length) {
           playIndex(nextIdx);
         } else {
-          finishSequence(started ? callbacks.onEnd : callbacks.onUnavailable);
+          finishSequence(
+            started ? 'completed' : 'unavailable',
+            started ? callbacks.onEnd : callbacks.onUnavailable,
+            started ? undefined : 'loaderror',
+          );
         }
       });
 
       howl.once('playerror', () => {
         if (this.sequenceRunId !== runId) return;
+        if (clipState) {
+          clipState.status = 'blocked';
+        }
         this.markBlocked();
-        finishSequence(callbacks.onAutoplayBlocked ?? callbacks.onUnavailable);
+        finishSequence('blocked', callbacks.onAutoplayBlocked ?? callbacks.onUnavailable, 'playerror');
       });
 
       if (elapsedMs > 0) {
@@ -853,6 +992,20 @@ class AudioEngine {
   }
 
   stopTts(): void {
+    if (this.activeVoiceMeta) {
+      const interrupted = this.activeVoiceMeta;
+      this.activeVoiceMeta = null;
+      const endedAtMs = Date.now();
+      this.reportTelemetry(interrupted, {
+        status: 'interrupted',
+        startedAtMs: interrupted.startedAtMs,
+        endedAtMs,
+        actualDurationMs:
+          interrupted.startedAtMs !== null
+            ? Math.max(0, endedAtMs - interrupted.startedAtMs)
+            : null,
+      });
+    }
     this.ttsPaused = false;
     this.sequenceRunId += 1;
     if (this.sequenceTimerId !== null) {

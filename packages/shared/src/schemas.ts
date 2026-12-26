@@ -56,6 +56,7 @@ export const AppSettingsSchema = z.object({
   musicVolume: z.number().min(0).max(1),
   sfxVolume: z.number().min(0).max(1),
   muted: z.boolean(),
+  playtestJournalEnabled: z.boolean().default(true),
 });
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 

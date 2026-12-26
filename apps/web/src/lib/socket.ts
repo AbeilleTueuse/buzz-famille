@@ -12,12 +12,15 @@ import {
   type MenuNavDirection,
   type MenuSelectViewPayload,
   type PlayerJoinPayload,
+  type PlayerLatencyReportPayload,
   type Wager,
   type PlayerSessionPayload,
   type ServerToClientEvents,
   type SystemErrorPayload,
+  type TvAudioTelemetryPayload,
   type TvDisplayPatch,
   type TvDisplayState,
+  type TvTechTelemetryPayload,
 } from '@buzz/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
@@ -121,6 +124,9 @@ export interface SocketConnectionState {
   updateFamilyAvatar: (playerId: string, avatarId: string) => void;
   updateTvDisplay: (patch: TvDisplayPatch) => void;
   setHost: (payload: AdminSetHostPayload) => void;
+  emitAudioTelemetry: (payload: TvAudioTelemetryPayload) => void;
+  emitTechTelemetry: (payload: TvTechTelemetryPayload) => void;
+  emitLatencyReport: (payload: PlayerLatencyReportPayload) => void;
 }
 
 export function useSocketConnection(role: ClientRole): SocketConnectionState {
@@ -263,6 +269,18 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     socketRef.current?.emit(SOCKET_EVENTS.ADMIN_SET_HOST, payload);
   }, []);
 
+  const emitAudioTelemetry = useCallback((payload: TvAudioTelemetryPayload) => {
+    socketRef.current?.emit(SOCKET_EVENTS.TV_AUDIO_TELEMETRY, payload);
+  }, []);
+
+  const emitTechTelemetry = useCallback((payload: TvTechTelemetryPayload) => {
+    socketRef.current?.emit(SOCKET_EVENTS.TV_TECH_TELEMETRY, payload);
+  }, []);
+
+  const emitLatencyReport = useCallback((payload: PlayerLatencyReportPayload) => {
+    socketRef.current?.emit(SOCKET_EVENTS.PLAYER_LATENCY_REPORT, payload);
+  }, []);
+
   useEffect(() => {
     const socket: TypedClientSocket = io(window.location.origin, {
       transports: ['websocket', 'polling'],
@@ -325,10 +343,16 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     };
 
     const onPong = (payload: { clientSentAt: number; serverTimestamp: number }): void => {
+      const elapsed = Math.max(0, Math.round(Date.now() - payload.clientSentAt));
+      if (role === 'player' && socket.connected) {
+        socket.emit(SOCKET_EVENTS.PLAYER_LATENCY_REPORT, {
+          rttMs: elapsed,
+          measuredAtMs: Date.now(),
+        });
+      }
       if (role !== 'admin') {
         return;
       }
-      const elapsed = Math.max(0, Math.round(Date.now() - payload.clientSentAt));
       setRttMs(elapsed);
       setLastPongAt(new Date(payload.serverTimestamp).toLocaleTimeString('fr-FR'));
     };
@@ -465,5 +489,8 @@ export function useSocketConnection(role: ClientRole): SocketConnectionState {
     updateFamilyAvatar,
     updateTvDisplay,
     setHost,
+    emitAudioTelemetry,
+    emitTechTelemetry,
+    emitLatencyReport,
   };
 }

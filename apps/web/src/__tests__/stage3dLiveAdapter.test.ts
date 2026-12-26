@@ -85,6 +85,7 @@ function makeBaseSnapshot(overrides: Partial<GameStateSnapshot> = {}): GameState
       musicVolume: 0.35,
       sfxVolume: 1,
       muted: false,
+      playtestJournalEnabled: true,
     },
     connectedControllers: [],
     menuState: {

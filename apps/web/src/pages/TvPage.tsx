@@ -223,6 +223,16 @@ export function TvPage() {
     }
   }, [snapshot]);
 
+  // Branche le reporter audio réel vers le serveur (décorrélé de requestAnimationFrame)
+  useEffect(() => {
+    audioEngine.setTelemetryReporter((payload) => {
+      connection.emitAudioTelemetry(payload);
+    });
+    return () => {
+      audioEngine.setTelemetryReporter(null);
+    };
+  }, [connection]);
+
   // Synchronisation de l'état audio + tentative silencieuse d'autoplay (zéro bandeau intrusive)
   useEffect(() => {
     const unsubscribe = audioEngine.subscribe(() => {
@@ -286,6 +296,11 @@ export function TvPage() {
 
     if (q.ttsFilename && !muted) {
       audioEngine.playTts(q.ttsFilename, {
+        telemetryMeta: {
+          occurrenceKey: `question:${snapshot.roundIndex}:${snapshot.questionIndex}:${q.id}`,
+          kind: 'question',
+          lineId: q.id,
+        },
         onStart: () => setIsHostSpeaking(true),
         onEnd: () => {
           setIsHostSpeaking(false);
@@ -323,6 +338,11 @@ export function TvPage() {
     }
 
     audioEngine.playHostSequence(cue.clips, {
+      telemetryMeta: {
+        occurrenceKey: `host:${cue.id}`,
+        kind: 'host',
+        lineId: cue.lineId,
+      },
       onStart: () => setIsHostSpeaking(true),
       onEnd: () => setIsHostSpeaking(false),
       onUnavailable: () => setIsHostSpeaking(false),

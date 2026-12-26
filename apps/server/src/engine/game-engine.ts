@@ -70,6 +70,7 @@ import type { RoundRegistry } from '../rounds/registry.js';
 import type { RoundActionPrompt, RoundRuntimeContext } from '../rounds/types.js';
 import type { HostCommentaryDirector } from './host-commentary.js';
 import { buildHostReaction } from './host-reactions.js';
+import type { PlaytestJournalService } from '../playtest/journal.js';
 
 export interface GameEngineTimings {
   playerIntroStepMinMs: number;
@@ -186,6 +187,8 @@ export interface GameEngineOptions {
   timings?: Partial<GameEngineTimings>;
   hostCommentary?: HostCommentaryDirector | null;
   enablePlayerIntro?: boolean;
+  playtestJournal?: PlaytestJournalService | null;
+  getTvDisplayState?: () => { quality: string; stage3dEnabled: boolean };
 }
 
 function generateGameCode(): string {
@@ -263,6 +266,11 @@ export class GameEngine {
 
   private readonly hostCommentary: HostCommentaryDirector | null;
   private readonly enablePlayerIntro: boolean;
+  private readonly playtestJournal: PlaytestJournalService | null;
+  private readonly getTvDisplayState?: () => { quality: string; stage3dEnabled: boolean };
+  private pauseCount = 0;
+  private totalPauseMs = 0;
+  private pauseStartedAtMs: number | null = null;
   private currentHostAudioCue: HostAudioCue | null = null;
   private currentPlayerIntro: PlayerIntroState | null = null;
   private introPlayerIds: string[] = [];
@@ -282,6 +290,8 @@ export class GameEngine {
     this.scoreboardOverride = options.timings?.scoreboardMs;
     this.hostCommentary = options.hostCommentary ?? null;
     this.enablePlayerIntro = options.enablePlayerIntro ?? Boolean(options.hostCommentary);
+    this.playtestJournal = options.playtestJournal ?? null;
+    this.getTvDisplayState = options.getTvDisplayState;
 
     const firstRound = this.roundRegistry.listDefinitions()[0];
     const defaultPreset = GAME_PRESETS[0];
@@ -776,10 +786,61 @@ export class GameEngine {
     this.onStateChange();
   }
 
+  getActiveGameId(): string | null {
+    return this.gameId;
+  }
+
+  private finalizePlaytestIfActive(status: 'FINISHED' | 'INTERRUPTED' | 'ABANDONED'): void {
+    if (!this.playtestJournal || !this.gameId || !this.playtestJournal.isSessionActive(this.gameId)) {
+      return;
+    }
+    const ranked = this.buildPlayerSnapshots();
+    const winner = [...ranked].sort((a, b) => a.rank - b.rank)[0] ?? null;
+    const activePauseMs =
+      this.pauseStartedAtMs !== null ? Math.max(0, Date.now() - this.pauseStartedAtMs) : 0;
+    this.playtestJournal.finalizeSession({
+      gameId: this.gameId,
+      status,
+      endedAtIso: new Date().toISOString(),
+      players: ranked.map((p) => ({
+        playerId: p.playerId,
+        name: p.name,
+        avatarId: p.avatarId,
+        seatIndex: p.seatIndex,
+        podiumColor: p.podiumColor,
+        score: p.score,
+        rank: p.rank,
+        correctCount: p.correctCount,
+        totalAnswered: p.totalAnswered,
+        avgResponseTimeMs: p.avgResponseTimeMs,
+        attacksSent: this.playersById.get(p.playerId)?.attacksSent ?? 0,
+        attacksReceived: this.playersById.get(p.playerId)?.attacksReceived ?? 0,
+      })),
+      winnerPlayerId: status === 'FINISHED' ? (winner?.playerId ?? null) : null,
+      winnerName: status === 'FINISHED' ? (winner?.name ?? null) : null,
+      awards: status === 'FINISHED' ? this.awards : [],
+      questionsPlayed: this.askedQuestionIds.length,
+      pauseCount: this.pauseCount,
+      totalPauseMs: this.totalPauseMs + activePauseMs,
+    });
+  }
+
   returnToHomeMenu(actor?: MenuActorContext): void {
     if (actor && !this.isControllerHost(actor)) {
       return;
     }
+    const menuStartMs = Date.now();
+    const prevGameId = this.gameId;
+    const wasPodium = this.phase === 'PODIUM_FINAL';
+    const wasInMatch =
+      this.gameId !== null &&
+      this.phase !== 'HOME_MENU' &&
+      this.phase !== 'LOBBY' &&
+      this.phase !== 'PODIUM_FINAL';
+    if (wasInMatch) {
+      this.finalizePlaytestIfActive('ABANDONED');
+    }
+    const afterFinalizeMs = Date.now();
     this.clearTimers();
     this.clearQrGraceTimer();
     this.disposeRoundPlugins();
@@ -792,6 +853,9 @@ export class GameEngine {
     this.gameCode = null;
     this.gameStartedAt = null;
     this.persistedGameId = null;
+    this.pauseCount = 0;
+    this.totalPauseMs = 0;
+    this.pauseStartedAtMs = null;
     this.roundIndex = 0;
     this.questionIndex = 0;
     this.roundQuestions = [];
@@ -814,11 +878,23 @@ export class GameEngine {
     this.paused = false;
     this.pausedBy = null;
     this.remainingMsWhenPaused = null;
+    this.pauseCount = 0;
+    this.totalPauseMs = 0;
+    this.pauseStartedAtMs = null;
     this.phaseStartedAt = Date.now();
     this.phaseEndsAt = null;
     this.playersById.clear();
     this.tokenToPlayerId.clear();
     this.hostPlayerId = null;
+    if (this.playtestJournal && wasPodium && prevGameId) {
+      const sqliteMs = Math.max(0, afterFinalizeMs - menuStartMs);
+      const serverMs = Math.max(0, Date.now() - menuStartMs);
+      this.playtestJournal.recordMenuReturnTimings(prevGameId, {
+        serverProcessingMs: serverMs,
+        sqlitePersistMs: sqliteMs,
+        stateBroadcastMs: 0,
+      });
+    }
     this.reigningChampion = getReigningChampion(this.db);
     this.menuState.activeView = 'HOME';
     this.menuState.focusIndex = 0;
@@ -1670,6 +1746,7 @@ export class GameEngine {
 
     player.socketId = socketId;
     player.connected = true;
+    this.playtestJournal?.recordReconnect(this.gameId, player.playerId, player.name);
     this.resumeIfReconnected();
     const deviceId = this.socketToDeviceId.get(socketId);
     if (deviceId) {
@@ -1764,6 +1841,12 @@ export class GameEngine {
       if (player) {
         player.socketId = null;
         player.connected = false;
+        this.playtestJournal?.recordDisconnect(
+          this.gameId,
+          player.playerId,
+          player.name,
+          'socket_disconnect',
+        );
         this.pauseForDisconnect();
         changed = true;
       }
@@ -1907,6 +1990,36 @@ export class GameEngine {
     this.paused = false;
     this.pausedBy = null;
     this.remainingMsWhenPaused = null;
+    this.pauseCount = 0;
+    this.totalPauseMs = 0;
+    this.pauseStartedAtMs = null;
+
+    if (this.playtestJournal && this.settings.playtestJournalEnabled && this.gameId) {
+      const tvState = this.getTvDisplayState?.();
+      this.playtestJournal.startSession({
+        gameId: this.gameId,
+        code: this.gameCode ?? 'BUZZ',
+        presetId: this.menuState.selectedPresetId,
+        config: this.config,
+        startedAtIso: this.gameStartedAt ?? new Date().toISOString(),
+        players: this.buildPlayerSnapshots().map((p) => ({
+          playerId: p.playerId,
+          name: p.name,
+          avatarId: p.avatarId,
+          seatIndex: p.seatIndex,
+          podiumColor: p.podiumColor,
+          score: p.score,
+          rank: p.rank,
+          correctCount: p.correctCount,
+          totalAnswered: p.totalAnswered,
+          avgResponseTimeMs: p.avgResponseTimeMs,
+          attacksSent: 0,
+          attacksReceived: 0,
+        })),
+        tvQuality: tvState?.quality ?? null,
+        tvStage3dEnabled: tvState ? tvState.stage3dEnabled : null,
+      });
+    }
 
     for (const player of this.playersById.values()) {
       player.score = 0;
@@ -2022,6 +2135,13 @@ export class GameEngine {
       statHighlights: intro?.statHighlights ?? [],
     };
     this.currentHostAudioCue = intro?.cue ?? null;
+    if (this.playtestJournal && this.gameId && intro?.cue) {
+      this.playtestJournal.recordHostCueSelected(this.gameId, intro.cue, {
+        context: 'player_intro',
+        roundIndex: this.roundIndex,
+        targetPlayerName: effectiveProfile.name,
+      });
+    }
     this.phase = 'PLAYER_INTRO';
     this.phaseStartedAt = Date.now();
     const durationMs = this.computeDurationWithHostCue(
@@ -2074,6 +2194,26 @@ export class GameEngine {
 
     this.phase = 'ROUND_INTRO';
     this.questionIndex = 0;
+    if (this.playtestJournal && this.gameId) {
+      const rState = plugin?.getPublicRoundState?.();
+      const initialAltitudesMs =
+        rState?.kind === 'final-countdown'
+          ? rState.towers.map((t) => ({ playerId: t.playerId, altitudeMs: t.altitudeMs }))
+          : undefined;
+      this.playtestJournal.recordTimelineEvent({
+        gameId: this.gameId,
+        eventKey: `round_started-${this.roundIndex}`,
+        eventType: 'round_started',
+        occurredAtMs: Date.now(),
+        roundIndex: this.roundIndex,
+        roundType: roundConfig.roundTypeId,
+        payload: {
+          questionCount: roundConfig.questionCount,
+          timeLimitSec: roundConfig.timeLimitSec,
+          ...(initialAltitudesMs ? { initialAltitudesMs } : {}),
+        },
+      });
+    }
     this.pendingAnswers.clear();
     this.currentReveal = null;
     this.currentHostAudioCue = null;
@@ -2166,6 +2306,19 @@ export class GameEngine {
       categories,
       selectedCategory: null,
     };
+    if (this.playtestJournal && this.gameId) {
+      this.playtestJournal.recordTimelineEvent({
+        gameId: this.gameId,
+        eventKey: `theme_offered-${this.roundIndex}`,
+        eventType: 'theme_options_offered',
+        occurredAtMs: Date.now(),
+        roundIndex: this.roundIndex,
+        roundType: roundConfig.roundTypeId,
+        actorPlayerId: chooser.playerId,
+        actorName: chooser.name,
+        payload: { categories },
+      });
+    }
 
     this.onStateChange();
   }
@@ -2240,6 +2393,27 @@ export class GameEngine {
       : null;
     const themeCue = this.hostCommentary?.buildThemeCue(broadCategory, chooser) ?? null;
     this.currentHostAudioCue = themeCue;
+    if (this.playtestJournal && this.gameId) {
+      this.playtestJournal.recordTimelineEvent({
+        gameId: this.gameId,
+        eventKey: `theme_selected-${this.roundIndex}`,
+        eventType: 'theme_selected',
+        occurredAtMs: Date.now(),
+        roundIndex: this.roundIndex,
+        roundType: roundConfig.roundTypeId,
+        actorPlayerId: chooser?.id ?? null,
+        actorName: chooser?.name ?? null,
+        payload: { theme: category },
+      });
+      if (themeCue) {
+        this.playtestJournal.recordHostCueSelected(this.gameId, themeCue, {
+          context: 'theme',
+          roundIndex: this.roundIndex,
+          roundType: roundConfig.roundTypeId,
+          targetPlayerName: chooser?.name ?? null,
+        });
+      }
+    }
 
     this.phaseStartedAt = Date.now();
     const delayMs = this.computeDurationWithHostCue(this.timings.themePickedDelayMs, themeCue);
@@ -2303,6 +2477,34 @@ export class GameEngine {
       this.askedQuestionIds.push(question.id);
     }
 
+    if (this.playtestJournal && this.gameId) {
+      this.playtestJournal.recordTimelineEvent({
+        gameId: this.gameId,
+        eventKey: `q_read-${this.roundIndex}-${this.questionIndex}-${question.id}`,
+        eventType: 'question_reading',
+        occurredAtMs: Date.now(),
+        roundIndex: this.roundIndex,
+        roundType: roundConfig.roundTypeId,
+        questionId: question.id,
+        payload: { category: question.category, difficulty: question.difficulty },
+      });
+      if (question.ttsFilename) {
+        this.playtestJournal.recordAudioSelected({
+          gameId: this.gameId,
+          occurrenceKey: `question:${this.roundIndex}:${this.questionIndex}:${question.id}`,
+          kind: 'question',
+          lineId: question.id,
+          category: 'question',
+          textExact: question.textTts,
+          audioRef: `/audio/tts/${encodeURIComponent(question.ttsFilename)}`,
+          roundIndex: this.roundIndex,
+          roundType: roundConfig.roundTypeId,
+          questionId: question.id,
+          theoreticalDurationMs: question.ttsDurationMs ?? 0,
+        });
+      }
+    }
+
     const fallbackReadingMs = this.getReadingFallbackMs(question);
 
     this.phaseStartedAt = Date.now();
@@ -2320,6 +2522,18 @@ export class GameEngine {
 
     this.phase = 'ANSWERING';
     this.phaseStartedAt = Date.now();
+    if (this.playtestJournal && this.gameId) {
+      const q = this.getCurrentQuestionInternal();
+      this.playtestJournal.recordTimelineEvent({
+        gameId: this.gameId,
+        eventKey: `ans_open-${this.roundIndex}-${this.questionIndex}-${q?.id ?? 'none'}`,
+        eventType: 'answering_opened',
+        occurredAtMs: this.phaseStartedAt,
+        roundIndex: this.roundIndex,
+        roundType: roundConfig.roundTypeId,
+        questionId: q?.id ?? null,
+      });
+    }
     const plugin = this.roundRegistry.get(roundConfig.roundTypeId);
     this.answerClockStartedAt = this.phaseStartedAt;
     this.answerElapsedMs = 0;
@@ -2811,6 +3025,63 @@ export class GameEngine {
       hostReaction.mood = revealCue.mood;
     }
     this.currentHostAudioCue = revealCue;
+    if (this.playtestJournal && this.gameId) {
+      this.playtestJournal.recordQuestionOutcome({
+        gameId: this.gameId,
+        roundIndex: this.roundIndex,
+        roundType: roundConfig.roundTypeId,
+        questionIndex: this.questionIndex,
+        question,
+        theme: this.currentRoundTheme,
+        answers: playerResults.map((r) => ({
+          playerId: r.playerId,
+          playerName: this.playersById.get(r.playerId)?.name ?? r.playerId,
+          choiceIndex: r.choiceIndex,
+          isCorrect: r.isCorrect,
+          responseTimeMs: r.responseTimeMs,
+          pointsDelta: r.pointsEarned,
+        })),
+        createdAtIso: nowIso,
+      });
+      this.playtestJournal.recordTimelineEvent({
+        gameId: this.gameId,
+        eventKey: `reveal-${this.roundIndex}-${this.questionIndex}-${question.id}`,
+        eventType: 'question_revealed',
+        occurredAtMs: Date.now(),
+        roundIndex: this.roundIndex,
+        roundType: roundConfig.roundTypeId,
+        questionId: question.id,
+        payload: {
+          correctCount: totalCorrectCount,
+          isNewLeader,
+          newLeaderId,
+        },
+      });
+      for (const elimId of eliminatedIds) {
+        this.playtestJournal.recordTimelineEvent({
+          gameId: this.gameId,
+          eventKey: `elim-${this.roundIndex}-${this.questionIndex}-${elimId}`,
+          eventType: 'player_eliminated',
+          occurredAtMs: Date.now(),
+          roundIndex: this.roundIndex,
+          roundType: roundConfig.roundTypeId,
+          questionId: question.id,
+          actorPlayerId: elimId,
+          actorName: this.playersById.get(elimId)?.name ?? elimId,
+        });
+      }
+      if (revealCue) {
+        this.playtestJournal.recordHostCueSelected(this.gameId, revealCue, {
+          context: 'reveal',
+          roundIndex: this.roundIndex,
+          roundType: roundConfig.roundTypeId,
+          questionId: question.id,
+          targetPlayerName: revealCue.targetPlayerId
+            ? (this.playersById.get(revealCue.targetPlayerId)?.name ?? null)
+            : null,
+        });
+      }
+    }
 
     this.currentReveal = {
       questionId: question.id,
@@ -3026,6 +3297,49 @@ export class GameEngine {
         name: target.name,
       }) ?? null;
     this.currentHostAudioCue = actionCue;
+    if (this.playtestJournal && this.gameId) {
+      this.playtestJournal.recordTimelineEvent({
+        gameId: this.gameId,
+        eventKey: `action-${this.roundIndex}-${this.questionIndex}-${actionPhase.kind}`,
+        eventType: actionPhase.kind === 'point-steal' ? 'point_steal' : 'pie_throw',
+        occurredAtMs: Date.now(),
+        roundIndex: this.roundIndex,
+        roundType: roundConfig.roundTypeId,
+        questionId: question?.id ?? null,
+        actorPlayerId: actor.playerId,
+        actorName: actor.name,
+        targetPlayerId: target.playerId,
+        targetName: target.name,
+        pointsDelta: res.actualPointsDelta,
+        payload: {
+          actorPointsDelta: res.actorPointsDelta,
+          targetPointsDelta: res.targetPointsDelta,
+          autoSelected,
+        },
+      });
+      if (actionCueKind === 'eliminated') {
+        this.playtestJournal.recordTimelineEvent({
+          gameId: this.gameId,
+          eventKey: `elim-action-${this.roundIndex}-${this.questionIndex}-${target.playerId}`,
+          eventType: 'player_eliminated',
+          occurredAtMs: Date.now(),
+          roundIndex: this.roundIndex,
+          roundType: roundConfig.roundTypeId,
+          questionId: question?.id ?? null,
+          actorPlayerId: target.playerId,
+          actorName: target.name,
+        });
+      }
+      if (actionCue) {
+        this.playtestJournal.recordHostCueSelected(this.gameId, actionCue, {
+          context: `round.${actionCueKind}`,
+          roundIndex: this.roundIndex,
+          roundType: roundConfig.roundTypeId,
+          questionId: question?.id ?? null,
+          targetPlayerName: target.name,
+        });
+      }
+    }
 
     this.phaseStartedAt = Date.now();
     const resolvedDurationMs = this.computeDurationWithHostCue(
@@ -3092,6 +3406,20 @@ export class GameEngine {
                 payload: { bonus },
                 createdAt: nowIso,
               });
+              if (this.playtestJournal && this.gameId) {
+                this.playtestJournal.recordTimelineEvent({
+                  gameId: this.gameId,
+                  eventKey: `bonus-${this.roundIndex}-${player.playerId}`,
+                  eventType: 'score_changed',
+                  occurredAtMs: Date.now(),
+                  roundIndex: this.roundIndex,
+                  roundType: roundConfig.roundTypeId,
+                  actorPlayerId: player.playerId,
+                  actorName: player.name,
+                  pointsDelta: bonus,
+                  payload: { reason: 'placement_bonus', bonus },
+                });
+              }
             }
           }
         }
@@ -3100,6 +3428,16 @@ export class GameEngine {
           this.finalRankingOrder = order;
         }
         plugin.onRoundEnd?.(this.buildRuntimeContext());
+        if (this.playtestJournal && this.gameId && roundConfig) {
+          this.playtestJournal.recordTimelineEvent({
+            gameId: this.gameId,
+            eventKey: `round_ended-${this.roundIndex}`,
+            eventType: 'round_ended',
+            occurredAtMs: Date.now(),
+            roundIndex: this.roundIndex,
+            roundType: roundConfig.roundTypeId,
+          });
+        }
       }
       if (endedEarly && Boolean(order) && this.roundIndex + 1 >= this.roundQuestions.length) {
         this.enterPodiumFinal();
@@ -3177,6 +3515,14 @@ export class GameEngine {
       this.hostCommentary?.buildPodiumWinnerCue(
         winnerSnap ? { id: winnerSnap.playerId, name: winnerSnap.name } : null,
       ) ?? null;
+
+    if (this.playtestJournal && this.gameId && this.currentHostAudioCue) {
+      this.playtestJournal.recordHostCueSelected(this.gameId, this.currentHostAudioCue, {
+        context: 'podium.winner',
+        targetPlayerName: winnerSnap?.name ?? null,
+      });
+    }
+    this.finalizePlaytestIfActive('FINISHED');
 
     if (this.gameId && this.persistedGameId !== this.gameId) {
       this.persistedGameId = this.gameId;
@@ -3335,6 +3681,19 @@ export class GameEngine {
         return;
       }
       this.paused = true;
+      this.pauseCount += 1;
+      this.pauseStartedAtMs = Date.now();
+      if (this.playtestJournal && this.gameId) {
+        this.playtestJournal.recordTimelineEvent({
+          gameId: this.gameId,
+          eventKey: `pause-${this.pauseCount}`,
+          eventType: 'game_paused',
+          occurredAtMs: this.pauseStartedAtMs,
+          roundIndex: this.roundIndex,
+          actorName: actorName ?? null,
+          payload: { pausedBy: actorName ?? null },
+        });
+      }
       if (this.currentActionPhase?.rouletteTargets && !this.currentActionPhase.resolvedTargetId) {
         this.currentActionPhase = { ...this.currentActionPhase, roulettePausedAtMs: Date.now() };
       }
@@ -3359,6 +3718,21 @@ export class GameEngine {
       this.waitingForReconnect = false;
       this.paused = false;
       this.pausedBy = null;
+      if (this.pauseStartedAtMs !== null) {
+        const pauseDurationMs = Math.max(0, Date.now() - this.pauseStartedAtMs);
+        this.totalPauseMs += pauseDurationMs;
+        this.pauseStartedAtMs = null;
+        if (this.playtestJournal && this.gameId) {
+          this.playtestJournal.recordTimelineEvent({
+            gameId: this.gameId,
+            eventKey: `resume-${this.pauseCount}-${Date.now()}`,
+            eventType: 'game_resumed',
+            occurredAtMs: Date.now(),
+            roundIndex: this.roundIndex,
+            payload: { pauseDurationMs },
+          });
+        }
+      }
       const advanceHandler = this.getAdvanceHandlerForCurrentPhase();
       const pending = this.currentActionPhase;
       if (pending?.roulettePausedAtMs !== undefined && pending.rouletteStartedAtMs !== undefined) {
@@ -3390,6 +3764,21 @@ export class GameEngine {
       this.waitingForReconnect = false;
       this.paused = false;
       this.pausedBy = null;
+      if (this.pauseStartedAtMs !== null) {
+        const pauseDurationMs = Math.max(0, Date.now() - this.pauseStartedAtMs);
+        this.totalPauseMs += pauseDurationMs;
+        this.pauseStartedAtMs = null;
+        if (this.playtestJournal && this.gameId) {
+          this.playtestJournal.recordTimelineEvent({
+            gameId: this.gameId,
+            eventKey: `resume-${this.pauseCount}-${Date.now()}`,
+            eventType: 'game_resumed',
+            occurredAtMs: Date.now(),
+            roundIndex: this.roundIndex,
+            payload: { pauseDurationMs },
+          });
+        }
+      }
       this.remainingMsWhenPaused = null;
       this.clearTimers();
       const advanceHandler = this.getAdvanceHandlerForCurrentPhase();
@@ -3405,6 +3794,21 @@ export class GameEngine {
       this.waitingForReconnect = false;
       this.paused = false;
       this.pausedBy = null;
+      if (this.pauseStartedAtMs !== null) {
+        const pauseDurationMs = Math.max(0, Date.now() - this.pauseStartedAtMs);
+        this.totalPauseMs += pauseDurationMs;
+        this.pauseStartedAtMs = null;
+        if (this.playtestJournal && this.gameId) {
+          this.playtestJournal.recordTimelineEvent({
+            gameId: this.gameId,
+            eventKey: `resume-${this.pauseCount}-${Date.now()}`,
+            eventType: 'game_resumed',
+            occurredAtMs: Date.now(),
+            roundIndex: this.roundIndex,
+            payload: { pauseDurationMs },
+          });
+        }
+      }
       this.remainingMsWhenPaused = null;
       this.clearTimers();
       this.pendingAnswers.clear();
@@ -3465,6 +3869,14 @@ export class GameEngine {
       throw new GameEngineError('FORBIDDEN', 'Seul l’hôte peut réinitialiser la partie.');
     }
 
+    const wasInMatch =
+      this.gameId !== null &&
+      this.phase !== 'HOME_MENU' &&
+      this.phase !== 'LOBBY' &&
+      this.phase !== 'PODIUM_FINAL';
+    if (wasInMatch) {
+      this.finalizePlaytestIfActive('INTERRUPTED');
+    }
     this.clearTimers();
     this.disposeRoundPlugins();
     this.phase = 'LOBBY';
@@ -3495,6 +3907,9 @@ export class GameEngine {
     this.paused = false;
     this.pausedBy = null;
     this.remainingMsWhenPaused = null;
+    this.pauseCount = 0;
+    this.totalPauseMs = 0;
+    this.pauseStartedAtMs = null;
     this.phaseStartedAt = Date.now();
     this.phaseEndsAt = null;
 
