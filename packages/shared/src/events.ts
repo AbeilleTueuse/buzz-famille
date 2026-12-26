@@ -31,6 +31,11 @@ import type {
   TvDisplayState,
   TvQuestionAudioEndedPayload,
 } from './schemas.js';
+import type {
+  PlayerLatencyReportPayload,
+  TvAudioTelemetryPayload,
+  TvTechTelemetryPayload,
+} from './playtest.js';
 
 export interface ClientToServerEvents {
   [SOCKET_EVENTS.CLIENT_REGISTER]: (payload: ClientRegisterPayload) => void;
@@ -57,6 +62,9 @@ export interface ClientToServerEvents {
   [SOCKET_EVENTS.PLAYER_ANSWER]: (payload: PlayerAnswerPayload) => void;
   [SOCKET_EVENTS.PLAYER_ACTION]: (payload: PlayerActionPayload) => void;
   [SOCKET_EVENTS.TV_QUESTION_AUDIO_ENDED]: (payload: TvQuestionAudioEndedPayload) => void;
+  [SOCKET_EVENTS.TV_AUDIO_TELEMETRY]: (payload: TvAudioTelemetryPayload) => void;
+  [SOCKET_EVENTS.TV_TECH_TELEMETRY]: (payload: TvTechTelemetryPayload) => void;
+  [SOCKET_EVENTS.PLAYER_LATENCY_REPORT]: (payload: PlayerLatencyReportPayload) => void;
   [SOCKET_EVENTS.ADMIN_UPDATE_TV_DISPLAY]: (payload: TvDisplayPatch) => void;
   [SOCKET_EVENTS.ADMIN_SET_HOST]: (payload: AdminSetHostPayload) => void;
 }

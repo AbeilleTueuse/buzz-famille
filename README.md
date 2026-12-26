@@ -71,7 +71,8 @@ Endpoints REST :
 - `GET /api/assets-manifest` (liste des sprites/SFX présents dans `assets/` pour éviter les 404)
 - `GET` / `PATCH /api/settings` (`autoOpenQrOnLaunch`, volumes, `muted`)
 - `GET /api/stats/champion`, `GET /api/stats/leaderboard`
-- `GET` / `POST /api/players`, `PATCH` / `DELETE /api/players/:id`, `GET /api/players/:id/stats`
+- `GET /api/players`, `POST /api/players`, `PATCH` / `DELETE /api/players/:id`, `GET /api/players/:id/stats`
+- `GET /api/playtests/games`, `GET /api/playtests/games/:id`, `GET /api/playtests/comments`, `POST /api/playtests/comments/review`, `POST /api/playtests/questions/flag`, `GET /api/playtests/analytics`, `GET` / `PATCH /api/playtests/retention`, `GET /api/playtests/games/:id/export/:format`, `POST /api/playtests/games/:id/save-bundle`, `POST /api/playtests/export-batch` (voir [docs/PLAYTEST_JOURNAL.md](./docs/PLAYTEST_JOURNAL.md))
 - `GET /api/system/power-status`, `POST /api/system/poweroff` (réservé à l'hôte, auto-détecté sur PS4 Linux)
 
 ### Types de parties & manches actuelles

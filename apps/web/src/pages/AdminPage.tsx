@@ -1,10 +1,12 @@
 import { DEFAULT_TV_DISPLAY_STATE, type HealthResponse, type NetworkInfo } from '@buzz/shared';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ConnectionStatusBadge } from '../components/ConnectionStatusBadge';
 import { FamilyStatsPanel } from '../components/FamilyStatsPanel';
 import { LobbyConfigurator } from '../components/LobbyConfigurator';
 import { useSocketConnection } from '../lib/socket';
+
+const LazyPlaytestReportsPanel = lazy(() => import('../components/PlaytestReportsPanel'));
 
 export function AdminPage() {
   const connection = useSocketConnection('admin');
@@ -459,6 +461,50 @@ export function AdminPage() {
           )}
         </section>
       )}
+
+      <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 shadow-cartoon">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-black text-buzz-green">
+              Journal détaillé des parties
+            </h2>
+            <p className="mt-0.5 text-xs text-white/70">
+              Enregistre automatiquement la chronologie, les commentaires vocaux réellement joués,
+              l&apos;équilibrage et les métriques techniques en local (SQLite). S&apos;applique à
+              partir de la prochaine partie.
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <span
+              className={`rounded-lg border-2 border-buzz-navy px-2.5 py-1 text-xs font-black uppercase ${
+                (snapshot?.settings.playtestJournalEnabled ?? true)
+                  ? 'bg-buzz-green text-buzz-navy'
+                  : 'bg-white/15 text-white'
+              }`}
+            >
+              {(snapshot?.settings.playtestJournalEnabled ?? true) ? 'Activé' : 'Désactivé'}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                connection.updateSettings({
+                  playtestJournalEnabled: !(snapshot?.settings.playtestJournalEnabled ?? true),
+                })
+              }
+              className="rounded-xl border-2 border-buzz-navy bg-buzz-yellow px-4 py-2 text-sm font-black text-buzz-navy shadow-cartoon"
+            >
+              {(snapshot?.settings.playtestJournalEnabled ?? true) ? 'Désactiver' : 'Activer'}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 shadow-cartoon">
+        <h2 className="mb-4 text-xl font-black text-buzz-cyan">📋 Rapports de parties</h2>
+        <Suspense fallback={<p className="text-sm text-white/60">Chargement des rapports…</p>}>
+          <LazyPlaytestReportsPanel />
+        </Suspense>
+      </section>
 
       <section className="rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-6 shadow-cartoon">
         <h2 className="mb-4 text-xl font-black text-buzz-yellow">🏆 Classement & Stats famille</h2>

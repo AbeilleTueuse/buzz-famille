@@ -11,6 +11,7 @@ import {
   FamilyDeleteProfilePayloadSchema,
   FamilyUpdateAvatarPayloadSchema,
   HostControlPayloadSchema,
+  HostLineReviewInputSchema,
   LobbyToggleSeatPayloadSchema,
   LobbyUpdateConfigPayloadSchema,
   MenuNavigatePayloadSchema,
@@ -18,17 +19,24 @@ import {
   PingPayloadSchema,
   PlayerActionPayloadSchema,
   PlayerAnswerPayloadSchema,
+  PlayerLatencyReportPayloadSchema,
   PlayerWagerPayloadSchema,
   PlayerJoinPayloadSchema,
   PlayerReconnectPayloadSchema,
   PlayerSelectAvatarPayloadSchema,
   PlayerSelectThemePayloadSchema,
+  PlaytestExportRequestSchema,
+  PlaytestGameStatusSchema,
+  PlaytestRetentionConfigSchema,
   QrTogglePayloadSchema,
+  QuestionFlagInputSchema,
   SettingsUpdatePayloadSchema,
   SOCKET_EVENTS,
   SystemPoweroffRequestSchema,
+  TvAudioTelemetryPayloadSchema,
   TvDisplayPatchSchema,
   TvQuestionAudioEndedPayloadSchema,
+  TvTechTelemetryPayloadSchema,
   type AssetsManifest,
   type ClientToServerEvents,
   type ConnectedClientsCount,
@@ -59,6 +67,14 @@ import { questions } from './db/schema.js';
 import { GameEngine, GameEngineError, type GameEngineTimings } from './engine/game-engine.js';
 import { HostCommentaryDirector } from './engine/host-commentary.js';
 import { buildNetworkInfo } from './network.js';
+import {
+  anonymizePlaytestReport,
+  buildAiAuditBundle,
+  buildReportXlsx,
+  buildStandaloneHtmlReport,
+  writeGameExportBundleToDisk,
+} from './playtest/exports.js';
+import { PlaytestJournalService } from './playtest/journal.js';
 import { createDefaultRoundRegistry, type RoundRegistry } from './rounds/registry.js';
 import { HostAudioLibrary } from './tts/host-tts.js';
 
@@ -75,6 +91,7 @@ export interface ServerAppContext {
   db: AppDatabase;
   roundRegistry: RoundRegistry;
   gameEngine: GameEngine;
+  playtestJournal: PlaytestJournalService;
   config: ServerConfig;
   close: () => Promise<void>;
 }
@@ -288,6 +305,24 @@ export async function createServerApp(
     : null;
   const hostCommentary = hostAudioLibrary ? new HostCommentaryDirector(hostAudioLibrary) : null;
 
+  const playtestJournal = new PlaytestJournalService({
+    db: dbConnection.db,
+    sqlite: dbConnection.sqlite,
+    hostAudioLibrary,
+    onLog: (msg) => {
+      app.log.warn(msg);
+    },
+  });
+  playtestJournal.interruptOrphanRunningSessions();
+
+  let tvDisplayState: TvDisplayState = {
+    stage3dEnabled: config.tvStage3dEnabled,
+    quality: config.tvStage3dQuality,
+    benchmark: false,
+    benchmarkRunId: 0,
+    showFps: config.tvStage3dFps,
+  };
+
   const triggerPlayerNameTts = (name: string | null | undefined): void => {
     if (!hostAudioLibrary || !name) {
       return;
@@ -307,6 +342,11 @@ export async function createServerApp(
     },
     timings,
     hostCommentary,
+    playtestJournal,
+    getTvDisplayState: () => ({
+      quality: tvDisplayState.quality,
+      stage3dEnabled: tvDisplayState.stage3dEnabled,
+    }),
   });
 
   const broadcastState = (): void => {
@@ -337,14 +377,6 @@ export async function createServerApp(
       code: fallbackCode,
       message: error instanceof Error ? error.message : 'Erreur inattendue.',
     });
-  };
-
-  let tvDisplayState: TvDisplayState = {
-    stage3dEnabled: config.tvStage3dEnabled,
-    quality: config.tvStage3dQuality,
-    benchmark: false,
-    benchmarkRunId: 0,
-    showFps: config.tvStage3dFps,
   };
 
   const applyTvDisplayPatch = (patch: TvDisplayPatch): TvDisplayState => {
@@ -823,6 +855,36 @@ export async function createServerApp(
       gameEngine.handleQuestionAudioEnded(parsed.data.questionId);
     });
 
+    socket.on(SOCKET_EVENTS.TV_AUDIO_TELEMETRY, (rawPayload) => {
+      if (socket.data.role !== 'tv') {
+        return;
+      }
+      const parsed = TvAudioTelemetryPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        return;
+      }
+      playtestJournal.applyAudioTelemetry(gameEngine.getActiveGameId(), parsed.data);
+    });
+
+    socket.on(SOCKET_EVENTS.TV_TECH_TELEMETRY, (rawPayload) => {
+      if (socket.data.role !== 'tv') {
+        return;
+      }
+      const parsed = TvTechTelemetryPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        return;
+      }
+      playtestJournal.recordTechTelemetry(gameEngine.getActiveGameId(), parsed.data);
+    });
+
+    socket.on(SOCKET_EVENTS.PLAYER_LATENCY_REPORT, (rawPayload) => {
+      const parsed = PlayerLatencyReportPayloadSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        return;
+      }
+      playtestJournal.recordPlayerLatency(gameEngine.getActiveGameId(), parsed.data.rttMs);
+    });
+
     socket.on(SOCKET_EVENTS.HOST_CONTROL, (rawPayload) => {
       const parsed = HostControlPayloadSchema.safeParse(rawPayload);
       if (!parsed.success) {
@@ -1154,6 +1216,218 @@ export async function createServerApp(
     }
   });
 
+  // ───────────────────────────────────────────────────────────────────────────
+  // Journal automatique des parties & évaluation des commentaires (/admin)
+  // ───────────────────────────────────────────────────────────────────────────
+
+  app.get('/api/playtests/games', async (request) => {
+    const q = request.query as {
+      date?: string;
+      player?: string;
+      roundType?: string;
+      status?: string;
+    };
+    const statusParsed = q.status ? PlaytestGameStatusSchema.safeParse(q.status) : null;
+    const gamesList = playtestJournal.listGames({
+      date: q.date?.trim() || undefined,
+      player: q.player?.trim() || undefined,
+      roundType: q.roundType?.trim() || undefined,
+      status: statusParsed?.success ? statusParsed.data : undefined,
+    });
+    return { games: gamesList };
+  });
+
+  app.get('/api/playtests/games/:id', async (request, reply) => {
+    const params = request.params as { id?: string };
+    const gameId = params.id?.trim();
+    if (!gameId || !/^[a-zA-Z0-9_-]{1,80}$/.test(gameId)) {
+      return reply.status(400).send({ error: 'INVALID_GAME_ID', message: 'Identifiant invalide.' });
+    }
+    const report = playtestJournal.buildGameReport(gameId);
+    if (!report) {
+      return reply.status(404).send({ error: 'NOT_FOUND', message: 'Rapport introuvable.' });
+    }
+    return { report };
+  });
+
+  app.get('/api/playtests/comments', async (request) => {
+    const q = request.query as {
+      search?: string;
+      category?: string;
+      context?: string;
+      status?: string;
+      player?: string;
+    };
+    const allowedStatus = ['all', 'reviewed', 'unreviewed', 'error', 'repeated'] as const;
+    const status = allowedStatus.includes(q.status as (typeof allowedStatus)[number])
+      ? (q.status as (typeof allowedStatus)[number])
+      : 'all';
+    const comments = playtestJournal.listCommentsCatalog({
+      search: q.search?.trim() || undefined,
+      category: q.category?.trim() || undefined,
+      context: q.context?.trim() || undefined,
+      status,
+      player: q.player?.trim() || undefined,
+    });
+    return { comments };
+  });
+
+  app.post('/api/playtests/comments/review', async (request, reply) => {
+    const parsed = HostLineReviewInputSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'INVALID_REVIEW',
+        message: 'Évaluation invalide.',
+      });
+    }
+    const review = playtestJournal.upsertHostLineReview(parsed.data);
+    return { review };
+  });
+
+  app.post('/api/playtests/questions/flag', async (request, reply) => {
+    const parsed = QuestionFlagInputSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'INVALID_QUESTION_FLAG',
+        message: 'Signalement invalide.',
+      });
+    }
+    const flag = playtestJournal.addQuestionFlag(parsed.data);
+    return reply.status(201).send({ flag });
+  });
+
+  app.get('/api/playtests/analytics', async () => {
+    return { analytics: playtestJournal.getGlobalAnalytics() };
+  });
+
+  app.get('/api/playtests/retention', async () => {
+    return { retention: playtestJournal.getRetentionConfig() };
+  });
+
+  app.patch('/api/playtests/retention', async (request, reply) => {
+    const parsed = PlaytestRetentionConfigSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'INVALID_RETENTION',
+        message: 'Configuration de conservation invalide.',
+      });
+    }
+    const retention = playtestJournal.updateRetentionConfig(parsed.data);
+    return { retention };
+  });
+
+  app.get('/api/playtests/games/:id/export/:format', async (request, reply) => {
+    const params = request.params as { id?: string; format?: string };
+    const query = request.query as { anonymize?: string };
+    const gameId = params.id?.trim();
+    const format = params.format?.trim().toLowerCase();
+    if (!gameId || !/^[a-zA-Z0-9_-]{1,80}$/.test(gameId)) {
+      return reply.status(400).send({ error: 'INVALID_GAME_ID', message: 'Identifiant invalide.' });
+    }
+    const rawReport = playtestJournal.buildGameReport(gameId);
+    if (!rawReport) {
+      return reply.status(404).send({ error: 'NOT_FOUND', message: 'Rapport introuvable.' });
+    }
+    const anonymize = query.anonymize === '1' || query.anonymize === 'true';
+    const report = anonymize ? anonymizePlaytestReport(rawReport) : rawReport;
+    const prefix = `buzz-playtest-${report.game.startedAt.slice(0, 10)}-${report.game.code}`;
+
+    if (format === 'json') {
+      return reply
+        .header('Content-Type', 'application/json; charset=utf-8')
+        .header('Content-Disposition', `attachment; filename="${prefix}.json"`)
+        .send(JSON.stringify(report, null, 2));
+    }
+    if (format === 'ai') {
+      const bundle = buildAiAuditBundle(report);
+      return reply
+        .header('Content-Type', 'application/json; charset=utf-8')
+        .header('Content-Disposition', `attachment; filename="${prefix}-audit-ia.json"`)
+        .send(JSON.stringify(bundle, null, 2));
+    }
+    if (format === 'feedback') {
+      return reply
+        .header('Content-Type', 'application/json; charset=utf-8')
+        .header('Content-Disposition', `attachment; filename="${prefix}-feedback.json"`)
+        .send(JSON.stringify({ reviews: playtestJournal.getAllReviews() }, null, 2));
+    }
+    if (format === 'html') {
+      return reply
+        .header('Content-Type', 'text/html; charset=utf-8')
+        .header('Content-Disposition', `attachment; filename="${prefix}.html"`)
+        .send(buildStandaloneHtmlReport(report));
+    }
+    if (format === 'xlsx') {
+      const buffer = buildReportXlsx(report);
+      return reply
+        .header(
+          'Content-Type',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        .header('Content-Disposition', `attachment; filename="${prefix}.xlsx"`)
+        .send(buffer);
+    }
+    return reply.status(400).send({ error: 'INVALID_FORMAT', message: 'Format non supporté.' });
+  });
+
+  app.post('/api/playtests/games/:id/save-bundle', async (request, reply) => {
+    const params = request.params as { id?: string };
+    const gameId = params.id?.trim();
+    if (!gameId || !/^[a-zA-Z0-9_-]{1,80}$/.test(gameId)) {
+      return reply.status(400).send({ error: 'INVALID_GAME_ID', message: 'Identifiant invalide.' });
+    }
+    const parsedBody = PlaytestExportRequestSchema.safeParse(request.body ?? {});
+    const rawReport = playtestJournal.buildGameReport(gameId);
+    if (!rawReport) {
+      return reply.status(404).send({ error: 'NOT_FOUND', message: 'Rapport introuvable.' });
+    }
+    const report =
+      parsedBody.success && parsedBody.data.anonymizePlayers
+        ? anonymizePlaytestReport(rawReport)
+        : rawReport;
+    const storageRoot = path.dirname(config.ttsStorageDir);
+    const saved = writeGameExportBundleToDisk({
+      storageRoot,
+      report,
+      reviews: playtestJournal.getAllReviews(),
+    });
+    return {
+      ok: true,
+      relativeDir: path.relative(MONOREPO_ROOT, saved.dir).split(path.sep).join('/'),
+      files: saved.files,
+    };
+  });
+
+  app.post('/api/playtests/export-batch', async (request, reply) => {
+    const parsed = PlaytestExportRequestSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'INVALID_REQUEST', message: 'Requête invalide.' });
+    }
+    const targetIds =
+      parsed.data.gameIds && parsed.data.gameIds.length > 0
+        ? parsed.data.gameIds
+        : playtestJournal.listGames().slice(0, 20).map((g) => g.gameId);
+    const reports = targetIds
+      .map((id) => playtestJournal.buildGameReport(id))
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+      .map((r) => (parsed.data.anonymizePlayers ? anonymizePlaytestReport(r) : r));
+    return reply
+      .header('Content-Type', 'application/json; charset=utf-8')
+      .header('Content-Disposition', 'attachment; filename="buzz-playtest-batch-audit-ia.json"')
+      .send(
+        JSON.stringify(
+          {
+            generatedAt: new Date().toISOString(),
+            gameCount: reports.length,
+            globalAnalytics: playtestJournal.getGlobalAnalytics(),
+            reports,
+          },
+          null,
+          2,
+        ),
+      );
+  });
+
   const close = async (): Promise<void> => {
     gameEngine.dispose();
     await new Promise<void>((resolve) => {
@@ -1169,6 +1443,7 @@ export async function createServerApp(
     db: dbConnection.db,
     roundRegistry,
     gameEngine,
+    playtestJournal,
     config,
     close,
   };

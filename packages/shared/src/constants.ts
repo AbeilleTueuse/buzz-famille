@@ -169,6 +169,7 @@ export const DEFAULT_APP_SETTINGS = {
   musicVolume: 0.35,
   sfxVolume: 1,
   muted: false,
+  playtestJournalEnabled: true,
 } as const;
 
 export const ROUND_TYPE_IDS = [
@@ -269,6 +270,9 @@ export const SOCKET_EVENTS = {
   PLAYER_ACTION: 'player:action',
   AUDIO_REPLAY: 'audio:replay',
   TV_QUESTION_AUDIO_ENDED: 'tv:question_audio_ended',
+  TV_AUDIO_TELEMETRY: 'tv:audio_telemetry',
+  TV_TECH_TELEMETRY: 'tv:tech_telemetry',
+  PLAYER_LATENCY_REPORT: 'player:latency_report',
   TV_DISPLAY_STATE: 'tv:display_state',
   ADMIN_UPDATE_TV_DISPLAY: 'admin:update_tv_display',
   ADMIN_SET_HOST: 'admin:set_host',
