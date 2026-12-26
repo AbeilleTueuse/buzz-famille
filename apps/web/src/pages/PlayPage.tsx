@@ -12,7 +12,7 @@ import { JoinPodiumView, WaitingHostView } from '../components/WaitingHostView';
 import { resolvePlayBackAction, type PlayBackContext } from '../lib/playBackNavigation';
 import { readRememberedPlayerId, useSocketConnection } from '../lib/socket';
 import { useFullscreen } from '../lib/useFullscreen';
-import { useWakeLock } from '../lib/useWakeLock';
+import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
 
 const BUZZER_BUTTONS = CHOICE_STYLES.map((choice, idx) => ({
   ...choice,
@@ -51,7 +51,7 @@ function StakePicker({
   );
 }
 export function PlayPage() {
-  useWakeLock(true);
+  useScreenWakeLock(true);
   const fullscreen = useFullscreen();
   const connection = useSocketConnection('player');
 
