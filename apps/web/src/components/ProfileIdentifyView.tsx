@@ -22,7 +22,7 @@ const SOUND_NAMES: Record<BuzzerSoundId, string> = {
   siren: 'Sirène',
 };
 
-type EditorView = 'pick' | 'confirm' | 'create';
+type EditorView = 'choose' | 'pick' | 'confirm' | 'create';
 
 interface ProfileIdentifyViewProps {
   deviceId: string | null;
@@ -160,7 +160,7 @@ export function ProfileIdentifyView({
   const [editing, setEditing] = useState(startInEditor || !rememberedProfile);
   const [editorView, setEditorView] = useState<EditorView>(() => {
     if (startInEditor && rememberedProfile) return 'confirm';
-    return profiles.length > 0 ? 'pick' : 'create';
+    return profiles.length > 0 ? 'choose' : 'create';
   });
   const [openedConfirmDirectly, setOpenedConfirmDirectly] = useState(
     Boolean(startInEditor && rememberedProfile),
@@ -173,6 +173,16 @@ export function ProfileIdentifyView({
   const [existingAvatarId, setExistingAvatarId] = useState<string | null>(
     startInEditor && rememberedProfile ? rememberedProfile.avatarId : null,
   );
+
+  const openChooseView = useCallback((): void => {
+    setOpenedConfirmDirectly(false);
+    setEditorView(profiles.length > 0 ? 'choose' : 'create');
+    setSelectedProfileId(null);
+    setExistingAvatarId(null);
+    setNameInput('');
+    setCreateAvatarId(null);
+    setSound(null);
+  }, [profiles.length]);
 
   const openPickView = useCallback((): void => {
     setOpenedConfirmDirectly(false);
@@ -210,12 +220,12 @@ export function ProfileIdentifyView({
       if (rememberedProfile) {
         openConfirmView(rememberedProfile, true);
       } else {
-        openPickView();
+        openChooseView();
       }
     } else if (rememberedProfile) {
       setEditing(false);
     }
-  }, [startInEditor, rememberedProfile, openConfirmView, openPickView]);
+  }, [startInEditor, rememberedProfile, openConfirmView, openChooseView]);
 
   const activePlayerIdsByOthers = useMemo(() => {
     const ids = new Set<string>();
@@ -283,7 +293,7 @@ export function ProfileIdentifyView({
           <button
             type="button"
             onClick={() => {
-              openPickView();
+              openChooseView();
               setEditing(true);
             }}
             className="w-full rounded-2xl border-2 border-white/15 bg-white/10 py-2.5 text-xs font-black uppercase text-white/90 hover:bg-white/20"
@@ -314,7 +324,7 @@ export function ProfileIdentifyView({
   };
 
   const resolvedView: EditorView =
-    editorView === 'pick' && profiles.length === 0
+    (editorView === 'choose' || editorView === 'pick') && profiles.length === 0
       ? 'create'
       : editorView === 'confirm' && !selectedProfile
         ? profiles.length > 0
@@ -322,7 +332,55 @@ export function ProfileIdentifyView({
           : 'create'
         : editorView;
 
-  // Vue 1 — Sélection d'un profil existant (+ bouton vers création)
+  // Vue 0 — Choix initial : 2 gros boutons
+  if (resolvedView === 'choose') {
+    return (
+      <section className="flex min-h-0 flex-1 flex-col justify-between gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 shadow-cartoon">
+        <div className="shrink-0">
+          <h1 className="text-xl font-black text-buzz-yellow">
+            {allowCancel ? 'Mon profil' : 'Qui joue ?'}
+          </h1>
+        </div>
+
+        <div className="flex flex-1 flex-col justify-center gap-4">
+          <button
+            type="button"
+            onClick={() => {
+              navigator.vibrate?.(15);
+              openPickView();
+            }}
+            className="w-full rounded-3xl border-4 border-buzz-navy bg-buzz-cyan py-7 text-lg font-black uppercase text-buzz-navy shadow-cartoon transition active:translate-y-0.5"
+          >
+            Charger un profil
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              navigator.vibrate?.(15);
+              openCreateView();
+            }}
+            className="w-full rounded-3xl border-4 border-buzz-navy bg-buzz-yellow py-7 text-lg font-black uppercase text-buzz-navy shadow-cartoon transition active:translate-y-0.5"
+          >
+            Nouveau profil
+          </button>
+        </div>
+
+        {canExitEditor && (
+          <div className="mb-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleExitEditor}
+              className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3 text-base font-black uppercase text-white shadow-cartoon transition active:translate-y-0.5"
+            >
+              Retour
+            </button>
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  // Vue 1 — Sélection d'un profil existant
   if (resolvedView === 'pick') {
     return (
       <section className="flex min-h-0 flex-1 flex-col gap-3 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-4 shadow-cartoon">
@@ -330,9 +388,6 @@ export function ProfileIdentifyView({
           <h1 className="text-xl font-black text-buzz-yellow">
             {allowCancel ? 'Choisir un profil' : 'Qui joue ?'}
           </h1>
-          <p className="mt-0.5 text-xs font-semibold text-white/65">
-            Touche ton profil ou crée-en un nouveau
-          </p>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5">
@@ -361,9 +416,7 @@ export function ProfileIdentifyView({
                   <div className="min-w-0">
                     <div className="truncate text-sm font-black text-white">{profile.name}</div>
                     <div className="text-[11px] font-semibold text-white/60">
-                      {isTaken
-                        ? 'En ligne'
-                        : `${profile.stats.wins} vict.`}
+                      {isTaken ? 'En ligne' : `${profile.stats.wins} vict.`}
                     </div>
                   </div>
                 </button>
@@ -381,17 +434,15 @@ export function ProfileIdentifyView({
             }}
             className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-yellow py-3 text-base font-black uppercase text-buzz-navy shadow-cartoon transition active:translate-y-0.5"
           >
-            + Nouveau profil
+            Nouveau profil
           </button>
-          {canExitEditor && (
-            <button
-              type="button"
-              onClick={handleExitEditor}
-              className="w-full rounded-2xl border-2 border-white/15 bg-white/10 py-2.5 text-xs font-black uppercase text-white/90 hover:bg-white/20"
-            >
-              Retour
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={openChooseView}
+            className="w-full rounded-2xl border-2 border-white/15 bg-white/10 py-2.5 text-xs font-black uppercase text-white/90 hover:bg-white/20"
+          >
+            Retour
+          </button>
         </div>
       </section>
     );
@@ -488,7 +539,7 @@ export function ProfileIdentifyView({
   const canGoBackFromCreate = profiles.length > 0 || canExitEditor;
   const handleCreateBack = (): void => {
     if (profiles.length > 0) {
-      openPickView();
+      openChooseView();
     } else if (canExitEditor) {
       handleExitEditor();
     }
