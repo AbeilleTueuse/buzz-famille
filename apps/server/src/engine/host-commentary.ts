@@ -1,11 +1,13 @@
-import type {
-  HostAudioClip,
-  HostAudioCue,
-  HostLineEntry,
-  HostLinesCatalog,
-  HostNameTone,
-  PlayerInGame,
-  PlayerProfile,
+import {
+  getCharacterGender,
+  type CharacterGender,
+  type HostAudioClip,
+  type HostAudioCue,
+  type HostLineEntry,
+  type HostLinesCatalog,
+  type HostNameTone,
+  type PlayerInGame,
+  type PlayerProfile,
 } from '@buzz/shared';
 import type { ResolvedAudioClip } from '../tts/host-tts.js';
 import type { HostReactionInput } from './host-reactions.js';
@@ -19,6 +21,7 @@ export interface HostAudioLookup {
 export interface TargetPlayerRef {
   id: string;
   name: string;
+  gender?: CharacterGender;
 }
 
 export interface PlayerIntroCommentary {
@@ -27,20 +30,38 @@ export interface PlayerIntroCommentary {
   statHighlights: string[];
 }
 
-export interface RevealCommentaryInput extends HostReactionInput {
+export interface RevealCommentaryInput
+  extends Omit<HostReactionInput, 'fastestCorrectPlayer' | 'brokenStreakPlayer'> {
+  fastestCorrectPlayer: {
+    playerId: string;
+    name: string;
+    responseTimeMs: number;
+    gender?: CharacterGender;
+  } | null;
+  brokenStreakPlayer: {
+    playerId: string;
+    name: string;
+    previousStreak: number;
+    gender?: CharacterGender;
+  } | null;
+  newLeaderGender?: CharacterGender;
+  eliminatedGender?: CharacterGender;
   hotStreakPlayer?: {
     playerId: string;
     name: string;
     streak: number;
+    gender?: CharacterGender;
   } | null;
   highStakesOutcome?: {
     kind: 'high_stakes_win' | 'high_stakes_fail';
     playerId: string;
     name: string;
+    gender?: CharacterGender;
   } | null;
   bombExplodedPlayer?: {
     playerId: string;
     name: string;
+    gender?: CharacterGender;
   } | null;
   questionNumber?: number;
 }
@@ -91,6 +112,7 @@ function formatScreenTextWithName(
 export function classifyPlayerIntroArchetype(
   profile: PlayerProfile,
   isReigningChampion: boolean,
+  gender: CharacterGender = 'any',
 ): { context: string; archetypeLabel: string; statHighlights: string[] } {
   const s = profile.stats;
   const accuracy = s.totalAnswers > 0 ? s.correctAnswers / s.totalAnswers : 0;
@@ -118,7 +140,7 @@ export function classifyPlayerIntroArchetype(
   if (isReigningChampion) {
     return {
       context: 'intro.reigning_champion',
-      archetypeLabel: 'Champion en titre',
+      archetypeLabel: gender === 'f' ? 'Championne en titre' : 'Champion en titre',
       statHighlights,
     };
   }
@@ -134,7 +156,7 @@ export function classifyPlayerIntroArchetype(
   if (s.gamesPlayed >= 3 && (s.wins === 0 || s.wins / s.gamesPlayed < 0.12)) {
     return {
       context: 'intro.frequent_loser',
-      archetypeLabel: 'Abonné au bas du tableau',
+      archetypeLabel: gender === 'f' ? 'Abonnée au bas du tableau' : 'Abonné au bas du tableau',
       statHighlights,
     };
   }
@@ -158,7 +180,7 @@ export function classifyPlayerIntroArchetype(
   if (s.attacksSent >= 4 && s.attacksSent >= s.attacksReceived + 2) {
     return {
       context: 'intro.troublemaker',
-      archetypeLabel: 'Roi des coups bas',
+      archetypeLabel: gender === 'f' ? 'Reine des coups bas' : 'Roi des coups bas',
       statHighlights: [...statHighlights.slice(0, 2), `${s.attacksSent} attaques envoyées`],
     };
   }
@@ -277,11 +299,20 @@ export class HostCommentaryDirector {
       return null;
     }
 
+    const targetGender: CharacterGender = targetPlayer?.gender ?? 'any';
+    const genderFiltered = allCandidates.filter((line) => {
+      const lineGender = line.gender ?? 'any';
+      if (targetGender === 'm') return lineGender === 'any' || lineGender === 'm';
+      if (targetGender === 'f') return lineGender === 'any' || lineGender === 'f';
+      return lineGender === 'any';
+    });
+    const genderPool = genderFiltered.length > 0 ? genderFiltered : allCandidates;
+
     let eligible: HostLineEntry[] = [];
     let useName = false;
 
     if (targetPlayer) {
-      const namedWithAudio = allCandidates.filter(
+      const namedWithAudio = genderPool.filter(
         (line) =>
           line.nameSlot !== 'none' &&
           line.nameTone !== null &&
@@ -294,11 +325,11 @@ export class HostCommentaryDirector {
     }
 
     if (eligible.length === 0) {
-      const genericOnly = allCandidates.filter((line) => line.nameSlot === 'none');
-      eligible = genericOnly.length > 0 ? genericOnly : allCandidates;
+      const genericOnly = genderPool.filter((line) => line.nameSlot === 'none');
+      eligible = genericOnly.length > 0 ? genericOnly : genderPool;
     }
 
-    const bagKey = `${context}:${useName ? 'named' : 'generic'}`;
+    const bagKey = `${context}:${targetGender}:${useName ? 'named' : 'generic'}`;
     const line = this.drawFromBag(bagKey, eligible);
     if (!line) {
       return null;
@@ -369,11 +400,14 @@ export class HostCommentaryDirector {
   buildPlayerIntroCue(
     profile: PlayerProfile,
     isReigningChampion: boolean,
+    avatarIdOverride?: string | null,
   ): PlayerIntroCommentary | null {
-    const classified = classifyPlayerIntroArchetype(profile, isReigningChampion);
+    const gender = getCharacterGender(avatarIdOverride ?? profile.avatarId);
+    const classified = classifyPlayerIntroArchetype(profile, isReigningChampion, gender);
     const cue = this.pickCue(classified.context, {
       id: profile.id,
       name: profile.name,
+      gender,
     });
     if (!cue) {
       return null;
@@ -413,6 +447,7 @@ export class HostCommentaryDirector {
       return this.pickCue('podium.winner', {
         id: input.newLeaderId,
         name: input.sprintWinnerName,
+        gender: input.newLeaderGender,
       });
     }
 
@@ -421,6 +456,7 @@ export class HostCommentaryDirector {
       return this.pickCue('round.bomb_explode', {
         id: input.bombExplodedPlayer.playerId,
         name: input.bombExplodedPlayer.name,
+        gender: input.bombExplodedPlayer.gender,
       });
     }
 
@@ -428,7 +464,11 @@ export class HostCommentaryDirector {
       this.questionsSinceGenericSpeak = 0;
       const target =
         input.eliminatedNames.length === 1 && input.eliminatedNames[0]
-          ? { id: input.newLeaderId ?? 'eliminated', name: input.eliminatedNames[0] }
+          ? {
+              id: input.newLeaderId ?? 'eliminated',
+              name: input.eliminatedNames[0],
+              gender: input.eliminatedGender,
+            }
           : null;
       return this.pickCue('round.eliminated', target);
     }
@@ -438,6 +478,7 @@ export class HostCommentaryDirector {
       return this.pickCue(`round.${input.highStakesOutcome.kind}`, {
         id: input.highStakesOutcome.playerId,
         name: input.highStakesOutcome.name,
+        gender: input.highStakesOutcome.gender,
       });
     }
 
@@ -451,6 +492,7 @@ export class HostCommentaryDirector {
       return this.pickCue('reveal.new_leader', {
         id: input.newLeaderId,
         name: input.newLeaderName,
+        gender: input.newLeaderGender,
       });
     }
 
@@ -459,6 +501,7 @@ export class HostCommentaryDirector {
       return this.pickCue('reveal.streak_broken', {
         id: input.brokenStreakPlayer.playerId,
         name: input.brokenStreakPlayer.name,
+        gender: input.brokenStreakPlayer.gender,
       });
     }
 
@@ -467,6 +510,7 @@ export class HostCommentaryDirector {
       return this.pickCue('reveal.streak_hot', {
         id: input.hotStreakPlayer.playerId,
         name: input.hotStreakPlayer.name,
+        gender: input.hotStreakPlayer.gender,
       });
     }
 
@@ -487,6 +531,7 @@ export class HostCommentaryDirector {
       return this.pickCue('reveal.speed_king', {
         id: input.fastestCorrectPlayer.playerId,
         name: input.fastestCorrectPlayer.name,
+        gender: input.fastestCorrectPlayer.gender,
       });
     }
 
@@ -507,6 +552,7 @@ export class HostCommentaryDirector {
         ? {
             id: input.fastestCorrectPlayer.playerId,
             name: input.fastestCorrectPlayer.name,
+            gender: input.fastestCorrectPlayer.gender,
           }
         : null,
     );
@@ -528,6 +574,7 @@ export class HostCommentaryDirector {
       return this.pickCue('scoreboard.comeback', {
         id: biggestClimber.playerId,
         name: biggestClimber.name,
+        gender: getCharacterGender(biggestClimber.avatarId),
       });
     }
 
@@ -537,6 +584,7 @@ export class HostCommentaryDirector {
         return this.pickCue('scoreboard.dominant_leader', {
           id: leader.playerId,
           name: leader.name,
+          gender: getCharacterGender(leader.avatarId),
         });
       }
       if (gap <= 150 && leader.score > 0) {
@@ -549,6 +597,7 @@ export class HostCommentaryDirector {
         return this.pickCue('scoreboard.last_place', {
           id: last.playerId,
           name: last.name,
+          gender: getCharacterGender(last.avatarId),
         });
       }
     }

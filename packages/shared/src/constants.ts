@@ -205,11 +205,15 @@ export const DEFAULT_TV_DISPLAY_STATE = {
   showFps: false,
 } as const;
 
+export const CHARACTER_GENDERS = ['m', 'f', 'any'] as const;
+export type CharacterGender = (typeof CHARACTER_GENDERS)[number];
+
 export interface CharacterDescriptor {
   id: string;
   name: string;
   accentColor: string;
   tagline: string;
+  gender: CharacterGender;
 }
 
 export const DEFAULT_CHARACTERS: readonly CharacterDescriptor[] = [
@@ -218,26 +222,38 @@ export const DEFAULT_CHARACTERS: readonly CharacterDescriptor[] = [
     name: 'Bébé',
     accentColor: '#4CC9F0',
     tagline: 'Mini format, maxi réflexes',
+    gender: 'm',
   },
   {
     id: 'char-2',
     name: 'Alien',
     accentColor: '#06D6A0',
     tagline: "Venu d'ailleurs pour buzzer",
+    gender: 'm',
   },
   {
     id: 'char-3',
     name: 'Prof de Sport',
     accentColor: '#FF5A5F',
     tagline: 'Prêt pour le sprint final',
+    gender: 'm',
   },
   {
     id: 'char-4',
     name: 'Croco',
     accentColor: '#FFD166',
     tagline: 'Croque les points à pleines dents',
+    gender: 'm',
   },
 ];
+
+export function getCharacterGender(avatarId: string | null | undefined): CharacterGender {
+  if (!avatarId) {
+    return 'any';
+  }
+  const found = DEFAULT_CHARACTERS.find((c) => c.id === avatarId);
+  return found?.gender ?? 'any';
+}
 
 export const SOCKET_EVENTS = {
   CLIENT_REGISTER: 'client:register',

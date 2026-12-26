@@ -16,6 +16,7 @@ import {
   probeAudioDurationMs,
   wrapPcmAsWav,
 } from './generator.js';
+import { normalizeFrenchTtsPronunciation } from './pronunciation.js';
 
 /** Estimation indicative Gemini Batch TTS (-50 % vs Standard). */
 export const BATCH_INPUT_TOKEN_PRICE_PER_MILLION_USD = 0.5;
@@ -220,7 +221,7 @@ export function buildBatchJsonlLine(
           role: 'user',
           parts: [
             {
-              text: textTts,
+              text: normalizeFrenchTtsPronunciation(textTts),
               speech_metadata: {
                 style,
               },
