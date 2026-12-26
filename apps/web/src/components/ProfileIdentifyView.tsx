@@ -160,7 +160,7 @@ export function ProfileIdentifyView({
   const [editing, setEditing] = useState(startInEditor || !rememberedProfile);
   const [editorView, setEditorView] = useState<EditorView>(() => {
     if (startInEditor && rememberedProfile) return 'confirm';
-    return profiles.length > 0 ? 'choose' : 'create';
+    return 'choose';
   });
   const [openedConfirmDirectly, setOpenedConfirmDirectly] = useState(
     Boolean(startInEditor && rememberedProfile),
@@ -176,17 +176,17 @@ export function ProfileIdentifyView({
 
   const openChooseView = useCallback((): void => {
     setOpenedConfirmDirectly(false);
-    setEditorView(profiles.length > 0 ? 'choose' : 'create');
+    setEditorView('choose');
     setSelectedProfileId(null);
     setExistingAvatarId(null);
     setNameInput('');
     setCreateAvatarId(null);
     setSound(null);
-  }, [profiles.length]);
+  }, []);
 
   const openPickView = useCallback((): void => {
     setOpenedConfirmDirectly(false);
-    setEditorView(profiles.length > 0 ? 'pick' : 'create');
+    setEditorView(profiles.length > 0 ? 'pick' : 'choose');
     setSelectedProfileId(null);
     setExistingAvatarId(null);
     setNameInput('');
@@ -324,32 +324,28 @@ export function ProfileIdentifyView({
   };
 
   const resolvedView: EditorView =
-    (editorView === 'choose' || editorView === 'pick') && profiles.length === 0
-      ? 'create'
+    editorView === 'pick' && profiles.length === 0
+      ? 'choose'
       : editorView === 'confirm' && !selectedProfile
         ? profiles.length > 0
           ? 'pick'
-          : 'create'
+          : 'choose'
         : editorView;
 
   // Vue 0 — Choix initial : 2 gros boutons
   if (resolvedView === 'choose') {
+    const hasProfiles = profiles.length > 0;
     return (
       <section className="flex min-h-0 flex-1 flex-col justify-between gap-4 rounded-3xl border-4 border-buzz-navy bg-buzz-surface p-5 shadow-cartoon">
-        <div className="shrink-0">
-          <h1 className="text-xl font-black text-buzz-yellow">
-            {allowCancel ? 'Mon profil' : 'Qui joue ?'}
-          </h1>
-        </div>
-
         <div className="flex flex-1 flex-col justify-center gap-4">
           <button
             type="button"
+            disabled={!hasProfiles}
             onClick={() => {
               navigator.vibrate?.(15);
               openPickView();
             }}
-            className="w-full rounded-3xl border-4 border-buzz-navy bg-buzz-cyan py-7 text-lg font-black uppercase text-buzz-navy shadow-cartoon transition active:translate-y-0.5"
+            className="w-full rounded-3xl border-4 border-buzz-navy bg-buzz-cyan py-7 text-lg font-black uppercase text-buzz-navy shadow-cartoon transition active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-45"
           >
             Charger un profil
           </button>
@@ -425,21 +421,11 @@ export function ProfileIdentifyView({
           </div>
         </div>
 
-        <div className="mb-2 flex shrink-0 flex-col gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              navigator.vibrate?.(15);
-              openCreateView();
-            }}
-            className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-yellow py-3 text-base font-black uppercase text-buzz-navy shadow-cartoon transition active:translate-y-0.5"
-          >
-            Nouveau profil
-          </button>
+        <div className="mb-2 shrink-0">
           <button
             type="button"
             onClick={openChooseView}
-            className="w-full rounded-2xl border-2 border-white/15 bg-white/10 py-2.5 text-xs font-black uppercase text-white/90 hover:bg-white/20"
+            className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3 text-base font-black uppercase text-white shadow-cartoon transition active:translate-y-0.5"
           >
             Retour
           </button>
@@ -536,13 +522,8 @@ export function ProfileIdentifyView({
 
   // Vue 3 — Création d'un nouveau profil
   const canCreate = connected && nameInput.trim().length > 0 && createAvatarId !== null;
-  const canGoBackFromCreate = profiles.length > 0 || canExitEditor;
   const handleCreateBack = (): void => {
-    if (profiles.length > 0) {
-      openChooseView();
-    } else if (canExitEditor) {
-      handleExitEditor();
-    }
+    openChooseView();
   };
 
   const handleCreateSubmit = (e: React.FormEvent): void => {
@@ -591,18 +572,14 @@ export function ProfileIdentifyView({
         <BuzzerSoundPicker sound={sound} onChange={setSound} />
       </div>
 
-      <div
-        className={`mb-2 grid shrink-0 gap-2.5 ${canGoBackFromCreate ? 'grid-cols-2' : 'grid-cols-1'}`}
-      >
-        {canGoBackFromCreate && (
-          <button
-            type="button"
-            onClick={handleCreateBack}
-            className="rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3 text-base font-black uppercase text-white shadow-cartoon transition active:translate-y-0.5"
-          >
-            Retour
-          </button>
-        )}
+      <div className="mb-2 grid shrink-0 grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={handleCreateBack}
+          className="rounded-2xl border-4 border-buzz-navy bg-buzz-coral py-3 text-base font-black uppercase text-white shadow-cartoon transition active:translate-y-0.5"
+        >
+          Retour
+        </button>
         <button
           type="submit"
           disabled={!canCreate}
