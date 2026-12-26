@@ -295,7 +295,7 @@ export function ProfileIdentifyView({
               openChooseView();
               setEditing(true);
             }}
-            className="w-full rounded-2xl border-4 border-buzz-navy bg-[#31447A] py-3 text-base font-black uppercase text-white shadow-cartoon transition hover:bg-[#3B5291] active:translate-y-0.5"
+            className="w-full rounded-2xl border-4 border-buzz-navy bg-buzz-cyan py-3 text-base font-black uppercase text-buzz-navy shadow-cartoon transition active:translate-y-0.5"
           >
             Changer de profil
           </button>
