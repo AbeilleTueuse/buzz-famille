@@ -90,3 +90,16 @@ Ce fichier définit les règles **strictes** à respecter par tout agent IA (et 
   - Découpler totalement la boucle de rendu `requestAnimationFrame` de React et de Socket.IO (lire l'état via `useRef`, zéro `setState` par frame).
   - Libérer systématiquement les ressources GPU (`.dispose()` sur géométries, matériaux, textures, render targets) au démontage de chaque manche pour éviter les fuites RAM/VRAM.
   - Conserver un fallback 2.5D/CSS automatique uniquement si WebGL échoue ou en cas de `webglcontextlost`, et valider la fluidité avec `?fps=1` (ou touche `F`).
+
+## Infrastructure & Déploiement (Production)
+
+- **Serveur de production** : VM Oracle Cloud Always Free (région Milan, Ubuntu 24.04 ARM64 `aarch64`, 2 OCPU / 12 Go RAM), Reserved Public IP `130.110.2.210`, domaine DuckDNS `buzz-family.duckdns.org`.
+- **Accès SSH** : utiliser l'alias local `ssh buzz-oracle` (défini dans `~/.ssh/config` sur le PC Windows ; la clé privée reste strictement hors Git).
+- **Architecture sur la VM** :
+  - Code et données dans `/home/ubuntu/buzz-famille` (Node.js 22, Fastify écoute uniquement sur `127.0.0.1:3001`).
+  - Service `systemd` : `buzz-famille.service` (`NODE_ENV=production`, `Restart=always`).
+  - Reverse proxy Caddy (`/etc/caddy/Caddyfile`) : HTTPS automatique Let's Encrypt (indispensable pour `navigator.wakeLock` sur `/play`), `basic_auth /admin*` (utilisateur `admin`), `reverse_proxy 127.0.0.1:3001`.
+  - URLs de production : `https://buzz-family.duckdns.org/tv`, `/play`, `/admin` (protégé), `/api/health`.
+- **CI/CD automatique** : tout `push` sur `main` déclenche `.github/workflows/deploy-oracle.yml` (`npm run check` → backup SQLite dans `/home/ubuntu/backups/` avec rétention de 10 copies → `rsync -az --delete` vers `/home/ubuntu/buzz-famille/` → `npm ci && npm run build && sudo systemctl restart buzz-famille` → vérification HTTP 200 sur `/api/health`). Secrets configurés sur GitHub : `ORACLE_HOST`, `ORACLE_USER`, `ORACLE_SSH_KEY`.
+- **Règles strictes de données** : ne **jamais** écraser `.env` ni `storage/buzz-famille.db` sur la VM (données de production). Les nouveaux fichiers audio TTS générés en local (`storage/tts/`, hors Git) doivent être synchronisés ponctuellement de manière additive vers `buzz-oracle:/home/ubuntu/buzz-famille/storage/tts/` sans toucher à la base.
+- **Client TV salon (PS4)** : PS4 sous Fedora 38 en mode kiosque (IP LAN habituelle `192.168.1.74`, utilisateur `DF_AUS`, mot de passe non stocké dans le dépôt). Lanceur autostart : `/home/DF_AUS/.config/autostart/buzz-tv.desktop` pointant vers `https://buzz-family.duckdns.org/tv`. **Règle stricte** : ne jamais lancer `dnf` ni modifier la stack graphique de la PS4.
