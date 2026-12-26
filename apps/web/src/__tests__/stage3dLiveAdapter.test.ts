@@ -1,5 +1,7 @@
 import { director, progressAt, countedScore } from '../stage3d/sequence';
-import { trapPose } from '../stage3d/scene/roundProps';
+import { questionVoiceKey } from '../lib/questionVoice';
+import { fitClip } from '../stage3d/scene/fbxCharacterLoader';
+import { towerTop, trapPose } from '../stage3d/scene/roundProps';
 import { CHOICE_STYLES, rankRows, voteLabel } from '../components/choiceLabels';
 import * as THREE from 'three';
 import { createCameraDirector } from '../stage3d/scene/cameraDirector';
@@ -7,6 +9,100 @@ import { getSeatArcTransform } from '../stage3d/scene/deskBuilder';
 import type { GameStateSnapshot, PlayerInGame } from '@buzz/shared';
 import { describe, expect, it } from 'vitest';
 import { LiveStage3DTracker } from '../stage3d/liveAdapter';
+
+describe('Mission 7 · synchronisation du plateau', () => {
+  it('maintains the first voice through reading and plays each timed turn exactly once', () => {
+    const s = makeBaseSnapshot({
+      phase: 'QUESTION_READING',
+      currentQuestion: {
+        id: 'q',
+        category: 'Test',
+        difficulty: 'easy',
+        textScreen: '?',
+        textTts: '?',
+        choices: ['A', 'B', 'C', 'D'],
+        ttsFilename: 'q.mp3',
+        ttsDurationMs: 500,
+        questionNumber: 1,
+        totalQuestionsInRound: 3,
+      },
+    });
+    const bomb = {
+      kind: 'pass-the-bomb' as const,
+      holderId: 'p-0',
+      turnId: 'one',
+      previousHolderId: null,
+      lastFailed: false,
+      changedAt: 1,
+      exploded: false,
+    };
+    s.roundState = bomb;
+    const first = questionVoiceKey(s);
+    expect(first).toBe('question:0:0:q');
+    s.phase = 'ANSWERING';
+    expect(questionVoiceKey(s)).toBe(first);
+    s.roundState = { ...bomb, previousHolderId: 'p-0', lastFailed: true, turnId: 'two' };
+    expect(questionVoiceKey(s)).toBe(first + ':two');
+    expect(questionVoiceKey({ ...s })).toBe(first + ':two');
+    s.roundState = { ...bomb, previousHolderId: 'p-0', holderId: 'p-1', turnId: 'three' };
+    expect(questionVoiceKey(s)).toBe(first + ':three');
+    s.roundState.exploded = true;
+    expect(questionVoiceKey(s)).toBeNull();
+    s.roundState = null;
+    expect(questionVoiceKey(s)).toBeNull();
+  });
+  it('keeps the deck at the hatch at zero and subtracts a constant height for each penalty', () => {
+    expect(towerTop(0)).toBe(trapPose(0, 0).y);
+    for (const ms of [2200, 2201, 3000, 24000])
+      expect(towerTop(ms) - towerTop(ms - 2200)).toBeCloseTo(0.231);
+    for (const sole of [-0.16, 0, 0.09, 0.38])
+      expect(trapPose(0.2, sole).y + sole).toBeCloseTo(towerTop(0));
+    expect(trapPose(0.42, 0).open).toBe(1);
+    expect(trapPose(0.42, 0).y).toBeLessThan(towerTop(0));
+  });
+  it('converts an imported neck rest rotation without mutating the shared clip', () => {
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+    const group = new THREE.Group(),
+      neck = new THREE.Bone();
+    neck.name = 'Neck';
+    group.add(neck);
+    const clip = new THREE.AnimationClip('idle', 1, [
+      new THREE.QuaternionKeyframeTrack('Neck.quaternion', [0], q.toArray()),
+    ]);
+    const fitted = fitClip(
+      clip,
+      new Map([['Neck', q]]),
+      group,
+      new Map([['Neck', new THREE.Quaternion()]]),
+    );
+    expect(fitted.tracks[0]?.values[3]).toBeCloseTo(1);
+    expect(clip.tracks[0]?.values[3]).toBeCloseTo(Math.SQRT1_2);
+  });
+  it('reuses the five loaded models without keeping player data on return', () => {
+    const tracker = new LiveStage3DTracker();
+    const input = {
+      studioMood: 'default' as const,
+      isHostSpeaking: false,
+      nowMs: 1500,
+      elapsedSec: 1.5,
+      reducedMotion: false,
+    };
+    const players = Array.from({ length: 5 }, (_, i) =>
+      makePlayer(i, { avatarId: 'char-2', score: 900 }),
+    );
+    tracker.derive({ ...input, snapshot: makeBaseSnapshot({ phase: 'PODIUM_FINAL', players }) });
+    const next = tracker.derive({
+      ...input,
+      snapshot: makeBaseSnapshot({ phase: 'HOME_MENU', players: [] }),
+    });
+    expect(next.seats).toHaveLength(5);
+    expect(
+      next.seats.every(
+        (p) => p.avatarId === 'char-2' && p.score === 0 && !p.name.startsWith('Player'),
+      ),
+    ).toBe(true);
+  });
+});
 
 function makePlayer(idx: number, overrides: Partial<PlayerInGame> = {}): PlayerInGame {
   return {
@@ -455,7 +551,7 @@ it('partage la palette du plateau dans le bon ordre', () => {
   expect(CHOICE_STYLES.map((c) => c.hex)).toEqual(['#3b82ff', '#ff9524', '#32e832', '#ffe629']);
 });
 it('ouvre les volets en 600 ms et descend sous le sol même avec un appui invalide', () => {
-  expect(trapPose(0, NaN)).toEqual({ open: 0, y: 0.34, visible: true });
+  expect(trapPose(0, NaN)).toEqual({ open: 0, y: 0.041, visible: true });
   expect(trapPose(2 / 3, 0).open).toBe(1);
   for (const y of [-100, Infinity, 100]) {
     expect(trapPose(1, y).y).toBeLessThan(-2.4);

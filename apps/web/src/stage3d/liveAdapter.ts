@@ -47,6 +47,7 @@ export interface LiveStage3DInput {
  */
 export class LiveStage3DTracker {
   private readonly clock = new SnapshotClock();
+  private previousAvatars: string[] = [];
   private fallTimes = new Map<string, number>();
   private lastFrame: number | null = null;
   private wasPaused = false;
@@ -89,8 +90,17 @@ export class LiveStage3DTracker {
 
     // Construit les sièges (minimum 4 pupitres pour la démo visuelle immédiate)
     const rawPlayers = snapshot?.players ?? [];
-    const seatCount = rawPlayers.length || 4;
     const orderedPlayers = [...rawPlayers].sort((a, b) => a.seatIndex - b.seatIndex);
+    // Keep only model IDs in the empty studio. Rebuilding the entire seat
+    // batch and loading four new FBX files stalls the podium → menu frame.
+    if (
+      (orderedPlayers.length &&
+        orderedPlayers.some((p, i) => this.previousAvatars[i] !== p.avatarId)) ||
+      (orderedPlayers.length > 0 && orderedPlayers.length !== this.previousAvatars.length)
+    ) {
+      this.previousAvatars = orderedPlayers.map((p) => p.avatarId);
+    }
+    const seatCount = rawPlayers.length || this.previousAvatars.length || 4;
     const playerIdToSeat = new Map<string, number>();
     for (let i = 0; i < orderedPlayers.length; i += 1) {
       const p = orderedPlayers[i];
@@ -214,7 +224,11 @@ export class LiveStage3DTracker {
         show.t * (snapshot.stageSequence?.durationMs ?? 0) -
         (snapshot.stageSequence?.cueOffsetMs ?? 0);
       const target = playerIdToSeat.get(snapshot.hostAudioCue.targetPlayerId ?? '');
-      if (target !== undefined && elapsed >= 0 && elapsed < snapshot.hostAudioCue.totalDurationMs) {
+      if (
+        target !== undefined &&
+        elapsed >= -200 &&
+        elapsed < snapshot.hostAudioCue.totalDurationMs + 300
+      ) {
         show.focus = target;
         show.hero = orderedPlayers[target]?.rank === 1 && !show.tied;
         show.reaction = !show.hero;
@@ -235,7 +249,7 @@ export class LiveStage3DTracker {
           seatIndex,
           playerId: fallback.id,
           name: fallback.name,
-          avatarId: fallback.avatarId,
+          avatarId: this.previousAvatars[seatIndex] ?? fallback.avatarId,
           podiumColor: fallback.color,
           score: 0,
           rank: seatIndex + 1,
@@ -327,7 +341,7 @@ export class LiveStage3DTracker {
 
         if (tower.status === 'eliminated') {
           const waitForRevealDrop =
-            isReveal && !reducedMotion && tower.lastOutcome === 'eliminated' && phaseAgeSec < 2.15;
+            isReveal && !reducedMotion && tower.lastOutcome === 'eliminated' && phaseAgeSec < 2.2;
           if (waitForRevealDrop) {
             this.fallTimes.delete(real.playerId);
             fallProgress = 0;
@@ -350,7 +364,7 @@ export class LiveStage3DTracker {
 
       const towerVisuallyEliminated =
         tower?.status === 'eliminated' &&
-        (!isReveal || reducedMotion || tower.lastOutcome !== 'eliminated' || phaseAgeSec >= 2.15);
+        (!isReveal || reducedMotion || tower.lastOutcome !== 'eliminated' || phaseAgeSec >= 2.2);
       const eliminated = piePlayer?.status === 'eliminated' || Boolean(towerVisuallyEliminated);
       const hasPieSplat =
         real.activeEffects.includes('pie_splat') ||
@@ -411,7 +425,13 @@ export class LiveStage3DTracker {
       } else if (isReveal) {
         const verdict = revealResultsById.get(real.playerId);
         if (verdict) {
-          animState = verdict.isCorrect ? 'joy' : 'disappointment';
+          const delay = reducedMotion ? 0 : (seatIndex % 4) * 85;
+          animState =
+            nowMs - this.revealDetectedLocalMs < delay
+              ? 'thinking'
+              : verdict.isCorrect
+                ? 'joy'
+                : 'disappointment';
           revealVerdict = verdict.isCorrect ? 'correct' : 'wrong';
         }
       } else if (show) {
@@ -435,7 +455,7 @@ export class LiveStage3DTracker {
         phase === 'THEME_SELECT' &&
         snapshot?.themeSelection?.chooserPlayerId === real.playerId
       ) {
-        animState = 'thinking';
+        animState = snapshot.themeSelection.selectedCategory ? 'joy' : 'thinking';
         highlighted = true;
       }
 
@@ -540,8 +560,17 @@ export class LiveStage3DTracker {
     } else if (phase === 'THEME_SELECT' && snapshot?.themeSelection) {
       cameraPreset = 'player_closeup';
       cameraFocusSeatIndex = playerIdToSeat.get(snapshot.themeSelection.chooserPlayerId) ?? 0;
-      screenTitle = 'CHOIX DU THÈME';
-      screenSubtitle = snapshot.themeSelection.chooserName.toUpperCase();
+      const selected = snapshot.themeSelection.selectedCategory;
+      if (selected) {
+        const remaining = paused
+          ? snapshot.remainingMsWhenPaused
+          : (snapshot.phaseEndsAt ?? serverNow) - serverNow;
+        if ((remaining ?? 0) < 850) cameraPreset = 'question_wide';
+        else if (phaseAgeSec > 1.15) cameraPreset = 'host_closeup';
+        cameraLerpSpeed = 3.4;
+      }
+      screenTitle = selected ? selected.toUpperCase() : 'CHOIX DU THÈME';
+      screenSubtitle = selected ? '' : snapshot.themeSelection.chooserName.toUpperCase();
       accentHex = '#FFD166';
       crowdExcitement = 0.4;
     } else if (phase === 'QUESTION_READING' || phase === 'ANSWERING') {
@@ -602,10 +631,9 @@ export class LiveStage3DTracker {
     } else if (phase === 'SCOREBOARD' || phase === 'PODIUM_FINAL') {
       cameraPreset = 'podium_sweep';
       cameraLerpSpeed = 2.4;
-      screenTitle = phase === 'PODIUM_FINAL' ? 'PODIUM FINAL' : 'CLASSEMENT';
-      screenSubtitle = orderedPlayers[0]
-        ? `N°1 : ${[...orderedPlayers].sort(compareStandings)[0]?.name.toUpperCase() ?? ''}`
-        : 'BUZZ FAMILY';
+      // Keep the backdrop clear behind the winner and crown.
+      screenTitle = podium ? '' : 'CLASSEMENT';
+      screenSubtitle = '';
       accentHex = '#FFD166';
       crowdExcitement = phase === 'PODIUM_FINAL' ? 1.0 : 0.65;
     }
@@ -628,7 +656,7 @@ export class LiveStage3DTracker {
             classic: '#FFD166',
           } as Record<string, string>
         )[round.id] ?? accentHex;
-    if (round?.id === 'speed-buzzer') {
+    if (!podium && round?.id === 'speed-buzzer') {
       accentHex = '#00C2FF';
       if (isReveal && snapshot?.reveal) {
         const winner = snapshot.reveal.playerResults.find((r) => r.speedRank === 1);
@@ -703,7 +731,10 @@ export class LiveStage3DTracker {
     if (podium) cameraPreset = 'podium';
     if (reducedMotion && !podium && !sprint) cameraPreset = 'question_wide';
     const showBackdropOnly =
-      phase === 'QUESTION_READING' || phase === 'ANSWERING' || phase === 'REVEAL';
+      phase === 'QUESTION_READING' ||
+      phase === 'ANSWERING' ||
+      phase === 'REVEAL' ||
+      (phase === 'ACTION_PHASE' && !activePie?.impacted);
     const rickMood =
       snapshot?.hostAudioCue?.mood ??
       (isReveal && snapshot?.reveal

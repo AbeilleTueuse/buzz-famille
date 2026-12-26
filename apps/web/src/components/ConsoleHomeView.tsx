@@ -8,10 +8,10 @@ import {
   type NetworkInfo,
   type PlayerProfile,
 } from '@buzz/shared';
+import { StagePortrait } from './StagePortrait';
 import { useEffect, useState } from 'react';
 import { CharacterAvatar } from './CharacterAvatar';
 import { FamilyStatsPanel } from './FamilyStatsPanel';
-import { RickHost } from './RickHost';
 
 interface ConsoleHomeViewProps {
   snapshot: GameStateSnapshot;
@@ -82,6 +82,7 @@ export function ConsoleHomeView({
   const [showSavedToast, setShowSavedToast] = useState(false);
 
   useEffect(() => {
+    if (menuState.activeView !== 'FAMILY') return;
     let active = true;
     const load = async (): Promise<void> => {
       try {
@@ -118,7 +119,7 @@ export function ConsoleHomeView({
     return (
       <div
         key="home-view"
-        className="tv-phase-card grid w-full max-w-[92rem] items-center gap-10 lg:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)]"
+        className="home-plateau tv-phase-card grid w-full max-w-[92rem] items-center gap-10 grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)]"
       >
         {/* Menu principal paginé 5 entrées à alternance de couleurs (0 scroll, GPU-only) */}
         <div
@@ -172,13 +173,8 @@ export function ConsoleHomeView({
 
           {reigningChampion ? (
             <div className="relative z-10 mt-5 flex flex-col items-center">
-              <div className="flex h-44 w-44 items-center justify-center rounded-full border-[5px] border-buzz-yellow bg-gradient-to-b from-[#2b3f73] via-[#17254a] to-[#0c142b] ring-4 ring-inset ring-white/20">
-                <CharacterAvatar
-                  avatarId={reigningChampion.avatarId}
-                  pose="happy"
-                  effects={['crown']}
-                  size={148}
-                />
+              <div className="flex h-[min(16vh,11rem)] aspect-square overflow-hidden items-center justify-center rounded-full border-[5px] border-buzz-yellow bg-gradient-to-b from-[#2b3f73] via-[#17254a] to-[#0c142b] ring-4 ring-inset ring-white/20">
+                <StagePortrait avatarId={reigningChampion.avatarId} mood="joy" />
               </div>
 
               <div className="mt-4 text-5xl font-black tracking-tight text-white lg:text-6xl">
@@ -214,9 +210,9 @@ export function ConsoleHomeView({
                 {DEFAULT_CHARACTERS.slice(0, 4).map((c) => (
                   <div
                     key={c.id}
-                    className="flex h-24 w-24 items-center justify-center rounded-2xl border-2 border-[#8ea8d8]/50 bg-gradient-to-b from-[#2b3f73] to-[#0f1833]"
+                    className="flex h-[min(10vh,6rem)] aspect-square items-center justify-center rounded-2xl border-2 border-[#8ea8d8]/50 bg-gradient-to-b from-[#2b3f73] to-[#0f1833]"
                   >
-                    <CharacterAvatar avatarId={c.id} size={78} animated={false} />
+                    <StagePortrait avatarId={c.id} mood="idle" />
                   </div>
                 ))}
               </div>
@@ -227,24 +223,24 @@ export function ConsoleHomeView({
             </div>
           )}
 
-          {/* Pied de carte sobre avec caméo de Rick */}
-          <div className="relative z-10 mt-5 flex w-full items-center justify-between gap-4 rounded-2xl border border-white/15 bg-[#091022]/80 px-4 py-2">
-            <div className="flex items-center gap-3">
-              <RickHost mood="celebrate" size={62} showPortal={false} showDesk={false} />
-              <div className="text-left">
-                <div className="text-xs font-black uppercase tracking-wider text-buzz-cyan">
-                  Rick
+          <div className="mt-4 rounded-xl bg-black/40 p-3 font-bold">
+            {snapshot.connectedControllers.length ? (
+              <>
+                {snapshot.connectedControllers.filter((c) => c.status === 'ready').length} /{' '}
+                {snapshot.connectedControllers.length} prêts
+                <div className="flex flex-wrap gap-2">
+                  {snapshot.connectedControllers.map((c) => (
+                    <span
+                      key={c.deviceId}
+                      className={c.status === 'ready' ? 'text-buzz-green' : 'text-buzz-yellow'}
+                    >
+                      {c.status === 'ready' ? '✓' : '…'} {c.playerName ?? c.label}
+                    </span>
+                  ))}
                 </div>
-                <div className="text-lg font-black text-white">
-                  {formatFrenchTypography('À vos buzzers !')}
-                </div>
-              </div>
-            </div>
-            {snapshot.connectedControllers.length > 0 && (
-              <span className="rounded-xl border border-buzz-green/50 bg-buzz-green/15 px-3.5 py-1.5 text-sm font-black tabular-nums text-buzz-green">
-                {snapshot.connectedControllers.length}{' '}
-                {snapshot.connectedControllers.length > 1 ? 'prêts' : 'prêt'}
-              </span>
+              </>
+            ) : (
+              'Rejoignez le plateau avec votre téléphone'
             )}
           </div>
         </div>
@@ -395,9 +391,7 @@ export function ConsoleHomeView({
                     type="button"
                     onClick={() => onUpdateSettings({ muted: !settings.muted })}
                     className={`shrink-0 rounded-xl border-2 border-buzz-navy px-6 py-2 text-base font-black lg:text-lg ${
-                      settings.muted
-                        ? 'bg-buzz-coral text-white'
-                        : 'bg-buzz-green text-buzz-navy'
+                      settings.muted ? 'bg-buzz-coral text-white' : 'bg-buzz-green text-buzz-navy'
                     }`}
                   >
                     {settings.muted ? 'MUET' : 'ACTIF'}
@@ -434,7 +428,10 @@ export function ConsoleHomeView({
     };
 
     const totalPages = Math.max(1, Math.ceil(profiles.length / FAMILY_PAGE_SIZE));
-    const currentPage = Math.min(totalPages - 1, Math.floor(menuState.focusIndex / FAMILY_PAGE_SIZE));
+    const currentPage = Math.min(
+      totalPages - 1,
+      Math.floor(menuState.focusIndex / FAMILY_PAGE_SIZE),
+    );
     const startIdx = currentPage * FAMILY_PAGE_SIZE;
     const visibleProfiles = profiles.slice(startIdx, startIdx + FAMILY_PAGE_SIZE);
 
@@ -465,10 +462,7 @@ export function ConsoleHomeView({
                 type="button"
                 disabled={currentPage >= totalPages - 1}
                 onClick={() =>
-                  onSelectView(
-                    'FAMILY',
-                    Math.min(profiles.length - 1, startIdx + FAMILY_PAGE_SIZE),
-                  )
+                  onSelectView('FAMILY', Math.min(profiles.length - 1, startIdx + FAMILY_PAGE_SIZE))
                 }
                 className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 hover:bg-white/20 disabled:opacity-35"
               >
@@ -492,7 +486,8 @@ export function ConsoleHomeView({
               profile.stats.totalAnswers > 0
                 ? Math.round((profile.stats.correctAnswers / profile.stats.totalAnswers) * 100)
                 : 0;
-            const accentClass = PROFILE_ACCENTS[globalIdx % PROFILE_ACCENTS.length] ?? PROFILE_ACCENTS[0];
+            const accentClass =
+              PROFILE_ACCENTS[globalIdx % PROFILE_ACCENTS.length] ?? PROFILE_ACCENTS[0];
             return (
               <div
                 key={profile.id}

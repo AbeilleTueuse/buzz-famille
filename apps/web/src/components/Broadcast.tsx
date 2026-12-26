@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { formatFrenchTypography, type GameStateSnapshot } from '@buzz/shared';
 import { compareStandings } from '../stage3d/roundFacts';
-import { countedScore, ease, progressAt } from '../stage3d/sequence';
+import { ease, progressAt } from '../stage3d/sequence';
 import { audioEngine } from '../lib/audio';
 import { getTvRoundStageConfig } from '../stages/registry';
 import { CharacterAvatar } from './CharacterAvatar';
@@ -104,7 +104,7 @@ export function Broadcast({ snapshot, live3D, speaking, muted }: Props) {
         const lift = delta > 0 ? Math.sin(shift * Math.PI) * -65 : 0;
         row.style.transform = 'translate3d(' + (1 - shift) * delta * 100 + '%,' + lift + '%,0)';
         if (gain) {
-          const earned = countedScore(player, p) - player.previousScore;
+          const earned = player.score - player.previousScore;
           const value = earned > 0 ? '+' + earned : earned < 0 ? String(earned) : '—';
           if (gain.textContent !== value) gain.textContent = value;
         }
@@ -207,7 +207,7 @@ export function Broadcast({ snapshot, live3D, speaking, muted }: Props) {
               />
             </div>
           )}
-          {snapshot.hostAudioCue && (
+          {!live3D && snapshot.hostAudioCue && (
             <div className="show-caption">
               {formatFrenchTypography(snapshot.hostAudioCue.textScreen)}
             </div>

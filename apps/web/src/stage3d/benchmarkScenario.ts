@@ -174,7 +174,11 @@ export function evaluateBenchmarkFrame(
     pieBanner = {
       actorName: 'Léa',
       targetName: 'Chloé',
-      statusText: impacted ? 'SPLAAATCH ! Chloé perd 1 vie (❤️)' : isAiming ? 'Léa arme la catapulte !' : 'Tarte en vol vers Chloé…',
+      statusText: impacted
+        ? 'SPLAAATCH ! Chloé perd 1 vie (❤️)'
+        : isAiming
+          ? 'Léa arme la catapulte !'
+          : 'Tarte en vol vers Chloé…',
       impacted,
     };
   } else if (t >= 45.5 && t < 52) {
@@ -195,7 +199,11 @@ export function evaluateBenchmarkFrame(
     pieBanner = {
       actorName: 'Tom',
       targetName: 'Hugo',
-      statusText: impacted ? 'SPLAAATCH ! Hugo est ÉLIMINÉ !' : isAiming ? 'Tom vise Hugo…' : 'Contre-attaque vers Hugo !',
+      statusText: impacted
+        ? 'SPLAAATCH ! Hugo est ÉLIMINÉ !'
+        : isAiming
+          ? 'Tom vise Hugo…'
+          : 'Contre-attaque vers Hugo !',
       impacted,
     };
   }
@@ -235,7 +243,7 @@ export function evaluateBenchmarkFrame(
       rickHighlight = true;
       rickSpeaking = true;
       rickMood = 'speaking';
-      screenTitle = 'RICK';
+      screenTitle = 'EN DIRECT';
       screenSubtitle = 'PRÉSENTATEUR';
       accentHex = '#00C2FF';
     } else {
@@ -317,7 +325,9 @@ export function evaluateBenchmarkFrame(
     } else if (activePie) {
       if (seatIndex === activePie.actorSeatIndex) {
         animState = activePie.impacted ? 'joy' : 'aiming';
-        animProgress = activePie.isAiming ? clamp01((t - (activePie.id === 'bench-pie-1' ? 38 : 45.5)) / 1.4) : 1;
+        animProgress = activePie.isAiming
+          ? clamp01((t - (activePie.id === 'bench-pie-1' ? 38 : 45.5)) / 1.4)
+          : 1;
         lookAtSeatIndex = activePie.targetSeatIndex;
         highlighted = true;
       } else if (seatIndex === activePie.targetSeatIndex) {
@@ -404,7 +414,13 @@ export function evaluateBenchmarkFrame(
       durationSec: BENCHMARK_DURATION_SEC,
       segmentId: seg.id,
       segmentLabel: seg.label,
-      mode: isPieSection ? 'pie' : t >= 28 && t < 38 ? 'reveal' : isQuestionHud ? 'question' : 'none',
+      mode: isPieSection
+        ? 'pie'
+        : t >= 28 && t < 38
+          ? 'reveal'
+          : isQuestionHud
+            ? 'question'
+            : 'none',
       questionText: BENCH_QUESTION.text,
       questionCategory: BENCH_QUESTION.category,
       choices: BENCH_QUESTION.choices,

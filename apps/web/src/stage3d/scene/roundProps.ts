@@ -4,12 +4,18 @@ import type { CharacterRig } from './characterBuilder';
 import type { DeskRig } from './deskBuilder';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+// The closed hatch is the zero plane. Only the illuminated shaft represents reserve.
+const HATCH_Y = 0.041;
+export function towerTop(ms: number) {
+  return HATCH_Y + Math.max(0, ms) * 0.000105;
+}
+
 export function trapPose(progress: number, sole: number) {
-  const u = Math.min(1, Math.max(0, progress * 1.5));
+  const u = Math.min(1, Math.max(0, (progress - 0.22) / 0.19));
   const open = u * u * (3 - 2 * u);
-  const drop = Math.max(0, (progress - 0.18) / 0.82);
-  const offset = Number.isFinite(sole) ? Math.min(0.32, Math.max(0, sole)) : 0;
-  return { open, y: 0.34 - offset - 3.3 * drop * drop, visible: progress < 1 };
+  const drop = Math.max(0, (progress - 0.39) / 0.61);
+  const offset = Number.isFinite(sole) && Math.abs(sole) <= 0.6 ? sole : 0;
+  return { open, y: HATCH_Y - offset - 3.3 * drop * drop, visible: progress < 1 };
 }
 export function buildRoundProps() {
   const group = new THREE.Group();
@@ -123,7 +129,7 @@ export function buildRoundProps() {
           : slot === 2
             ? 0.86
             : 0.5
-        : 0.34 + (tower?.altitude ?? 0) * 0.000105;
+        : towerTop(tower?.altitude ?? 0);
       const top = podium
         ? slot === 1
           ? '#FFD166'
@@ -150,7 +156,7 @@ export function buildRoundProps() {
       if (podium) {
         put(columns, x, height / 2, 0, 1.58, height, 0.84, top);
         put(decks, x, height, 0, 1.64, 0.105, 1.03, top);
-        rig.position.set(x, height + 0.054, 0.26);
+        rig.position.set(x, height + 0.053 + trapPose(0,characters[i]!.soleHeight()).y - HATCH_Y, 0.26);
       } else {
         const fall = tower?.fallProgress ?? 0;
         const pose = trapPose(fall, characters[i]!.soleHeight());
@@ -163,7 +169,9 @@ export function buildRoundProps() {
             put(decks, x + side * (0.48 - width / 2), 0.032, z, width, 0.018, 0.9, '#12182b');
           }
         }
-        if (seat.eliminated) {
+        // During the verdict the server already knows the loser but the
+        // visual descent must reach the hatch before the deck disappears.
+        if (seat.eliminated && (fall > 0 || height <= HATCH_Y)) {
           rig.position.set(x, pose.y, z + 0.26);
           rig.visible = pose.visible;
           if (fall < 0.92) {
@@ -181,16 +189,18 @@ export function buildRoundProps() {
           if (sy <= 0.06) break;
           put(decks, x, sy, z + 0.408, 0.62, 0.095, 0.016, k % 2 === 0 ? top : coreLedColor);
         }
-        // Plate-forme supérieure noire biseautée + fin liseré LED supérieur
+        const reserve = height - HATCH_Y;
+        if (reserve > 0)
+          put(decks, x, HATCH_Y + reserve / 2, z + 0.516, 0.065, reserve, 0.012, coreLedColor);
         put(columns, x, height - 0.07, z, 1.12, 0.14, 1.02, '#0c1222');
         put(decks, x, height - 0.008, z, 1.08, 0.018, 0.98, top);
         // Petit pupitre fin + bouton rouge buzz fixé devant le joueur (façon Screens 2–6)
         put(columns, x, height + 0.41, z + 0.34, 0.15, 0.82, 0.08, '#28324a');
         put(decks, x, height + 0.84, z + 0.34, 0.12, 0.048, 0.12, '#ff2638');
         // Centré précisément (compense fbxAnchor.position.z = -0.26) et pieds collés au plateau
-        rig.position.set(x, height - 0.34 + pose.y, z + 0.26);
+        rig.position.set(x, height - HATCH_Y + pose.y, z + 0.26);
       }
-      if (podium && slot === 1) {
+      if (podium && slot === 1 && seats.filter((s) => s.rank === 1).length === 1) {
         crown.visible = true;
         crown.position.set(x, height + 2.18 + 0.04 * Math.sin(t * 3), 0);
       }

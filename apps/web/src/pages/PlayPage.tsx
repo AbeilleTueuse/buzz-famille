@@ -1220,7 +1220,7 @@ export function PlayPage() {
             {phase === 'PLAYER_INTRO'
               ? formatFrenchTypography(
                   snapshot.playerIntro?.currentPlayerId === me.playerId
-                    ? 'Rick te présente !'
+                    ? 'À toi la vedette !'
                     : 'Présentation des candidats…',
                 )
               : phase === 'ROUND_INTRO'

@@ -178,7 +178,8 @@ export function createStage3DEngine(options: Stage3DEngineOptions): Stage3DEngin
   let seatPositions: THREE.Vector3[] = [];
 
   let updateSeats: (lifted: boolean) => void = () => {};
-  const ensureSeatCount = (count: number): void => {
+  const ensureSeatCount = (seats: Stage3DSceneState['seats']): void => {
+    const count = seats.length;
     if (desks.length === count) {
       return;
     }
@@ -198,7 +199,7 @@ export function createStage3DEngine(options: Stage3DEngineOptions): Stage3DEngin
       const desk = buildDesk3D(i, count, preset, sharedContactShadowTex, assets, plates[i]!);
       const char = buildCharacter3D(
         i,
-        `char-${(i % 8) + 1}`,
+        seats[i]!.avatarId,
         arc.position,
         arc.yaw,
         preset,
@@ -214,7 +215,6 @@ export function createStage3DEngine(options: Stage3DEngineOptions): Stage3DEngin
     }
     updateSeats = instanceSeats(seatsContainer);
   };
-  ensureSeatCount(4);
 
   const liveTracker = new LiveStage3DTracker();
   const launchScratch = new THREE.Vector3();
@@ -317,7 +317,7 @@ export function createStage3DEngine(options: Stage3DEngineOptions): Stage3DEngin
       });
     }
 
-    ensureSeatCount(sceneState.seats.length);
+    ensureSeatCount(sceneState.seats);
 
     // Mise à jour du studio, des pupitres et des personnages
     const freeze = reducedMotion || sceneState.paused;

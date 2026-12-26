@@ -116,17 +116,19 @@ export function createCameraDirector(camera: THREE.PerspectiveCamera): CameraDir
       case 'sprint': {
         // Gros plan dramatique sur le joueur qui tombe dans sa trappe (Screens 6 -> 7)
         let fallingIdx = -1;
+        let fallingCount = 0;
         let maxFall = 0;
         if (!state.reducedMotion) {
           for (let i = 0; i < state.seats.length; i += 1) {
             const fp = state.seats[i]?.tower?.fallProgress ?? 0;
+            if (fp > 0 && fp < 0.98) fallingCount++;
             if (fp > 0 && fp < 0.98 && fp > maxFall) {
               maxFall = fp;
               fallingIdx = i;
             }
           }
         }
-        if (fallingIdx >= 0) {
+        if (fallingIdx >= 0 && fallingCount === 1) {
           const n = state.seats.length;
           const normX = n > 1 ? (fallingIdx / (n - 1)) * 2 - 1 : 0;
           const fx = normX * Math.min(4.0, (n - 1) * 0.56);
@@ -147,8 +149,12 @@ export function createCameraDirector(camera: THREE.PerspectiveCamera): CameraDir
         break;
       }
       case 'podium':
-        desiredPos.set(0, 2.4, 7.3);
-        desiredLook.set(0, 1.8, 0);
+        desiredPos.set(
+          0,
+          2.4,
+          state.reducedMotion ? 7.3 : 6.1 + 1.6 * ease(state.phaseAgeSec ?? 0, 1.3, 4),
+        );
+        desiredLook.set(0, 1.65, 0);
         desiredFov = 46;
         break;
       case 'podium_sweep': {
@@ -230,6 +236,7 @@ export function createCameraDirector(camera: THREE.PerspectiveCamera): CameraDir
       (preset !== lastPreset &&
         (preset === 'sprint' || preset === 'question_wide') &&
         lastPreset !== 'player_closeup' &&
+        lastPreset !== 'host_closeup' &&
         lastPreset !== 'wide_establish');
     lastPreset = preset;
     const alpha =

@@ -1,3 +1,4 @@
+import { StagePortrait } from './StagePortrait';
 import { useRoulette } from '../lib/useRoulette';
 import { transferFacts } from '../stage3d/roundFacts';
 import { formatFrenchTypography, type GameStateSnapshot } from '@buzz/shared';
@@ -146,7 +147,7 @@ export function TvActionPhaseStage({ snapshot, stage3dOverlay = false }: TvActio
             : `SPLAAATCH ! ${action.resolvedTargetName} perd 1 vie (❤️ ${resolvedTargetPie?.lives ?? 0} restante) !`
         : [
             action.resolvedTargetName + ' −' + victimLost,
-            payment?.bank ? 'Banque +' + payment.bank : null,
+            payment?.bank ? 'Complément de la banque +' + payment.bank : null,
             action.actorName + ' +' + action.actualPointsDelta + ' pts',
           ]
             .filter(Boolean)
@@ -172,7 +173,7 @@ export function TvActionPhaseStage({ snapshot, stage3dOverlay = false }: TvActio
           <div className="min-w-0">
             <div className="mb-0.5 flex flex-wrap items-center gap-2 text-xs font-black uppercase">
               <span className={`rounded-lg border-2 border-buzz-navy px-2.5 py-0.5 ${badgeClass}`}>
-                {isPie ? "🥧 L'ENTARTAGE · 3D" : '💰 VOLEUR DE POINTS · 3D'}
+                {isPie ? "🥧 L'ENTARTAGE" : '💰 VOLEUR DE POINTS'}
               </span>
               <span className="rounded-lg bg-black/40 px-2.5 py-0.5 text-buzz-yellow">
                 {action.actorName}
@@ -213,66 +214,49 @@ export function TvActionPhaseStage({ snapshot, stage3dOverlay = false }: TvActio
           </div>
         </section>
 
-        {/* Barre compacte inférieure (vies / cibles / résultat) */}
-        <section className="flex flex-wrap items-center justify-center gap-3 pb-1">
-          <div className="flex items-center gap-2 rounded-2xl border-2 border-buzz-yellow bg-[#050A18]/88 px-4 py-1.5 text-sm font-black text-white">
-            <span className={`rounded px-2 py-0.5 text-[10px] uppercase ${badgeClass}`}>
-              {isPie ? 'Lanceur' : 'Voleur'}
-            </span>
-            <span>{action.actorName}</span>
-          </div>
-
-          {eligiblePlayers.map((target) => {
-            const isVictim = action.resolvedTargetId === target.playerId;
-            const targetPie = pieState?.players.find((p) => p.playerId === target.playerId) ?? null;
-            const targetEliminated = targetPie?.status === 'eliminated';
-            return (
-              <div
-                key={target.playerId}
-                style={
-                  cursor === target.playerId
-                    ? { outline: '5px solid #FFD166', backgroundColor: '#653c00' }
-                    : undefined
-                }
-                className={`flex items-center gap-2 rounded-2xl border-2 px-4 py-1.5 text-sm font-black text-white ${
-                  isVictim
-                    ? isPie
-                      ? 'border-pink-400 bg-pink-950/90'
-                      : 'border-buzz-yellow bg-amber-950/90'
-                    : 'border-white/20 bg-[#050A18]/85'
-                }`}
-              >
-                <span
-                  className="h-3 w-3 rounded-full"
-                  style={{ backgroundColor: target.podiumColor }}
-                />
-                <span>{target.name}</span>
-                {isPie && targetPie ? (
-                  <span className="text-xs">
-                    {targetEliminated ? '💀 OUT' : '❤️'.repeat(targetPie.lives)}
-                  </span>
-                ) : (
-                  <span className="font-mono text-xs tabular-nums text-buzz-yellow">
-                    {target.score} pts
-                  </span>
-                )}
-                {isVictim && (
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] uppercase ${
-                      isPie
-                        ? targetEliminated
-                          ? 'bg-buzz-coral text-white'
-                          : 'bg-pink-400 text-buzz-navy'
-                        : 'bg-buzz-coral text-white'
-                    }`}
-                  >
-                    {isPie ? (targetEliminated ? 'ÉLIMINÉ' : '-1 VIE') : `-${victimLost}`}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </section>
+        <aside
+          key={action.resolvedTargetId ?? 'aim'}
+          data-locked={isPie && isResolved}
+          className="target-rail"
+          aria-label="Scores et cibles"
+        >
+          {[...snapshot.players]
+            .sort((a, b) => a.seatIndex - b.seatIndex)
+            .map((player) => {
+              const id = player.playerId;
+              const selected = (isResolved ? action.resolvedTargetId : cursor) === id;
+              const life = pieState?.players.find((p) => p.playerId === id);
+              const eligible = action.eligibleTargetIds.includes(id);
+              return (
+                <div
+                  key={id}
+                  className="target-player"
+                  data-selected={selected}
+                  data-disabled={!eligible && id !== action.actorPlayerId}
+                >
+                  <div>
+                    <b>{player.name}</b>
+                    <small>
+                      {player.score} pts {life ? ' · ' + ('♥'.repeat(life.lives) || 'OUT') : ''}
+                    </small>
+                  </div>
+                  <StagePortrait
+                    avatarId={player.avatarId}
+                    mood={
+                      selected && isResolved
+                        ? 'impact'
+                        : id === action.actorPlayerId
+                          ? 'joy'
+                          : 'idle'
+                    }
+                  />
+                  {selected && (
+                    <strong>{isResolved ? (isPie ? '−1 ♥' : '−' + victimLost) : '◉'}</strong>
+                  )}
+                </div>
+              );
+            })}
+        </aside>
       </div>
     );
   }

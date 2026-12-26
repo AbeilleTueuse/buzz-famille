@@ -98,7 +98,7 @@ const DEFAULT_TIMINGS: GameEngineTimings = {
   hostCueTailBufferMs: 450,
   roundIntroMs: 7200,
   themeSelectMs: 12000,
-  themePickedDelayMs: 1200,
+  themePickedDelayMs: 3500,
   questionReadingMinMs: 2500,
   questionReadingMaxMs: 7500,
   readingMsPerChar: 42,
@@ -791,7 +791,11 @@ export class GameEngine {
   }
 
   private finalizePlaytestIfActive(status: 'FINISHED' | 'INTERRUPTED' | 'ABANDONED'): void {
-    if (!this.playtestJournal || !this.gameId || !this.playtestJournal.isSessionActive(this.gameId)) {
+    if (
+      !this.playtestJournal ||
+      !this.gameId ||
+      !this.playtestJournal.isSessionActive(this.gameId)
+    ) {
       return;
     }
     const ranked = this.buildPlayerSnapshots();
@@ -895,7 +899,8 @@ export class GameEngine {
         stateBroadcastMs: 0,
       });
     }
-    this.reigningChampion = getReigningChampion(this.db);
+    // Already refreshed immediately after persisting the final ranking.
+    if (!wasPodium) this.reigningChampion = getReigningChampion(this.db);
     this.menuState.activeView = 'HOME';
     this.menuState.focusIndex = 0;
     this.menuState.lobbyStep = 'SELECT_PRESET';
@@ -2488,21 +2493,7 @@ export class GameEngine {
         questionId: question.id,
         payload: { category: question.category, difficulty: question.difficulty },
       });
-      if (question.ttsFilename) {
-        this.playtestJournal.recordAudioSelected({
-          gameId: this.gameId,
-          occurrenceKey: `question:${this.roundIndex}:${this.questionIndex}:${question.id}`,
-          kind: 'question',
-          lineId: question.id,
-          category: 'question',
-          textExact: question.textTts,
-          audioRef: `/audio/tts/${encodeURIComponent(question.ttsFilename)}`,
-          roundIndex: this.roundIndex,
-          roundType: roundConfig.roundTypeId,
-          questionId: question.id,
-          theoreticalDurationMs: question.ttsDurationMs ?? 0,
-        });
-      }
+      this.logQuestionVoice(question, roundConfig.roundTypeId);
     }
 
     const fallbackReadingMs = this.getReadingFallbackMs(question);
@@ -2636,6 +2627,24 @@ export class GameEngine {
       total: prevCat.total + 1,
     };
   }
+  private logQuestionVoice(question: Question, roundType: string, turnId?: string): void {
+    if (!this.playtestJournal || !this.gameId || !question.ttsFilename) return;
+    const suffix = turnId ? ':' + turnId : '';
+    this.playtestJournal.recordAudioSelected({
+      gameId: this.gameId,
+      occurrenceKey: `question:${this.roundIndex}:${this.questionIndex}:${question.id}${suffix}`,
+      kind: 'question',
+      lineId: question.id,
+      category: 'question',
+      textExact: question.textTts,
+      audioRef: `/audio/tts/${encodeURIComponent(question.ttsFilename)}`,
+      roundIndex: this.roundIndex,
+      roundType,
+      questionId: question.id,
+      theoreticalDurationMs: question.ttsDurationMs ?? 0,
+    });
+  }
+
   private nextTimedQuestion(current: Question): Question {
     if (!this.turnDeck.length) {
       const choices = selectQuestionsForMatch(this.db, 40, this.config.selectedCategories).filter(
@@ -2706,6 +2715,7 @@ export class GameEngine {
       });
       this.roundQuestions[this.roundIndex]![this.questionIndex] = next;
       turns.advance(correct, nowMs);
+      this.logQuestionVoice(next, plugin.definition.id, turns.id());
       this.onStateChange();
       return;
     }
