@@ -1,0 +1,106 @@
+name: Deploy Oracle
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-oracle
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Typecheck, Lint, Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run full verification suite
+        run: npm run check
+
+  deploy:
+    name: Deploy to Oracle VM
+    needs: check
+    runs-on: ubuntu-latest
+    env:
+      ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
+      ORACLE_USER: ${{ secrets.ORACLE_USER }}
+      REMOTE_DIR: /home/ubuntu/buzz-famille
+      BACKUP_DIR: /home/ubuntu/backups
+      HEALTH_URL: https://buzz-family.duckdns.org/api/health
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          ORACLE_SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$ORACLE_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$ORACLE_HOST" >> ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Backup SQLite database on VM (keep last 10)
+        run: |
+          ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes "${ORACLE_USER}@${ORACLE_HOST}" "bash -se" <<'EOF'
+          set -euo pipefail
+          mkdir -p /home/ubuntu/backups
+          if [ -f /home/ubuntu/buzz-famille/storage/buzz-famille.db ]; then
+            STAMP="$(date -u +%Y%m%d-%H%M%S)"
+            cp -p /home/ubuntu/buzz-famille/storage/buzz-famille.db "/home/ubuntu/backups/buzz-famille-${STAMP}.db"
+            echo "Backup created: /home/ubuntu/backups/buzz-famille-${STAMP}.db"
+          else
+            echo "No existing database found, skipping backup."
+          fi
+          ls -1t /home/ubuntu/backups/buzz-famille-*.db 2>/dev/null | tail -n +11 | xargs -r rm -f
+          EOF
+
+      - name: Sync repository to VM via rsync
+        run: |
+          rsync -az --delete \
+            --exclude='.env' \
+            --exclude='storage/' \
+            --exclude='node_modules/' \
+            --exclude='.git/' \
+            --exclude='dist/' \
+            -e "ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes" \
+            ./ "${ORACLE_USER}@${ORACLE_HOST}:${REMOTE_DIR}/"
+
+      - name: Install, build and restart buzz-famille service
+        run: |
+          ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes "${ORACLE_USER}@${ORACLE_HOST}" "bash -se" <<'EOF'
+          set -euo pipefail
+          cd /home/ubuntu/buzz-famille
+          npm ci
+          npm run build
+          sudo systemctl restart buzz-famille
+          EOF
+
+      - name: Verify production health endpoint
+        run: |
+          for i in $(seq 1 15); do
+            STATUS="$(curl -sS -o /dev/null -w '%{http_code}' "$HEALTH_URL" || true)"
+            echo "Attempt ${i}/15: HTTP ${STATUS}"
+            if [ "$STATUS" = "200" ]; then
+              echo "Health check passed!"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Health check failed after 15 attempts."
+          exit 1
